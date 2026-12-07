@@ -235,16 +235,18 @@ deploy() {
         # which is where the inode problem is actually solved; see the comment
         # there.
         #
-        # No restart needed afterwards, unlike frigate: the container runs
-        # supercronic and each scheduled run execs a fresh `recyclarr sync`
-        # that re-reads the config, so a change is picked up on the next run.
+        # No restart needed afterwards, unlike frigate: recyclarr v9 runs as a
+        # server with its own scheduler and re-reads configs/*.yml every
+        # minute, so a change is picked up without recreating the container.
         local rc_cfg="$REPO/mediaserver/recyclarr/recyclarr.yml"
         op inject -i "$REPO/mediaserver/recyclarr/recyclarr.yml.tpl" \
                   -o "$rc_cfg" -f
         # recyclarr runs as uid 1000; op inject writes 0600 root, so hand
         # the resolved config to the container user (still not world-readable)
         chown 1000:1000 "$rc_cfg"
-        docker compose -f "$compose" up -d "${build_flag[@]}"
+        # .env.tpl carries RECYCLARR_API_KEY: v9's server refuses to start
+        # without it.
+        op run --env-file="$env_tpl" -- docker compose -f "$compose" up -d "${build_flag[@]}"
     elif [ -f "$env_tpl" ]; then
         op run --env-file="$env_tpl" -- docker compose -f "$compose" up -d "${build_flag[@]}"
     else

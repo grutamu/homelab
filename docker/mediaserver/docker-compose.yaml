@@ -152,6 +152,13 @@ services:
     image: ghcr.io/recyclarr/recyclarr:9.0.0
     container_name: recyclarr
     restart: unless-stopped
+    environment:
+      # v9 is a server with an HTTP API (7982, not published) and exits at
+      # startup without a key of 32+ chars. Injected from 1Password via op run
+      # (see mediaserver/.env.tpl). `docker exec recyclarr recyclarr sync`
+      # picks it up from the same env. Syncs run on v9's built-in schedule,
+      # daily at 00:00 by default.
+      RECYCLARR_API_KEY:
     volumes:
       - /docker-data/recyclarr:/config
       # The repo's recyclarr *directory*, not the resolved file itself, mounted
