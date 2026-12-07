@@ -1,7 +1,18 @@
 name: github-runner
 services:
   runner:
-    build: .
+    build:
+      context: .
+      # Always re-pull myoung34/github-runner:latest on build. GitHub enforces a
+      # minimum runner version, and the runner cannot self-update in this image
+      # (bin/ -> bin.<old> mv fails across overlayfs layers). On a stale image it
+      # loops: register, "Listening for Jobs", forced update, exit 3, restart,
+      # repeat. Logs look like they stop at "Configuring", and GitHub flaps
+      # online/offline. That ran 2026-11-15 -> 2026-12-07 (~52k restarts) with
+      # a July image on 2.336.0 vs required 2.338.2. Fix: rebuild with this pull,
+      # i.e. the usual `op run ... docker compose up -d --build`. Do NOT set
+      # DISABLE_AUTO_UPDATE: GitHub would then just reject the outdated runner.
+      pull: true
     container_name: github_runner
     restart: unless-stopped
     # host networking required so deploy.sh can reach 1Password Connect at localhost:7070
