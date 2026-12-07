@@ -257,11 +257,22 @@ services:
   # Stuck-import triage with Discord buttons. Source, tests and docs:
   # https://github.com/grutamu/arr-tools (a v* tag there publishes the image).
   arr-tools:
-    image: ghcr.io/grutamu/arr-tools:0.1.0
+    # Pinned by digest as well as tag, so a re-pushed tag can't change what runs.
+    image: ghcr.io/grutamu/arr-tools:0.1.1@sha256:d003ab3fcfb9c23fa66f752ccc1b7372e5b5b70f1547d298a36f851bde81032c
     container_name: arr-tools
     restart: unless-stopped
+    # Runs as uid 1000 (set in the image) with nothing writable but /data and
+    # /tmp. It holds arr API keys and acts on the queues, so keep it boxed in.
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
     volumes:
-      # state.json (open Discord items) and audit.jsonl (every decision and click)
+      # state.json (open Discord items) and audit.jsonl (every decision and
+      # click). Must be owned by 1000:1000 on the host.
       - /docker-data/arr-tools:/data
       - /etc/localtime:/etc/localtime:ro
     environment:
