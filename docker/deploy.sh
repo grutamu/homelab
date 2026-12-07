@@ -33,7 +33,7 @@ REPO="$(cd "$(dirname "$0")" && pwd)"
 #              mcp-servers attaches to as external.
 #   backup     last. It attaches to other stacks' networks as external.
 STACKS=(1password traefik infra monitoring pocket-id
-        mediaserver arr-triage torrent immich paperless frigate netbox
+        mediaserver torrent immich paperless frigate netbox
         audiobookshelf mealie portainer grimmory wizarr shelfmark
         minio mcp-servers backup adguard-sync)
 
