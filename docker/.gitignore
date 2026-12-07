@@ -39,3 +39,6 @@ mediaserver/recyclarr/recyclarr.yml
 .vscode/
 *.swp
 *.swo
+
+# Python
+__pycache__/
