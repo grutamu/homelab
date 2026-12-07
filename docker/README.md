@@ -37,6 +37,7 @@ Docker Compose configurations for a self-hosted homelab. Each service is organiz
 | [Plex](https://plex.tv) | Media server |
 | [Radarr](https://radarr.video) | Movie library management |
 | [Sonarr](https://sonarr.tv) | TV series library management |
+| [Sonarr (anime)](https://sonarr.tv) | Anime library management, TRaSH anime profile via Recyclarr |
 | [Prowlarr](https://github.com/Prowlarr/Prowlarr) | Indexer manager for the *arr suite |
 | [SABnzbd](https://sabnzbd.org) | Usenet download client |
 | [Bazarr](https://bazarr.media) | Subtitle management |

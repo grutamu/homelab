@@ -126,6 +126,7 @@ scrape_configs:
           - https://netbox.calzone.zone/login/
           - https://auth.calzone.zone/
           - https://sonarr.calzone.zone/ping
+          - https://sonarr-anime.calzone.zone/ping
           - https://radarr.calzone.zone/ping
           - https://radarr-4k.calzone.zone/ping
           - https://prowlarr.calzone.zone/ping
