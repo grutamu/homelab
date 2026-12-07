@@ -159,6 +159,9 @@ services:
       # picks it up from the same env. Syncs run on v9's built-in schedule,
       # daily at 00:00 by default.
       RECYCLARR_API_KEY:
+      # v9's scheduler reads TZ, not the /etc/localtime mount; unset, the
+      # 00:00 sync runs at midnight UTC.
+      TZ: America/Chicago
     volumes:
       - /docker-data/recyclarr:/config
       # The repo's recyclarr *directory*, not the resolved file itself, mounted
