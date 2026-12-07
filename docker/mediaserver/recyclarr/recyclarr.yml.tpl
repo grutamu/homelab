@@ -13,8 +13,20 @@ sonarr:
     quality_definition:
       type: series
 
+    # One instance for TV and anime. Anime series are type Anime, use the
+    # [Anime] profile and root /media/media/anime; Sonarr's anime episode
+    # format (already TRaSH's, set by hand) applies to them automatically.
+    # Quality sizes stay `series`: the anime set only lowers the minimums, and
+    # would loosen them for every regular show too.
     quality_profiles:
       - trash_id: 72dae194fc92bf828f32cde7744e51a1  # WEB-1080p
+        reset_unmatched_scores:
+          enabled: true
+      # Its default groups (anime BD/web tiers, anime streaming services,
+      # versions, repacks) come with it. [Optional] Anime Optional (dual
+      # audio, dubs only, uncensored) is left out. It shares no custom formats
+      # with WEB-1080p, and scores are per profile, so neither affects the other.
+      - trash_id: 20e0fc959f1f1704bed501f23bdae76f  # [Anime] Remux-1080p
         reset_unmatched_scores:
           enabled: true
 
@@ -35,30 +47,6 @@ sonarr:
             - 9c11cd3f07101cdba90a2d81cf0e56b4  # LQ
             - e2315f990da2e2cbfc9fa5b7a6fcfe48  # LQ (Release Title)
             - 23297a736ca77c0fc8e70f8edd7ee56c  # Upscaled
-
-  anime-remux-1080p:
-    base_url: http://sonarr-anime:8989
-    api_key: op://docker/recyclarr/SONARR_ANIME_API_KEY
-
-    quality_definition:
-      type: anime
-
-    quality_profiles:
-      - trash_id: 20e0fc959f1f1704bed501f23bdae76f  # [Anime] Remux-1080p
-        reset_unmatched_scores:
-          enabled: true
-
-    # The profile's default groups (anime BD/web tiers, anime streaming
-    # services, versions, repacks) come with it. [Optional] Anime Optional
-    # (dual audio, dubs only, uncensored) is left out.
-
-    media_naming:
-      series: default
-      season: default
-      episodes:
-        rename: true
-        standard: default
-        anime: default
 
 radarr:
   sqp-1-1080p:
