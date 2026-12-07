@@ -44,7 +44,7 @@ Docker Compose configurations for a self-hosted homelab. Each service is organiz
 | [Grimmory](https://github.com/grimmory-tools/grimmory) | Ebook/comic library and in-browser reader — OPDS, Kobo sync, KOReader |
 | [Recyclarr](https://recyclarr.dev) | Sync TRaSH Guide quality profiles to Radarr/Sonarr |
 | [Tautulli](https://tautulli.com) | Plex analytics |
-| [Maintainerr](https://github.com/jorenn92/Maintainerr) | Automated media collection cleanup |
+| [Maintainerr](https://github.com/Maintainerr/Maintainerr) | Automated media collection cleanup |
 | [Watchtower](https://containrrr.dev/watchtower) | Automatic container image updates |
 | [Audiobookshelf](https://audiobookshelf.org) | Audiobook and podcast server |
 
