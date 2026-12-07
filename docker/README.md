@@ -41,6 +41,7 @@ Docker Compose configurations for a self-hosted homelab. Each service is organiz
 | [SABnzbd](https://sabnzbd.org) | Usenet download client |
 | [Bazarr](https://bazarr.media) | Subtitle management |
 | [Seerr](https://github.com/seerr-team/seerr) | Media request interface |
+| [Wizarr](https://github.com/wizarrrr/wizarr) | Plex invite links and a guided onboarding wizard for new users |
 | [Grimmory](https://github.com/grimmory-tools/grimmory) | Ebook/comic library and in-browser reader — OPDS, Kobo sync, KOReader |
 | [Recyclarr](https://recyclarr.dev) | Sync TRaSH Guide quality profiles to Radarr/Sonarr |
 | [Tautulli](https://tautulli.com) | Plex analytics |
