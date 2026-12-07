@@ -1,0 +1,1 @@
+RECYCLARR_API_KEY=op://docker/recyclarr/RECYCLARR_API_KEY
