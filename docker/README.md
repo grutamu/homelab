@@ -43,6 +43,7 @@ Docker Compose configurations for a self-hosted homelab. Each service is organiz
 | [Seerr](https://github.com/seerr-team/seerr) | Media request interface |
 | [Wizarr](https://github.com/wizarrrr/wizarr) | Plex invite links and a guided onboarding wizard for new users |
 | [Grimmory](https://github.com/grimmory-tools/grimmory) | Ebook/comic library and in-browser reader — OPDS, Kobo sync, KOReader |
+| [Shelfmark](https://github.com/calibrain/shelfmark) | Book search and download — drops into Grimmory's BookDrop for import |
 | [Recyclarr](https://recyclarr.dev) | Sync TRaSH Guide quality profiles to Radarr/Sonarr |
 | [Tautulli](https://tautulli.com) | Plex analytics |
 | [Maintainerr](https://github.com/Maintainerr/Maintainerr) | Automated media collection cleanup |

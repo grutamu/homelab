@@ -131,6 +131,7 @@ scrape_configs:
           - https://prowlarr.calzone.zone/ping
           - https://bazarr.calzone.zone/ping
           - https://sabnzbd.calzone.zone/
+          - https://bookrequests.calzone.zone/
           - https://frigate.calzone.zone/api/version
           - https://tautulli.calzone.zone/
           - https://alertmanager.calzone.zone/
