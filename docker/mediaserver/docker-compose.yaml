@@ -103,6 +103,35 @@ services:
     networks:
       - proxy
 
+  # Second Sonarr for anime only, so it can run TRaSH's anime profile, absolute
+  # numbering and anime naming without touching the main TV instance. Root
+  # folder /media/media/anime; download category `anime` in sabnzbd and
+  # qBittorrent, so neither instance picks up the other's downloads.
+  sonarr-anime:
+    image: lscr.io/linuxserver/sonarr:4.0.20
+    container_name: sonarr-anime
+    restart: unless-stopped
+    volumes:
+      - /docker-data/sonarr-anime:/config
+      - nfs-media:/media
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      - PUID=1000
+      - PGID=1000
+      # Fixed from 1Password rather than generated on first start, so
+      # recyclarr's config (same item) can reference it before the instance
+      # exists.
+      - SONARR__AUTH__APIKEY=${SONARR_ANIME_API_KEY}
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.sonarr-anime.rule=Host(`sonarr-anime.calzone.zone`)"
+      - "traefik.http.routers.sonarr-anime.entrypoints=https"
+      - "traefik.http.routers.sonarr-anime.tls=true"
+      - "traefik.http.routers.sonarr-anime.middlewares=pocket-id-auth@file"
+      - "traefik.http.services.sonarr-anime.loadbalancer.server.port=8989"
+    networks:
+      - proxy
+
   prowlarr:
     image: lscr.io/linuxserver/prowlarr:3.1.0
     container_name: prowlarr

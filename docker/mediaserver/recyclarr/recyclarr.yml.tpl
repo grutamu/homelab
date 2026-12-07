@@ -36,6 +36,30 @@ sonarr:
             - e2315f990da2e2cbfc9fa5b7a6fcfe48  # LQ (Release Title)
             - 23297a736ca77c0fc8e70f8edd7ee56c  # Upscaled
 
+  anime-remux-1080p:
+    base_url: http://sonarr-anime:8989
+    api_key: op://docker/recyclarr/SONARR_ANIME_API_KEY
+
+    quality_definition:
+      type: anime
+
+    quality_profiles:
+      - trash_id: 20e0fc959f1f1704bed501f23bdae76f  # [Anime] Remux-1080p
+        reset_unmatched_scores:
+          enabled: true
+
+    # The profile's default groups (anime BD/web tiers, anime streaming
+    # services, versions, repacks) come with it. [Optional] Anime Optional
+    # (dual audio, dubs only, uncensored) is left out.
+
+    media_naming:
+      series: default
+      season: default
+      episodes:
+        rename: true
+        standard: default
+        anime: default
+
 radarr:
   sqp-1-1080p:
     base_url: http://radarr:7878
