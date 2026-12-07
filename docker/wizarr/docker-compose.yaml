@@ -10,6 +10,10 @@ services:
       - PUID=1000
       - PGID=1000
       - TZ=America/Chicago
+      # Honor Traefik's X-Forwarded-For so rate limits count each visitor
+      # rather than lumping everyone under Traefik's IP. Safe only because no
+      # ports are published — the proxy network is the sole way in.
+      - TRUST_PROXY_HEADERS=true
     # Not behind pocket-id-auth: invited friends have to reach the join flow
     # without an account here. Wizarr's own admin login guards /admin.
     labels:
