@@ -94,6 +94,22 @@ scrape_configs:
         labels:
           host: gpu-host
 
+  # QEngine inference server on gpu-host (club-3090 slug qengine/qwen4-35b-a3b-single,
+  # serving the API on :8090 since 2026-12-07). Its Prometheus endpoint is a
+  # separate listener, QE_METRICS_PORT 9393 inside the container, published on
+  # the host by an untracked overlay in the estate (mtp.metrics.local.yml) —
+  # switch.sh alone does not publish it. Metric names are qengine_*, not
+  # llamacpp:*, hence a job and dashboard row of its own.
+  #
+  # Same flapping rule as gpu-host-llama: only one of the two jobs is up at a
+  # time, depending on which engine the estate is running. No alert rule.
+  - job_name: 'gpu-host-qengine'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['100.123.167.70:9393']
+        labels:
+          host: gpu-host
+
   # Blackbox: services with unauthenticated 200 endpoints
   - job_name: 'blackbox_http'
     metrics_path: /probe
