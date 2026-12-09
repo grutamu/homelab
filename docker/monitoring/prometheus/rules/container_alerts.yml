@@ -26,7 +26,10 @@ groups:
       description: "A critical container has stopped and is no longer visible to cAdvisor"
       
   - alert: ContainerHighMemoryUsage
-    expr: (container_memory_usage_bytes{name!=""} / container_spec_memory_limit_bytes{name!=""} * 100) > 80 and container_spec_memory_limit_bytes{name!=""} > 0
+    # Use working_set_bytes (excludes reclaimable inactive page cache, which Linux
+    # fills toward 100% of mem_limit for disk-backed workloads like Prometheus/Loki)
+    # and >85% so Go services with GOMEMLIMIT at ~75% of mem_limit don't false-alert.
+    expr: (container_memory_working_set_bytes{name!=""} / container_spec_memory_limit_bytes{name!=""} * 100) > 85 and container_spec_memory_limit_bytes{name!=""} > 0
     for: 5m
     labels:
       severity: warning

@@ -9,7 +9,9 @@ services:
       - /etc/localtime:/etc/localtime:ro
       - nfs-minio:/data
     environment:
-      - GOMEMLIMIT=384MiB
+      # MinIO calls debug.SetMemoryLimit() at startup from MINIO_MEMLIMIT
+      # (defaulting to ~90% of cgroup RAM), overwriting raw GOMEMLIMIT.
+      - MINIO_MEMLIMIT=384MiB
       - MINIO_ROOT_USER
       - MINIO_ROOT_PASSWORD
     labels:

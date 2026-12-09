@@ -6,7 +6,7 @@ services:
     restart: unless-stopped
     mem_limit: 1536m
     environment:
-      GOMEMLIMIT: 1200MiB
+      GOMEMLIMIT: 1152MiB
     extra_hosts:
       - "node-exporter:host-gateway"
     command:
@@ -132,7 +132,7 @@ services:
     restart: unless-stopped
     mem_limit: 768m
     environment:
-      GOMEMLIMIT: 600MiB
+      GOMEMLIMIT: 576MiB
     command:
       - -config.file=/etc/loki/loki.yml
     volumes:
