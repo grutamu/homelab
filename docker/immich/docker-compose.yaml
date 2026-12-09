@@ -75,12 +75,10 @@ services:
       POSTGRES_INITDB_ARGS: '--data-checksums'
     volumes:
       - /docker-data/immich/postgres:/var/lib/postgresql/data
+    # Keep the image's built-in healthcheck (/usr/local/bin/healthcheck.sh:
+    # pg_isready + pg_stat_database checksum_failures, 5s start_interval).
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -q -d $${POSTGRES_DB} -U $${POSTGRES_USER}"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 30s
+      disable: false
     restart: always
     networks:
       - immich
