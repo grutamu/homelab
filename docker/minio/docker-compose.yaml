@@ -3,11 +3,13 @@ services:
     image: quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z
     container_name: minio
     restart: unless-stopped
+    mem_limit: 512m
     command: server /data --console-address ":9001"
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - nfs-minio:/data
     environment:
+      - GOMEMLIMIT=384MiB
       - MINIO_ROOT_USER
       - MINIO_ROOT_PASSWORD
     labels:

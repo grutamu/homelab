@@ -35,10 +35,12 @@ services:
     container_name: grimmory
     image: ghcr.io/grimmory-tools/grimmory:v3.5.1
     restart: unless-stopped
+    mem_limit: 1g
     depends_on:
       grimmory-mariadb:
         condition: service_healthy
     environment:
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=70.0"
       # Matches the uid/gid that owns the NFS media share — the same pair
       # audiobookshelf runs as. Grimmory writes into /books when it moves a
       # BookDrop import into the library, so this has to line up.

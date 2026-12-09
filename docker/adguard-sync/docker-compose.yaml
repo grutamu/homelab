@@ -3,6 +3,7 @@ services:
     build: .
     container_name: adguard-sync
     restart: unless-stopped
+    mem_limit: 64m
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - /etc/localtime:/etc/localtime:ro
