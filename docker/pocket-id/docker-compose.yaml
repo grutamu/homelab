@@ -2,7 +2,9 @@ services:
   pocket-id:
     image: ghcr.io/pocket-id/pocket-id:v2.19.3
     restart: unless-stopped
+    mem_limit: 256m
     environment:
+      GOMEMLIMIT: 192MiB
       APP_URL:
       ENCRYPTION_KEY:
       MAXMIND_LICENSE_KEY:
