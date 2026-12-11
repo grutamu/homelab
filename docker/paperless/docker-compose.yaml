@@ -73,6 +73,9 @@ services:
       PAPERLESS_TIME_ZONE: America/Chicago
       PAPERLESS_OCR_LANGUAGE: eng
       PAPERLESS_CONSUMER_POLLING: "10"
+      PAPERLESS_TASK_WORKERS: "1"
+      PAPERLESS_THREADS_PER_WORKER: "2"
+      PAPERLESS_WEBSERVER_WORKERS: "1"
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=proxy"

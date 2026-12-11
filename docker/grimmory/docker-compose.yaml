@@ -35,6 +35,10 @@ services:
     container_name: grimmory
     image: ghcr.io/grimmory-tools/grimmory:v3.5.1
     restart: unless-stopped
+    # Upstream's image ENV JAVA_TOOL_OPTIONS already sets ShenandoahGC compact
+    # with -XX:MaxRAMPercentage=60.0 and -XX:ShenandoahUncommitDelay=5000, which
+    # sizes against this cgroup limit automatically; don't override it here.
+    mem_limit: 1g
     depends_on:
       grimmory-mariadb:
         condition: service_healthy
