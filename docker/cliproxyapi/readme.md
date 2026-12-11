@@ -65,7 +65,7 @@ The OAuth redirect goes to `localhost:<port>` in **your** browser (54545 Claude,
 loopback only (`ports: ["127.0.0.1:54545:54545"]`), then run
 
 ```bash
-ssh -L 54545:localhost:54545 docker01 \
+ssh -t -L 54545:localhost:54545 docker01 \
   docker exec -it cliproxyapi ./CLIProxyAPI --config /data/config.yaml --claude-login --no-browser
 ```
 
