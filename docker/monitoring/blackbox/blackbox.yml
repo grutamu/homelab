@@ -17,6 +17,7 @@ modules:
       valid_status_codes: [200, 301, 302, 303]
       valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
       method: GET
+      follow_redirects: false
       preferred_ip_protocol: ip4
       fail_if_ssl: false
       fail_if_not_ssl: false

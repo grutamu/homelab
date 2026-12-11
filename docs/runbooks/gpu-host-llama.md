@@ -131,3 +131,24 @@ is the same quantity averaged properly over the window, and it matches the
   is used from the LAN, so `/metrics` is LAN-readable too. Prometheus reaches it
   over Tailscale regardless, since docker01 and gpu-host are on different
   subnets. Accepted as-is: it exposes no more than the inference API already does.
+
+## QEngine (since 2026-12-07)
+
+gpu-host now serves `:8090` with QEngine (club-3090 slug
+`qengine/qwen4-35b-a3b-single`) instead of llama.cpp, so the `llama.cpp` row
+goes quiet and the **QEngine** row below it takes over. Only one of the two
+rows has data at a time.
+
+- **Endpoint:** QEngine's metrics listener is separate from the API —
+  `QE_METRICS_PORT`, 9393 in the container. It is on by default (no flag), but
+  the stock compose doesn't publish it. An untracked overlay next to the compose
+  on gpu-host, `mtp.metrics.local.yml`, publishes it on `0.0.0.0:9393`;
+  `~/qengine-up.sh` on gpu-host recreates the container with it (plus the
+  low-RAM settings and `PORT=8090`). A plain `switch.sh` relaunch drops the
+  port, and `gpu-host-qengine` then shows down.
+- **Job:** `gpu-host-qengine` → `100.123.167.70:9393`. Same flapping rule as
+  `gpu-host-llama`; no alert rule.
+- **Metrics:** `qengine_*` — generated / prompt / prefill / cached token
+  counters, `qengine_decode_tokens_per_second` (10 s gauge, 0 when idle),
+  active sequences, queued requests, KV pool used / capacity, and a GPU energy
+  counter.
