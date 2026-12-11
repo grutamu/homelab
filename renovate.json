@@ -119,6 +119,12 @@
       "automerge": false
     },
     {
+      "description": "Require manual review for cliproxyapi. It holds live OAuth tokens for paid AI subscriptions, upstream ships near-daily releases from a fast-moving project, and a bad bump can get accounts flagged — bumps get eyes on them.",
+      "matchFileNames": ["cliproxyapi/**"],
+      "groupName": "cliproxyapi stack",
+      "automerge": false
+    },
+    {
       "description": "Never open digest-only PRs — upstream image rebuilds create constant churn with no version change. All images are pinned to real tags.",
       "matchUpdateTypes": ["digest"],
       "enabled": false
