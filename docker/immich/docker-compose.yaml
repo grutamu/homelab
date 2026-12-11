@@ -41,7 +41,14 @@ services:
 
   immich-machine-learning:
     container_name: immich_machine_learning
-    image: ghcr.io/immich-app/immich-machine-learning:v3.4.2
+    # Upstream did not publish a v3.4.2-openvino tag; v3.4.1-openvino is the
+    # latest published OpenVINO build (what `release-openvino` resolves to) and
+    # is API-compatible with immich-server v3.4.2.
+    image: ghcr.io/immich-app/immich-machine-learning:v3.4.1-openvino
+    device_cgroup_rules:
+      - 'c 189:* rmw'
+    devices:
+      - /dev/dri:/dev/dri
     volumes:
       - model-cache:/cache
     environment:
