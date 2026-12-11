@@ -1,0 +1,71 @@
+services:
+  cliproxyapi:
+    # Releases land almost daily. Pinned here and bumped by Renovate (manual
+    # review, see renovate.json): this container holds live subscription
+    # OAuth tokens, so a bump gets eyes on it.
+    image: eceasy/cli-proxy-api:v8.1.21
+    container_name: cliproxyapi
+    restart: unless-stopped
+    # The image's CMD reads ./config.yaml from /CLIProxyAPI. Point it at the
+    # data dir instead, so the image stays read-only and everything the app
+    # writes lives under /docker-data where Backrest sweeps it.
+    command: ["./CLIProxyAPI", "--config", "/data/config.yaml"]
+    # The app owns config.yaml. It hashes the management key in place on
+    # startup and saves every change made in the panel, so the file cannot be
+    # a read-only bind from this repo. config.seed.yaml is copied in once by
+    # hand (see readme.md); after that the panel is the source of truth.
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    environment:
+      TZ: America/Chicago
+      # Overrides the image's baked-in Asia/Shanghai.
+      # HOME is / for uid 1000, so give `~` somewhere writable in case any
+      # code path still expands it. auth-dir itself is absolute in the config.
+      HOME: /data
+      # Panel assets and logs go under here instead of next to the binary.
+      WRITABLE_PATH: /data
+      # Management key, injected by `op run`. Setting it through the
+      # environment also allows remote management, which is needed because
+      # every request arrives from Traefik rather than localhost. The panel
+      # routes are additionally behind Pocket ID (see the labels).
+      MANAGEMENT_PASSWORD: ${CLIPROXY_MANAGEMENT_PASSWORD}
+    volumes:
+      # config.yaml, auths/ (OAuth token JSONs: the sensitive part), static/
+      # (the downloaded management panel), logs/.
+      - /docker-data/cliproxyapi:/data
+    # No published ports. API traffic comes in through Traefik only. The
+    # OAuth callback listeners (54545 Claude, 1455 Codex, 8085 Gemini, 51121
+    # Antigravity) stay unpublished as well: the login flow ends by pasting
+    # the failed localhost redirect URL back into the panel (readme.md).
+    mem_limit: 512m
+    labels:
+      - "traefik.enable=true"
+      # API router: OpenAI / Claude / Gemini compatible endpoints. No
+      # pocket-id-auth here, since API clients send a bearer key and cannot
+      # follow an OIDC redirect. The client keys in config.yaml are the auth.
+      # Not on the Cloudflare tunnel: LAN and Tailscale only.
+      - "traefik.http.routers.cliproxyapi.rule=Host(`cliproxy.calzone.zone`)"
+      - "traefik.http.routers.cliproxyapi.entrypoints=https"
+      - "traefik.http.routers.cliproxyapi.tls=true"
+      - "traefik.http.routers.cliproxyapi.service=cliproxyapi"
+      # Management router: the control panel and its API, with Pocket ID in
+      # front of the management key. Higher priority so it wins over the
+      # catch-all host rule above.
+      - "traefik.http.routers.cliproxyapi-mgmt.rule=Host(`cliproxy.calzone.zone`) && (Path(`/management.html`) || PathPrefix(`/v0/management`) || PathPrefix(`/v8/management`) || PathPrefix(`/v0/resource/plugins`) || PathPrefix(`/oauth2`))"
+      - "traefik.http.routers.cliproxyapi-mgmt.priority=100"
+      - "traefik.http.routers.cliproxyapi-mgmt.entrypoints=https"
+      - "traefik.http.routers.cliproxyapi-mgmt.tls=true"
+      - "traefik.http.routers.cliproxyapi-mgmt.middlewares=pocket-id-auth@file"
+      - "traefik.http.routers.cliproxyapi-mgmt.service=cliproxyapi"
+      - "traefik.http.services.cliproxyapi.loadbalancer.server.port=8317"
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    external: true
