@@ -120,6 +120,10 @@ cameras:
         record: preset-record-ubiquiti
 
   frigate_packagecam:
+    detect:
+      width: 800
+      height: 600
+      fps: 5
     ffmpeg:
       inputs:
         - path: rtsp://localhost:8554/frigate_packagecam

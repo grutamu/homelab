@@ -1,7 +1,7 @@
 {
   "title": "GPU Host",
   "uid": "gpu-host",
-  "version": 2,
+  "version": 3,
   "refresh": "30s",
   "time": {
     "from": "now-6h",
@@ -496,18 +496,340 @@
     },
 
     {
+      "id": 108,
+      "type": "row",
+      "title": "QEngine",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 39
+      },
+      "panels": []
+    },
+    {
+      "id": 80,
+      "title": "Throughput",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 40
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "description": "Tokens per second averaged over wall time, idle included — a load picture, not engine speed. Prompt splits into prefill (computed) and cached (served from the prefix / checkpoint cache); a high cached share means agents are reusing their context.",
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "axisLabel": "tok/s"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "rate(qengine_generated_tokens_total{job=\"gpu-host-qengine\"}[5m])",
+          "legendFormat": "generated"
+        },
+        {
+          "expr": "rate(qengine_prefill_tokens_total{job=\"gpu-host-qengine\"}[5m])",
+          "legendFormat": "prompt: prefill"
+        },
+        {
+          "expr": "rate(qengine_cached_tokens_total{job=\"gpu-host-qengine\"}[5m])",
+          "legendFormat": "prompt: cached"
+        }
+      ]
+    },
+    {
+      "id": 81,
+      "title": "Decode Speed",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 40
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "description": "QEngine's own 10-second decode rate gauge. It reads 0 when idle, so look at the max and the shape under load rather than the mean. bench.sh on 2026-12-07 measured ~231 t/s prose and ~375 t/s code on one card (MTP + DFlash2 drafts).",
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "axisLabel": "tok/s"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "qengine_decode_tokens_per_second{job=\"gpu-host-qengine\"}",
+          "legendFormat": "decode"
+        }
+      ]
+    },
+    {
+      "id": 82,
+      "title": "Requests",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 48
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "description": "Sequences decoding and requests waiting for a slot (16 slots).",
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "qengine_active_sequences{job=\"gpu-host-qengine\"}",
+          "legendFormat": "active"
+        },
+        {
+          "expr": "qengine_queued_requests{job=\"gpu-host-qengine\"}",
+          "legendFormat": "queued"
+        }
+      ]
+    },
+    {
+      "id": 83,
+      "title": "KV Pool",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 6,
+        "y": 48
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "description": "Tokens held in the KV pool as a share of its capacity (one 262,144-token window shared by all slots).",
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never"
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "qengine_kv_used_tokens{job=\"gpu-host-qengine\"} / qengine_kv_pool_tokens{job=\"gpu-host-qengine\"}",
+          "legendFormat": "used"
+        }
+      ]
+    },
+    {
+      "id": 84,
+      "title": "Energy per Token",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 12,
+        "y": 48
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "description": "GPU joules per generated token over 5 minutes, from the engine's own energy counter. Only meaningful under load.",
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "axisLabel": "J/tok"
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "rate(qengine_energy_joules_total{job=\"gpu-host-qengine\"}[5m]) / rate(qengine_generated_tokens_total{job=\"gpu-host-qengine\"}[5m])",
+          "legendFormat": "J/token"
+        }
+      ]
+    },
+    {
+      "id": 85,
+      "title": "Server Availability",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 18,
+        "y": 48
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "description": "Expected to be down whenever gpu-host runs llama.cpp instead (see the llama.cpp row), or when the container is recreated without the metrics overlay — switch.sh alone does not publish 9393.",
+      "options": {
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 25,
+            "showPoints": "never",
+            "lineInterpolation": "stepAfter"
+          },
+          "max": 1,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "expr": "up{job=\"gpu-host-qengine\"}",
+          "legendFormat": "QEngine server"
+        }
+      ]
+    },
+    {
       "id": 102,
       "type": "row",
       "title": "CPU",
       "collapsed": false,
-      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 39},
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 56},
       "panels": []
     },
     {
       "id": 40,
       "title": "CPU by Mode",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 40},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 57},
       "datasource": {"type": "prometheus", "uid": "PBFA97CFB590B2093"},
       "description": "Stacked across all cores, idle excluded. Total height is overall busy percentage.",
       "options": {
@@ -531,7 +853,7 @@
       "id": 52,
       "title": "Load Average",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 40},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 57},
       "datasource": {"type": "prometheus", "uid": "PBFA97CFB590B2093"},
       "description": "Dashed line is core count — load sustained above it means the run queue is backing up.",
       "options": {
@@ -566,14 +888,14 @@
       "type": "row",
       "title": "Memory",
       "collapsed": false,
-      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 48},
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 65},
       "panels": []
     },
     {
       "id": 41,
       "title": "Memory",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 49},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 66},
       "datasource": {"type": "prometheus", "uid": "PBFA97CFB590B2093"},
       "description": "Used excludes cache and buffers (MemTotal - MemAvailable). Total is drawn as a ceiling reference.",
       "options": {
@@ -607,7 +929,7 @@
       "id": 42,
       "title": "Swap",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 49},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 66},
       "datasource": {"type": "prometheus", "uid": "PBFA97CFB590B2093"},
       "description": "Any sustained swap use on a host serving a 27B model is worth investigating.",
       "options": {
@@ -641,14 +963,14 @@
       "type": "row",
       "title": "Disk",
       "collapsed": false,
-      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 57},
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 74},
       "panels": []
     },
     {
       "id": 50,
       "title": "Filesystem Usage",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 58},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 75},
       "datasource": {"type": "prometheus", "uid": "PBFA97CFB590B2093"},
       "options": {
         "tooltip": {"mode": "multi", "sort": "desc"},
@@ -671,7 +993,7 @@
       "id": 53,
       "title": "Disk I/O",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 58},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 75},
       "datasource": {"type": "prometheus", "uid": "PBFA97CFB590B2093"},
       "description": "Reads above the axis, writes below. Physical devices only.",
       "options": {
@@ -696,14 +1018,14 @@
       "type": "row",
       "title": "Network",
       "collapsed": false,
-      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 66},
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 83},
       "panels": []
     },
     {
       "id": 51,
       "title": "Throughput",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 67},
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 84},
       "datasource": {"type": "prometheus", "uid": "PBFA97CFB590B2093"},
       "description": "Receive above the axis, transmit below. Physical and Tailscale interfaces only; docker bridges excluded.",
       "options": {
@@ -726,7 +1048,7 @@
       "id": 54,
       "title": "Errors & Drops",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 67},
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 84},
       "datasource": {"type": "prometheus", "uid": "PBFA97CFB590B2093"},
       "description": "Flat zero is the expected state. Anything sustained here points at cabling, the NIC, or an overloaded link.",
       "options": {
@@ -754,14 +1076,14 @@
       "type": "row",
       "title": "Fans & Temps",
       "collapsed": false,
-      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 75},
+      "gridPos": {"h": 1, "w": 24, "x": 0, "y": 92},
       "panels": []
     },
     {
       "id": 60,
       "title": "Temperatures",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 16, "x": 0, "y": 76},
+      "gridPos": {"h": 8, "w": 16, "x": 0, "y": 93},
       "datasource": {"type": "prometheus", "uid": "PBFA97CFB590B2093"},
       "description": "GPU core, hottest CPU core, and each NVMe drive. coretemp and the NVMe chips report many sensors each, so both are reduced to a max rather than plotting all 27 series.",
       "options": {
@@ -786,7 +1108,7 @@
       "id": 21,
       "title": "GPU Fan Speed",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 76},
+      "gridPos": {"h": 8, "w": 8, "x": 16, "y": 93},
       "datasource": {"type": "prometheus", "uid": "PBFA97CFB590B2093"},
       "description": "The only fan on this host that reports. node-exporter finds no hwmon fan RPM sensors, so chassis and CPU fans are not visible. Kept separate from Temperatures because percent and celsius on one axis would be a dual-axis chart.",
       "options": {

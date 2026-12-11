@@ -5,7 +5,7 @@ services:
     # Pinned, not `:stable` — bump this and the template's `version:` together.
     # See readme.md.
     image: ghcr.io/blakeblackshear/frigate:0.18.4
-    shm_size: "450mb"
+    shm_size: "200mb"
     devices:
       # OpenVINO on the Arc A310; no Coral.
       - /dev/dri/renderD128:/dev/dri/renderD128
