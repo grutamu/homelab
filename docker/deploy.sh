@@ -6,9 +6,9 @@
 # because Frigate reads it directly as a file (not as environment variables).
 #
 # Usage:
-#   ./deploy.sh              # pull latest and deploy all stacks
-#   ./deploy.sh <stack>      # pull latest and deploy one stack
-#   ./deploy.sh --list       # print the stack list, one per line, and exit
+#   ./deploy.sh                         # pull latest and deploy all stacks
+#   ./deploy.sh [--no-pull] <stack>...  # deploy one or more stacks
+#   ./deploy.sh --list                  # print the stack list, one per line, and exit
 #
 # Requires OP_CONNECT_HOST and OP_CONNECT_TOKEN to be set (see /etc/profile.d/1password.sh).
 
@@ -355,19 +355,82 @@ deploy() {
     fi
 }
 
+SKIP_PULL=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --no-pull) SKIP_PULL=1; shift ;;
+        --) shift; break ;;
+        *) break ;;
+    esac
+done
+
 cd "$REPO"
-git pull
+if [ "$SKIP_PULL" -eq 0 ]; then
+    git pull
+fi
 
 # Before anything is deployed, so that a single-stack run (`./deploy.sh immich`,
 # which is how CI deploys) works on a cold host too, not just the full loop.
 ensure_proxy_network
 
-if [ $# -eq 1 ]; then
-    deploy "$1"
-else
-    for stack in "${STACKS[@]}"; do
+deploy_parallel() {
+    local max_jobs=4
+    local pids=()
+    local names=()
+    local rc=0
+    local stack i
+
+    for stack in "$@"; do
+        deploy "$stack" &
+        pids+=("$!")
+        names+=("$stack")
+        if [ "${#pids[@]}" -ge "$max_jobs" ]; then
+            for i in "${!pids[@]}"; do
+                if ! wait "${pids[$i]}"; then
+                    echo "ERROR: deploy failed for ${names[$i]}" >&2
+                    rc=1
+                fi
+            done
+            pids=()
+            names=()
+        fi
+    done
+
+    if [ "${#pids[@]}" -gt 0 ]; then
+        for i in "${!pids[@]}"; do
+            if ! wait "${pids[$i]}"; then
+                echo "ERROR: deploy failed for ${names[$i]}" >&2
+                rc=1
+            fi
+        done
+    fi
+
+    return "$rc"
+}
+
+if [ $# -ge 1 ]; then
+    for stack in "$@"; do
         deploy "$stack"
     done
+else
+    # Respect inter-stack dependencies while parallelizing independent stacks:
+    #   1. 1password, traefik, infra run first (sequentially).
+    #   2. All other stacks except backup run in parallel (up to 4 at a time).
+    #   3. backup runs last once all DB stack networks exist.
+    deploy 1password
+    deploy traefik
+    deploy infra
+
+    MIDDLE_STACKS=()
+    for stack in "${STACKS[@]}"; do
+        case "$stack" in
+            1password|traefik|infra|backup) continue ;;
+            *) MIDDLE_STACKS+=("$stack") ;;
+        esac
+    done
+    deploy_parallel "${MIDDLE_STACKS[@]}"
+
+    deploy backup
 fi
 
 echo ""
