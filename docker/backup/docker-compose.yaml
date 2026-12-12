@@ -54,7 +54,7 @@ volumes:
   nfs-backup:
     driver_opts:
       type: "nfs"
-      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4"
+      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4.2,nconnect=4,noatime"
       device: ":/mnt/hdd-pool/backups/docker01"
 
 networks:
