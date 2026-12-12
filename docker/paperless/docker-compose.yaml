@@ -94,10 +94,10 @@ volumes:
   media:
     driver_opts:
       type: "nfs"
-      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4"
+      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4.2,nconnect=4,noatime"
       device: ":/mnt/ssd-pool/apps/paperless"
   consume:
     driver_opts:
       type: "nfs"
-      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4"
+      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4.2,nconnect=4,noatime"
       device: ":/mnt/ssd-pool/apps/paperless/consume"

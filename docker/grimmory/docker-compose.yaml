@@ -93,7 +93,7 @@ volumes:
   nfs-ebooks:
     driver_opts:
       type: "nfs"
-      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4"
+      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4.2,nconnect=4,noatime"
       # Doubled `media` is not a typo. The TrueNAS export is
       # /mnt/hdd-pool/media, and the tree inside it starts with
       # backup/ media/ torrents/ usenet/ — so the library sits one level
