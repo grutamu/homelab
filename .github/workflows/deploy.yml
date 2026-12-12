@@ -57,7 +57,7 @@ jobs:
           if [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
              || ! git -C /root/homelab-docker cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             echo "No usable baseline — deploying all stacks"
-            /root/homelab-docker/deploy.sh
+            /root/homelab-docker/deploy.sh --no-pull
             echo "$AFTER" > "$MARKER"
             exit 0
           fi
@@ -73,13 +73,16 @@ jobs:
           # that isn't in it (gpu-host targets the RTX 3090 box, github-runner
           # would restart us mid-job) must not be deployed here. Its order also
           # handles inter-stack dependencies, so no re-sorting is needed.
-          DEPLOYED=0
+          TO_DEPLOY=()
           for stack in $(/root/homelab-docker/deploy.sh --list); do
             printf '%s\n' "$CHANGED" | grep -qx "$stack" || continue
-            echo "==> Deploying $stack"
-            /root/homelab-docker/deploy.sh "$stack"
-            DEPLOYED=$((DEPLOYED + 1))
+            TO_DEPLOY+=("$stack")
           done
+
+          if [ "${#TO_DEPLOY[@]}" -gt 0 ]; then
+            echo "==> Deploying: ${TO_DEPLOY[*]}"
+            /root/homelab-docker/deploy.sh --no-pull "${TO_DEPLOY[@]}"
+          fi
 
           # Say what was passed over, so a stack silently never deploying here
           # is visible in the log rather than looking like a clean run.
@@ -89,7 +92,7 @@ jobs:
               || echo "--> Skipping $stack (not in deploy.sh's stack list)"
           done
 
-          if [ "$DEPLOYED" -eq 0 ]; then
+          if [ "${#TO_DEPLOY[@]}" -eq 0 ]; then
             echo "No deployable stack changes detected, nothing to deploy."
           fi
 
