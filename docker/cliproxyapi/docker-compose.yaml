@@ -53,15 +53,28 @@ services:
       - "traefik.http.routers.cliproxyapi.entrypoints=https"
       - "traefik.http.routers.cliproxyapi.tls=true"
       - "traefik.http.routers.cliproxyapi.service=cliproxyapi"
-      # Management router: the control panel and its API, with Pocket ID in
-      # front of the management key. Higher priority so it wins over the
-      # catch-all host rule above.
-      - "traefik.http.routers.cliproxyapi-mgmt.rule=Host(`cliproxy.calzone.zone`) && (Path(`/management.html`) || PathPrefix(`/v0/management`) || PathPrefix(`/v8/management`) || PathPrefix(`/v0/resource/plugins`) || PathPrefix(`/oauth2`))"
+      # Panel router: the control panel page, with Pocket ID in front of the
+      # management key. Higher priority so it wins over the catch-all host
+      # rule above. /oauth2 is traefikoidc's own callback path.
+      - "traefik.http.routers.cliproxyapi-mgmt.rule=Host(`cliproxy.calzone.zone`) && (Path(`/management.html`) || PathPrefix(`/oauth2`))"
       - "traefik.http.routers.cliproxyapi-mgmt.priority=100"
       - "traefik.http.routers.cliproxyapi-mgmt.entrypoints=https"
       - "traefik.http.routers.cliproxyapi-mgmt.tls=true"
       - "traefik.http.routers.cliproxyapi-mgmt.middlewares=pocket-id-auth@file"
       - "traefik.http.routers.cliproxyapi-mgmt.service=cliproxyapi"
+      # Management API router: no Pocket ID, because machine clients (T3
+      # Code's CLIProxyAPI usage hub) send `Authorization: Bearer <management
+      # key>` from a background process and can't follow an OIDC redirect.
+      # The panel's own XHRs land here too and carry the same key. Guarded by
+      # the LAN/private-range allowlist plus the management key, which
+      # upstream rate-limits (5 failures -> 30 min ban per client IP, real IP
+      # via trusted-proxies in config.yaml).
+      - "traefik.http.routers.cliproxyapi-mgmtapi.rule=Host(`cliproxy.calzone.zone`) && (PathPrefix(`/v0/management`) || PathPrefix(`/v8/management`) || PathPrefix(`/v0/resource/plugins`))"
+      - "traefik.http.routers.cliproxyapi-mgmtapi.priority=100"
+      - "traefik.http.routers.cliproxyapi-mgmtapi.entrypoints=https"
+      - "traefik.http.routers.cliproxyapi-mgmtapi.tls=true"
+      - "traefik.http.routers.cliproxyapi-mgmtapi.middlewares=default-whitelist@file"
+      - "traefik.http.routers.cliproxyapi-mgmtapi.service=cliproxyapi"
       - "traefik.http.services.cliproxyapi.loadbalancer.server.port=8317"
     networks:
       - proxy
