@@ -6,8 +6,12 @@ compatible API at `https://cliproxy.calzone.zone`.
 
 - **API** (`/v1/...`, `/v1beta/...`): bearer key from `access.api-keys` in the config. No SSO,
   because API clients can't follow an OIDC redirect.
-- **Control panel** (`/management.html`) and management API: Pocket ID first, then the
-  management key (`op://docker/cliproxyapi/MANAGEMENT_PASSWORD`).
+- **Control panel** (`/management.html`): Pocket ID first, then the management key
+  (`op://docker/cliproxyapi/MANAGEMENT_PASSWORD`).
+- **Management API** (`/v0/management`, `/v8/management`): no SSO, so machine clients can use
+  it (T3 Code's usage hub: Settings → Providers → Usage providers → Add hub, URL
+  `https://cliproxy.calzone.zone`). Guarded by Traefik's `default-whitelist` (LAN/private
+  ranges) and the management key, with upstream's 5-failure / 30-minute per-IP lockout.
 - LAN/Tailscale only. **Never add this hostname to the Cloudflare tunnel**: anyone holding a
   client key can spend the subscriptions behind it.
 
