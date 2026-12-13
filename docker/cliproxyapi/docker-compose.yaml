@@ -3,7 +3,7 @@ services:
     # Releases land almost daily. Pinned here and bumped by Renovate (manual
     # review, see renovate.json): this container holds live subscription
     # OAuth tokens, so a bump gets eyes on it.
-    image: eceasy/cli-proxy-api:v8.1.21
+    image: eceasy/cli-proxy-api:v8.1.23
     container_name: cliproxyapi
     restart: unless-stopped
     # The image's CMD reads ./config.yaml from /CLIProxyAPI. Point it at the
