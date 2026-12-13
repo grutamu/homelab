@@ -69,12 +69,13 @@ Update to (via AdGuard UI → **Filters → DNS rewrites** or API):
 ### Phase 1B: Your Pre-Cutover Prep (Still Zero Downtime!)
 Complete these at your convenience while TrueNAS VM 101 stays live:
 
-1. **Populate production secrets** (and back up `~/.config/sops/age/keys.txt` to 1Password!):
+1. **Populate remaining production secrets** (and back up `~/.config/sops/age/keys.txt` to 1Password!):
    ```bash
    cd ~/development/grutamu/homelab-iac
    make sops-edit-nas-home
    ```
-   Fill in real values for: `discord_webhook_url`, `smb_veeam_password`, `smb_zbardwell_password`, `nut_observer_password`, `chame_s3_access_key`, `chame_s3_secret_key`, `b2_account`, `b2_key`.
+   *(SMB NT hashes for `veeam` & `zbardwell` + TrueNAS Machine SID are already migrated in `smb_passdb_hashes`.)*
+   Remaining keys to fill in: `discord_webhook_url`, `nut_observer_password`, `chame_s3_access_key`, `chame_s3_secret_key`, `b2_account`, `b2_key`.
    Deploy to staged `nas-home` and test Discord + `rclone lsd` dry-run:
    ```bash
    make deploy-nas-home-staging

@@ -59,7 +59,7 @@ make deploy-nas-home      # Sync flake and rebuild nas-home (192.168.99.10)
 TrueNAS VM 101 stays intact and untouched until you explicitly perform this cutover.
 
 ### 1. Prepare `nas-home` Secrets
-Populate real credentials (Discord webhook, `veeam` & `zbardwell` SMB passwords, NUT `observer` password, offsite `nas-01` / ChaMe S3 keys, Backblaze B2 account/key):
+SMB NT hashes (`smb_passdb_hashes` for `veeam` & `zbardwell`) and TrueNAS's Samba Machine SID are already migrated. Populate the remaining credentials (`discord_webhook_url`, `nut_observer_password`, offsite `nas-01` / ChaMe S3 keys, Backblaze B2 account/key):
 ```bash
 make sops-edit-nas-home
 ```
