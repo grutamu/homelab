@@ -39,8 +39,7 @@ in
     defaultSopsFile = ../../../secrets/nas-home.yaml;
     secrets = {
       discord_webhook_url = { };
-      smb_veeam_password = { };
-      smb_zbardwell_password = { };
+      smb_passdb_hashes = { };
       nut_observer_password = { };
       chame_s3_access_key = { };
       chame_s3_secret_key = { };
@@ -91,8 +90,9 @@ in
     shares = {
       enable = !isStaging;
       netbiosName = "TRUENAS";
-      smbVeeamPasswordFile = config.sops.secrets.smb_veeam_password.path;
-      smbZbardwellPasswordFile = config.sops.secrets.smb_zbardwell_password.path;
+      # Preserves TrueNAS Samba domain SID + exact NT hashes for veeam & zbardwell.
+      serverSid = "S-1-5-21-2728744178-3158947216-3020444329";
+      smbPassdbFile = config.sops.secrets.smb_passdb_hashes.path;
     };
 
     snapshots.enable = !isStaging;

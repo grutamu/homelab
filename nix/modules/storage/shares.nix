@@ -50,18 +50,40 @@ in
       description = "docker-01 VM IP on VLAN 99 allowed to mount backups/docker01.";
     };
 
+    serverSid = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = "Optional Samba machine SID (preserves TrueNAS SID so Windows/Veeam clients see the same domain SID).";
+    };
+
+    smbPassdbFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      description = "Path to a sops-managed smbpasswd-format NT hash file imported via `pdbedit -i smbpasswd:` (preferred for zero-password migration from TrueNAS).";
+    };
+
     smbVeeamPasswordFile = lib.mkOption {
-      type = lib.types.path;
-      description = "Path to file containing the Samba password for user 'veeam'.";
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      description = "Path to plaintext password file for user 'veeam' (used when smbPassdbFile is null).";
     };
 
     smbZbardwellPasswordFile = lib.mkOption {
-      type = lib.types.path;
-      description = "Path to file containing the Samba password for user 'zbardwell'.";
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      description = "Path to plaintext password file for user 'zbardwell' (used when smbPassdbFile is null).";
     };
   };
 
   config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion =
+          cfg.smbPassdbFile != null
+          || (cfg.smbVeeamPasswordFile != null && cfg.smbZbardwellPasswordFile != null);
+        message = "homelab.storage.shares requires either smbPassdbFile or both smbVeeamPasswordFile and smbZbardwellPasswordFile.";
+      }
+    ];
     # Exact UID/GID alignment with TrueNAS and docker-01 containers so existing ZFS
     # file ownership transfers without chowning terabytes of data.
     users.groups = {
@@ -163,9 +185,10 @@ in
       };
     };
 
-    # Sync SOPS-managed SMB passwords into Samba's passdb.tdb before smbd starts.
+    # Sync SOPS-managed SMB credentials into Samba's passdb.tdb before smbd starts.
+    # Supports either NT-hash migration (`smbPassdbFile` via pdbedit) or plaintext password files.
     systemd.services.samba-sync-passwords = {
-      description = "Provision declarative Samba user passwords from sops-nix";
+      description = "Provision declarative Samba user credentials from sops-nix";
       wantedBy = [ "multi-user.target" ];
       before = [ "samba-smbd.service" ];
       after = [ "local-fs.target" ];
@@ -175,25 +198,44 @@ in
       };
       script = ''
         set -euo pipefail
-        sync_smb_user() {
-          local user="$1"
-          local pass_file="$2"
-          if [[ ! -r "$pass_file" ]]; then
-            echo "ERROR: SMB password file not readable for $user: $pass_file" >&2
-            exit 1
-          fi
-          local pass
-          pass="$(tr -d '\r\n' < "$pass_file")"
-          if [[ -z "$pass" ]]; then
-            echo "ERROR: Empty SMB password for $user" >&2
-            exit 1
-          fi
-          printf '%s\n%s\n' "$pass" "$pass" | ${pkgs.samba}/bin/smbpasswd -a -s "$user" >/dev/null
-          ${pkgs.samba}/bin/smbpasswd -e "$user" >/dev/null
-        }
+        mkdir -p /var/lib/samba/private
+        chmod 700 /var/lib/samba/private
+        ${lib.optionalString (cfg.serverSid != null) ''
+          ${pkgs.samba}/bin/net setlocalsid "${cfg.serverSid}" >/dev/null
+        ''}
+        ${
+          if cfg.smbPassdbFile != null then
+            ''
+              passdb_file="${toString cfg.smbPassdbFile}"
+              if [[ ! -r "$passdb_file" || ! -s "$passdb_file" ]]; then
+                echo "ERROR: SMB passdb hash file missing or empty: $passdb_file" >&2
+                exit 1
+              fi
+              ${pkgs.samba}/bin/pdbedit -i "smbpasswd:$passdb_file" >/dev/null
+            ''
+          else
+            ''
+              sync_smb_user() {
+                local user="$1"
+                local pass_file="$2"
+                if [[ ! -r "$pass_file" ]]; then
+                  echo "ERROR: SMB password file not readable for $user: $pass_file" >&2
+                  exit 1
+                fi
+                local pass
+                pass="$(tr -d '\r\n' < "$pass_file")"
+                if [[ -z "$pass" ]]; then
+                  echo "ERROR: Empty SMB password for $user" >&2
+                  exit 1
+                fi
+                printf '%s\n%s\n' "$pass" "$pass" | ${pkgs.samba}/bin/smbpasswd -a -s "$user" >/dev/null
+                ${pkgs.samba}/bin/smbpasswd -e "$user" >/dev/null
+              }
 
-        sync_smb_user "veeam" "${toString cfg.smbVeeamPasswordFile}"
-        sync_smb_user "zbardwell" "${toString cfg.smbZbardwellPasswordFile}"
+              sync_smb_user "veeam" "${toString cfg.smbVeeamPasswordFile}"
+              sync_smb_user "zbardwell" "${toString cfg.smbZbardwellPasswordFile}"
+            ''
+        }
       '';
     };
 
