@@ -1,15 +1,22 @@
 ---
 services:
   prometheus:
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     container_name: prometheus
     restart: unless-stopped
+    mem_limit: 1536m
+    environment:
+      GOMEMLIMIT: 1152MiB
+    # node_exporter runs natively on the host (NixOS docker-01, homelab-iac
+    # nix/modules/common/monitoring.nix), not as a container. The alias keeps
+    # the scrape target, and so the job/instance labels, as node-exporter:9100.
     extra_hosts:
       - "node-exporter:host-gateway"
     command:
       - --config.file=/etc/prometheus/prometheus.yaml
       - '--storage.tsdb.path=/prometheus'
       - '--storage.tsdb.retention.time=30d'
+      - '--storage.tsdb.retention.size=10GB'
       - '--storage.tsdb.wal-compression'
       - '--web.console.libraries=/usr/share/prometheus/console_libraries'
       - '--web.console.templates=/usr/share/prometheus/consoles'
@@ -20,27 +27,18 @@ services:
     networks:
       - proxy
 
-  node-exporter:
-    image: prom/node-exporter:v1.13.1
-    container_name: node-exporter
-    restart: unless-stopped
-    # host networking required so node-exporter shares the host's network namespace
-    # and can statfs() NFS mounts established by the host NFS client
-    network_mode: host
-    command:
-      - '--path.procfs=/host/proc'
-      - '--path.sysfs=/host/sys'
-      - '--path.rootfs=/rootfs'
-      - '--collector.filesystem.ignored-mount-points=^/(sys|proc|dev|host|etc)($|/)'
-    volumes:
-      - /proc:/host/proc:ro
-      - /sys:/host/sys:ro
-      - /:/rootfs:ro
-    
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:v0.55.1
     container_name: cadvisor
     restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      GOMEMLIMIT: 192MiB
+    command:
+      - --docker_only=true
+      - --housekeeping_interval=15s
+      - --store_container_labels=false
+      - --disable_metrics=advtcp,cpu_topology,cpuset,disk,diskIO,hugetlb,memory_numa,perf_event,percpu,process,referenced_memory,resctrl,sched,tcp,udp
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:rw
@@ -52,15 +50,17 @@ services:
       - proxy
     
   grafana:
-    image: grafana/grafana:13.3.2
+    image: grafana/grafana:13.4.0
     container_name: grafana
     restart: unless-stopped
+    mem_limit: 512m
     user: "472"
     volumes:
       - /docker-data/grafana:/var/lib/grafana
       - ./grafana/provisioning:/etc/grafana/provisioning
       - ./grafana/dashboards:/var/lib/grafana/dashboards
     environment:
+      GOMEMLIMIT: 384MiB
       GF_SECURITY_ADMIN_USER: ${GF_SECURITY_ADMIN_USER}
       GF_SECURITY_ADMIN_PASSWORD: ${GF_SECURITY_ADMIN_PASSWORD}
       GF_SERVER_ROOT_URL: "https://grafana.calzone.zone/"
@@ -77,6 +77,9 @@ services:
     image: prom/alertmanager:v0.35.1
     container_name: alertmanager
     restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      GOMEMLIMIT: 96MiB
     volumes:
       - ./alertmanager:/etc/alertmanager
     command:
@@ -104,6 +107,9 @@ services:
     image: prom/blackbox-exporter:v0.30.0
     container_name: blackbox_exporter
     restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      GOMEMLIMIT: 96MiB
     command:
       - --config.file=/etc/blackbox_exporter/blackbox.yml
     volumes:
@@ -115,6 +121,9 @@ services:
     image: grafana/loki:3.7.11
     container_name: loki
     restart: unless-stopped
+    mem_limit: 768m
+    environment:
+      GOMEMLIMIT: 576MiB
     command:
       - -config.file=/etc/loki/loki.yml
     volumes:
@@ -124,9 +133,12 @@ services:
       - proxy
 
   alloy:
-    image: grafana/alloy:v1.22.0
+    image: grafana/alloy:v1.22.1
     container_name: alloy
     restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      GOMEMLIMIT: 280MiB
     command:
       - run
       - --storage.path=/var/lib/alloy/data

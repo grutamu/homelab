@@ -13,6 +13,7 @@ Docker Compose configurations for a self-hosted homelab. Each service is organiz
 | [AdGuard Home](https://adguard.com/en/adguard-home/overview.html) | DNS server with ad blocking (`192.168.99.5`) |
 | [adguard-sync](./adguard-sync/) | Watches Docker events and auto-creates AdGuard CNAME rewrites for Traefik-labelled containers |
 | [MCP servers](./mcp-servers/) | One HTTP MCP server per upstream, fronted by the Cloudflare MCP portal at `mcp-portal.calzone.zone` |
+| [CLIProxyAPI](./cliproxyapi/) | CLI subscription logins (Claude Code, Codex, Gemini) as one OpenAI/Claude/Gemini-compatible API at `cliproxy.calzone.zone` — LAN/Tailscale only |
 
 ### Authentication
 | Service | Description |

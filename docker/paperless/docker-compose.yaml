@@ -61,7 +61,7 @@ services:
     networks:
       - paperless
   webserver:
-    image: ghcr.io/paperless-ngx/paperless-ngx:3.5.1
+    image: ghcr.io/paperless-ngx/paperless-ngx:3.6.0
     restart: unless-stopped
     depends_on:
       db:
@@ -85,7 +85,12 @@ services:
       PAPERLESS_SECRET_KEY:
       PAPERLESS_TIME_ZONE: America/Chicago
       PAPERLESS_OCR_LANGUAGE: eng
-      PAPERLESS_CONSUMER_POLLING: "10"
+      # Renamed from PAPERLESS_CONSUMER_POLLING in Paperless-ngx v3; consume is
+      # on NFS where inotify doesn't fire, so poll every 30s.
+      PAPERLESS_CONSUMER_POLLING_INTERVAL: "30"
+      PAPERLESS_TASK_WORKERS: "1"
+      PAPERLESS_THREADS_PER_WORKER: "2"
+      PAPERLESS_WEBSERVER_WORKERS: "1"
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=proxy"
@@ -104,10 +109,10 @@ volumes:
   media:
     driver_opts:
       type: "nfs"
-      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4"
+      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4.2,nconnect=4,noatime"
       device: ":/mnt/ssd-pool/apps/paperless"
   consume:
     driver_opts:
       type: "nfs"
-      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4"
+      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4.2,nconnect=4,noatime"
       device: ":/mnt/ssd-pool/apps/paperless/consume"

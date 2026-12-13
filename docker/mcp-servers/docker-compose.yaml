@@ -23,7 +23,7 @@ services:
   grafana-mcp:
     <<: *common
     container_name: grafana-mcp
-    image: grafana/mcp-grafana:2.5.0
+    image: grafana/mcp-grafana:2.8.0
     mem_limit: 256m
     # The image entrypoint hard-codes `--transport sse`; replace it rather than
     # appending, since a second --transport would be ambiguous.
@@ -50,7 +50,7 @@ services:
   netbox-mcp:
     <<: *common
     container_name: netbox-mcp
-    image: netboxlabs/netbox-mcp-server:1.5.0
+    image: netboxlabs/netbox-mcp-server:1.5.1
     mem_limit: 384m
     environment:
       TRANSPORT: http
@@ -69,7 +69,7 @@ services:
   proxmox-ro-mcp:
     <<: *common
     container_name: proxmox-ro-mcp
-    image: ghcr.io/im-xiangda-li/proxmoxmcp-plus:v0.7.2
+    image: ghcr.io/im-xiangda-li/proxmoxmcp-plus:v0.7.8
     mem_limit: 384m
     environment:
       PROXMOX_MCP_MODE: mcp-http
@@ -99,7 +99,7 @@ services:
   ha-mcp:
     <<: *common
     container_name: ha-mcp
-    image: ghcr.io/homeassistant-ai/ha-mcp:9.4.0
+    image: ghcr.io/homeassistant-ai/ha-mcp:9.5.0
     mem_limit: 512m
     command: ["ha-mcp-web"]
     environment:
@@ -119,7 +119,7 @@ services:
   unifi-mcp:
     <<: *common
     container_name: unifi-mcp
-    image: ghcr.io/sirkirby/unifi-network-mcp:0.53.2
+    image: ghcr.io/sirkirby/unifi-network-mcp:0.57.4
     mem_limit: 384m
     environment:
       UNIFI_MCP_HTTP_ENABLED: "true"
@@ -164,17 +164,10 @@ services:
   pocket-id-mcp:
     <<: *common
     container_name: pocket-id-mcp
-    # Built from a pinned upstream commit, not the published image. The only
-    # release (0.1.0, ghcr `latest` too) is OAuth-only; static-token auth and
-    # 50+ commits of fixes are on main, unreleased. Upstream's own two-stage
-    # Dockerfile (cargo build --locked, non-root alpine runtime).
-    #
-    # To bump: change the SHA in BOTH lines. The image tag carrying the SHA is
-    # what makes `compose up -d` rebuild — it only builds when the tag is
-    # absent. Renovate can't see this; switch back to ghcr.io/vplme/pocket-id-mcp
-    # once a release includes HTTP_AUTH=token.
-    build: https://github.com/vplme/pocket-id-mcp.git#a0545e1d63e6b61084d9709397c691f613fd9eb9
-    image: pocket-id-mcp:a0545e1
+    # Maintained fork of vplme/pocket-id-mcp with Pocket ID v3 (/api/admin/*)
+    # support, HTTP_AUTH=token, and security hardening. Published to GHCR so
+    # Renovate tracks releases like the other MCP servers.
+    image: ghcr.io/grutamu/pocket-id-mcp:0.2.0
     mem_limit: 128m
     environment:
       POCKET_ID_MCP_TRANSPORT: http

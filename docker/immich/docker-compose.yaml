@@ -43,13 +43,21 @@ services:
 
   immich-machine-learning:
     container_name: immich_machine_learning
-    image: ghcr.io/immich-app/immich-machine-learning:v3.4.2
+    # Upstream did not publish a v3.4.2-openvino tag; v3.4.1-openvino is the
+    # latest published OpenVINO build (what `release-openvino` resolves to) and
+    # is API-compatible with immich-server v3.4.2.
+    image: ghcr.io/immich-app/immich-machine-learning:v3.4.1-openvino
+    device_cgroup_rules:
+      - 'c 189:* rmw'
+    devices:
+      - /dev/dri:/dev/dri
     volumes:
       - model-cache:/cache
     environment:
       DB_PASSWORD:
       DB_USERNAME:
       DB_DATABASE_NAME: immich
+      MACHINE_LEARNING_MODEL_TTL: "120"
     restart: always
     healthcheck:
       disable: false
@@ -58,7 +66,7 @@ services:
 
   redis:
     container_name: immich_redis
-    image: docker.io/valkey/valkey:9.2.1
+    image: docker.io/valkey/valkey:9.2.2
     healthcheck:
       test: redis-cli ping || exit 1
     restart: always
@@ -89,7 +97,7 @@ volumes:
   nfs-photos:
     driver_opts:
       type: "nfs"
-      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4"
+      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4.2,nconnect=4,noatime"
       device: ":/mnt/ssd-pool/photos"
 
 networks:
