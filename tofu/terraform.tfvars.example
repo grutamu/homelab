@@ -1,0 +1,8 @@
+# Example non-secret variable overrides for OpenTofu.
+# Copy to tofu/terraform.tfvars (gitignored) when changing toggles.
+
+# Keep false until TrueNAS VM 101 is powered off and ready for HBA cutover.
+enable_nas_01 = false
+
+# Lightweight throwaway NixOS VM (VMID 950) with virtual ZFS test disks.
+enable_nas_test = true
