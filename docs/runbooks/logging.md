@@ -7,8 +7,8 @@ All logs flow into Loki (`monitoring` stack) and are queryable from Grafana
 
 | Source | Collector | Labels |
 |--------|-----------|--------|
-| Every Docker container on docker01 | Alloy via Docker API | `container`, `service`, `stack`, `host=docker01` |
-| docker01 host (systemd journal) | Alloy `loki.source.journal` | `job=journal`, `unit`, `host=docker01` |
+| Every Docker container on docker-01 | Alloy via Docker API | `container`, `service`, `stack`, `host=docker-01` |
+| docker-01 host (systemd journal) | Alloy `loki.source.journal` | `job=journal`, `unit`, `host=docker-01` |
 | Non-Docker hosts (syslog) | Alloy syslog listener on `192.168.99.41:1514` | `job=syslog`, `host`, `app` |
 | Pi Kiosk (`pikiosk`, IoT VLAN) | rsyslog forwarder → same syslog listener | `job=syslog`, `host=pikiosk`, `app` |
 
