@@ -54,18 +54,28 @@ Proxmox enforces one guard for you: VM 102 cannot start while VM 106 holds the G
 
 - [x] **homelab-docker#379 merged** (2026-12-13): removes the `node-exporter` container, changes the Alloy `host` label to `docker-01`, and makes the `deploy.sh` shebang `#!/usr/bin/env bash`. Its deploy was verified as a no-op on Ubuntu. Compose left the orphaned `node-exporter` running and `up{job="node-exporter"}` stayed 1. On the new host, Prometheus scrapes the native exporter through the same `node-exporter:host-gateway:9100` alias, so labels and dashboards are unchanged.
 - [x] `secrets/docker-01.yaml` populated (5 secrets, recipients: admin workstation + `&docker_01`).
-- [ ] **Create the GPU mapping** (non-disruptive; VM 102 keeps its raw `hostpci0`). The `tofu@pve` role has `Mapping.Use` but not `Mapping.Modify`, so this is manual like `sas3416-hba`:
+- [x] **GPU mapping created** (2026-12-13; non-disruptive, VM 102 keeps its raw `hostpci0`). The `tofu@pve` role has `Mapping.Use` but not `Mapping.Modify`, so this is manual like `sas3416-hba`. `pvesh get /cluster/mapping/pci --check-node pve-01` reports no errors, and `tofu@pve!iac` holds `Mapping.Use` on `/mapping/pci/intel-arc-a310`.
   ```bash
   ssh pve01 'pvesh create /cluster/mapping/pci --id intel-arc-a310 \
       --description "Sparkle Intel Arc A310 for docker-01 (VM 106)" \
       --map node=pve-01,path=0000:3f:00.0,id=8086:56a6,subsystem-id=172f:4019,iommugroup=20 \
     && cat /etc/pve/mapping/pci.cfg'
   ```
-- [ ] **Keep vzdump off the staging VM.** The 21:00 job backs up every VM except 101:
+- [x] **vzdump kept off the staging VM** (2026-12-13). The 21:00 job backs up every guest except those excluded; the pre-change copy is `pve01:/root/jobs.cfg.before-docker01-phase0`.
   ```bash
   ssh pve01 'pvesh set /cluster/backup/backup-c2a1f609-f386 --exclude 101,106'
   ```
-- [ ] **Record baselines** for the post-cutover comparison: the running container list (`ssh docker01 'docker ps --format "{{.Names}} {{.Image}}" | sort' > ~/docker01-before.txt`), Plex `machineIdentifier` (`curl -s http://192.168.99.41:32400/identity`), the Syncthing device ID (UI → Actions → Show ID), and the Prometheus target count.
+- [x] **Baselines recorded** (2026-12-13T16:40Z) in `~/docker01-before.txt`: every container with its image ID, network subnets, NFS mounts and Prometheus targets. The values the cutover must preserve are now asserted by `make test-docker-01`:
+
+  | Baseline | Value |
+  | :--- | :--- |
+  | Running containers | 62 (26 compose projects incl. `jobtracker`, `github-runner`) |
+  | `proxy` / `mcp-servers` subnets | `172.19.0.0/16` / `172.30.100.0/24` |
+  | Plex `machineIdentifier` | `ab89139b5031c29fa8676e95e53d77faae7d0014` (server 1.43.6) |
+  | Syncthing device ID | `VRBCD3V-CMVEJG5-I2DTPVG-ECMBTU3-IRVDPO5-2C4JTPD-67TD3WD-CISBRQ2` |
+  | Frigate OpenVINO detector (`ov`) | 9.21 ms inference (GPU); expect the same order after cutover |
+  | Prometheus | 37 targets up; `gpu-host-llama` down by design (QEngine active) |
+  | Tailscale | `docker01` / `100.79.25.97` (becomes `docker-01`, same IP) |
 
 ---
 
