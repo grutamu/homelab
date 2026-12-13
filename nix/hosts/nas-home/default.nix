@@ -6,7 +6,7 @@
   ];
 
   networking = {
-    hostName = "nas-01";
+    hostName = "nas-home";
     domain = "calzone.zone";
     # Required by OpenZFS on NixOS to prevent accidental dual-import of pools.
     hostId = "c4120a01";
@@ -26,9 +26,9 @@
     };
   };
 
-  # Encrypted host secrets (managed via `sops secrets/nas-01.yaml`).
+  # Encrypted host secrets (managed via `sops secrets/nas-home.yaml`).
   sops = {
-    defaultSopsFile = ../../../secrets/nas-01.yaml;
+    defaultSopsFile = ../../../secrets/nas-home.yaml;
     secrets = {
       discord_webhook_url = { };
       smb_veeam_password = { };
@@ -43,6 +43,7 @@
     templates."rclone.conf" = {
       mode = "0400";
       content = ''
+        # Offsite ChaMe NAS (Tailscale peer `nas-01` at 100.126.242.19)
         [chame]
         type = s3
         provider = Other
