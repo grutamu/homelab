@@ -27,9 +27,28 @@ in
       default = false;
       description = "Enable prometheus-smartctl-exporter on port 9633.";
     };
+
+    enableSyslogForwarding = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Forward syslog/journal messages via UDP to Grafana Alloy/Loki on docker-01.";
+    };
+
+    syslogTarget = lib.mkOption {
+      type = lib.types.str;
+      default = "192.168.99.41:1514";
+      description = "Remote syslog UDP endpoint (host:port) for Grafana Alloy/Loki.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
+    services.rsyslogd = lib.mkIf cfg.enableSyslogForwarding {
+      enable = true;
+      extraConfig = ''
+        *.* @${cfg.syslogTarget}
+      '';
+    };
+
     services.prometheus.exporters = {
       node = {
         enable = true;

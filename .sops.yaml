@@ -1,5 +1,6 @@
 keys:
   - &admin_workstation age18eq03zl3v2wcxmk8ugypcluj4eu8hv2vjgt97kqtf694c38gd9vs02y2tj
+  - &nas_home age1ggcag4x6svqclsjd7lkjnft7j4jca6dch4h6emmr85ehqn4cmq8qgkry2m
   - &nas_test age1fpgt6y4c85n8x30t7fl922rure4ugj74lxjyglm650fwut74fq5s87l88k
 creation_rules:
   - path_regex: secrets/tofu\.yaml$
@@ -10,6 +11,7 @@ creation_rules:
     key_groups:
       - age:
           - *admin_workstation
+          - *nas_home
   - path_regex: secrets/nas-test\.yaml$
     key_groups:
       - age:

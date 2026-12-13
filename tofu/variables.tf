@@ -34,7 +34,7 @@ variable "nixos_iso_file_id" {
 }
 
 variable "enable_nas_home" {
-  description = "Provision production storage VM (nas-home). Keep false until TrueNAS VM 101 is stopped."
+  description = "Provision production storage VM (nas-home). Safe in staging mode when nas_home_attach_hba = false."
   type        = bool
   default     = false
 }
@@ -43,6 +43,18 @@ variable "nas_home_attach_iso" {
   description = "Attach the NixOS minimal ISO to nas-home for initial installation."
   type        = bool
   default     = true
+}
+
+variable "nas_home_attach_hba" {
+  description = "Pass through PCI mapping sas3416-hba (0000:41:00.0) and enable on_boot. Keep false until TrueNAS VM 101 is powered off."
+  type        = bool
+  default     = false
+}
+
+variable "nas_home_agent_enabled" {
+  description = "Enable QEMU guest agent polling on nas-home (set true once NixOS is installed)."
+  type        = bool
+  default     = false
 }
 
 variable "enable_nas_test" {
