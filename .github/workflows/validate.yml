@@ -8,11 +8,144 @@ name: Validate
 on:
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
   group: validate-${{ github.head_ref }}
   cancel-in-progress: true
 
 jobs:
+  # Static security, secret, script, and convention checks run on ephemeral
+  # GitHub-hosted runners with no access to docker01 or its Docker socket.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+
+      - name: Check for forbidden secret files
+        run: |
+          BASE="origin/${{ github.base_ref }}"
+          RC=0
+          while IFS= read -r file; do
+            [ -n "$file" ] || continue
+            case "$file" in
+              *.env.tpl)
+                continue
+                ;;
+              .env|*/.env|*.env|*.env.local|*/acme.json|acme.json|*.key|*.pem|*.crt|1password-credentials.json|*/1password-credentials.json|frigate/config/config.yml|mediaserver/recyclarr/recyclarr.yml)
+                echo "::error file=$file::Forbidden secret/resolved file committed: $file"
+                RC=1
+                ;;
+            esac
+          done < <(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD)
+          exit "$RC"
+
+      - name: Scan PR commits for secrets (gitleaks)
+        run: |
+          GITLEAKS_VERSION="8.30.1"
+          GITLEAKS_SHA256="551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            -o "$tmp/gitleaks.tar.gz"
+          echo "${GITLEAKS_SHA256}  $tmp/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$tmp/gitleaks.tar.gz" -C "$tmp" gitleaks
+          "$tmp/gitleaks" git . --log-opts="origin/${{ github.base_ref }}..HEAD" --no-banner --redact
+
+      - name: Lint Compose conventions on changed stacks
+        run: |
+          BASE="origin/${{ github.base_ref }}"
+          RC=0
+
+          while IFS= read -r file; do
+            [ -n "$file" ] || continue
+            echo "==> $file"
+
+            # Enforce environment: passthrough over env_file: (CLAUDE.md convention).
+            if grep -nE '^[[:space:]]+env_file:[[:space:]]*' "$file"; then
+              echo "::error file=$file::Use environment: passthrough with op run instead of env_file:"
+              RC=1
+            fi
+
+            # Reject newly added :latest or untagged images in the PR diff.
+            while IFS= read -r image; do
+              [ -n "$image" ] || continue
+              image="${image%%#*}"
+              image="$(printf '%s' "$image" | xargs | tr -d "\"'")"
+              [ -n "$image" ] || continue
+              # Skip variable-interpolated tags (e.g. ${TAG})
+              case "$image" in *'$'*) continue ;; esac
+              last="${image##*/}"
+              if [[ "$image" == *:latest ]] || { [[ "$last" != *:* ]] && [[ "$last" != *@* ]]; }; then
+                echo "::error file=$file::Pin image to an explicit version tag (not :latest or untagged): $image"
+                RC=1
+              fi
+            done < <(git diff "$BASE"...HEAD -- "$file" | sed -n 's/^+[[:space:]]*image:[[:space:]]*//p')
+
+            # Enforce traefik.docker.network=proxy when a Traefik-labeled service joins
+            # multiple networks including proxy.
+            if json=$(docker compose -f "$file" config --format json 2>/dev/null); then
+              missing=$(printf '%s' "$json" | jq -r '
+                .services // {} | to_entries[] |
+                select(
+                  ((.value.labels // {}) | keys | any(startswith("traefik."))) and
+                  (((.value.networks // {}) | keys | length) > 1) and
+                  ((.value.networks // {}) | has("proxy")) and
+                  (((.value.labels // {})["traefik.docker.network"] // "") != "proxy")
+                ) | .key
+              ')
+              if [ -n "$missing" ]; then
+                while IFS= read -r svc; do
+                  echo "::error file=$file::Service '$svc' has Traefik labels and multiple networks — add 'traefik.docker.network=proxy'"
+                  RC=1
+                done <<< "$missing"
+              fi
+            fi
+          done < <(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD -- '*/docker-compose.yaml')
+
+          exit "$RC"
+
+      - name: ShellCheck changed shell scripts
+        run: |
+          BASE="origin/${{ github.base_ref }}"
+          mapfile -t SCRIPTS < <(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD -- '*.sh')
+          if [ "${#SCRIPTS[@]}" -eq 0 ]; then
+            echo "No shell script changes."
+            exit 0
+          fi
+          shellcheck -S warning "${SCRIPTS[@]}"
+
+      - name: Summarize high-blast-radius paths
+        run: |
+          BASE="origin/${{ github.base_ref }}"
+          HIGH_RISK=()
+          while IFS= read -r file; do
+            [ -n "$file" ] || continue
+            case "$file" in
+              .github/workflows/*|deploy.sh|github-runner/*|traefik/*|pocket-id/*|1password/*|immich/*|frigate/*|mcp-servers/*|cliproxyapi/*)
+                HIGH_RISK+=("$file")
+                ;;
+            esac
+          done < <(git diff --name-only "$BASE"...HEAD)
+
+          if [ "${#HIGH_RISK[@]}" -gt 0 ]; then
+            echo "::notice::PR modifies high-blast-radius path(s): ${HIGH_RISK[*]}"
+            {
+              echo "### High-Blast-Radius Paths Modified"
+              echo ""
+              echo "This PR touches critical infrastructure or CI/CD files — double-check blast radius and rollback plan before merging:"
+              echo ""
+              for f in "${HIGH_RISK[@]}"; do
+                echo "- \`$f\`"
+              done
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No high-blast-radius paths modified."
+          fi
+
   validate:
     # The runner is self-hosted, runs as root, and has the Docker socket bound
     # in. Never run PR code from a fork on it. Renovate's branches live in this
@@ -20,7 +153,7 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: [self-hosted, docker01]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
@@ -74,6 +207,10 @@ jobs:
             BUILT=$(docker compose -f "$stack/docker-compose.yaml" config --format json 2>/dev/null \
                       | jq -r '.services[] | select(.build) | "\(.image // "")\t\(.build.context)\t\(.build.dockerfile // "Dockerfile")"')
 
+            check_dir=$(mktemp -d)
+            check_pids=()
+            idx=0
+
             for image in $(git diff "$BASE"...HEAD -- "$stack/docker-compose.yaml" \
                              | sed -n 's/^+[[:space:]]*image:[[:space:]]*//p' \
                              | tr -d "\"'" | sort -u); do
@@ -116,20 +253,40 @@ jobs:
                 continue
               fi
 
-              # An exhausted quota returns a generic failure that is easy to
-              # misread as a missing tag. "Could not verify" is not "does not
-              # exist" — warn, never fail, or a rate limit silently blocks
-              # every automerge.
-              if err=$(docker manifest inspect "$image" 2>&1 >/dev/null); then
-                echo "    ok  $image"
-              elif printf '%s' "$err" | grep -qiE 'toomanyrequests|too many requests|rate limit'; then
-                echo "::warning::$stack: registry rate limit — could not verify $image"
-              else
-                echo "::error::$stack: image not found in registry: $image"
-                echo "        $err"
-                RC=1
-              fi
+              # Run registry manifest lookups concurrently per stack so grouped
+              # Renovate PRs don't serialize network RTTs. Write per-image output
+              # to separate files to keep logs ordered and non-interleaved.
+              idx=$((idx + 1))
+              out_file="$check_dir/$idx.out"
+              (
+                # An exhausted quota returns a generic failure that is easy to
+                # misread as a missing tag. "Could not verify" is not "does not
+                # exist" — warn, never fail, or a rate limit silently blocks
+                # every automerge.
+                if err=$(docker manifest inspect "$image" 2>&1 >/dev/null); then
+                  echo "    ok  $image" > "$out_file"
+                elif printf '%s' "$err" | grep -qiE 'toomanyrequests|too many requests|rate limit'; then
+                  echo "::warning::$stack: registry rate limit — could not verify $image" > "$out_file"
+                else
+                  {
+                    echo "::error::$stack: image not found in registry: $image"
+                    echo "        $err"
+                  } > "$out_file"
+                  exit 1
+                fi
+              ) &
+              check_pids+=("$!")
             done
+
+            for pid in "${check_pids[@]}"; do
+              wait "$pid" || RC=1
+            done
+            if [ "$idx" -gt 0 ]; then
+              for i in $(seq 1 "$idx"); do
+                [ -f "$check_dir/$i.out" ] && cat "$check_dir/$i.out"
+              done
+            fi
+            rm -rf "$check_dir"
           done
 
           exit $RC
@@ -159,40 +316,62 @@ jobs:
                       monitoring/docker-compose.yaml)
           echo "Using promtool from prom/prometheus:$VERSION"
 
+          # Paths are relative to the container's workdir, so strip the prefix.
+          shopt -s nullglob
+          TESTS=(monitoring/prometheus/tests/*.yml)
+          shopt -u nullglob
+          TEST_ARGS=("${TESTS[@]#monitoring/prometheus/}")
+
+          # Run both `promtool check config` and `promtool test rules` inside a
+          # single container create/cp/rm cycle rather than copying the tree twice.
           # docker cp rather than -v: this runner is a container talking to the
           # host's Docker daemon, and only /root/homelab-docker is bind-mounted
-          # through at a shared path. The Actions workspace does not exist on
-          # the host, so a -v of it would mount an empty auto-created directory
-          # and check a copy of the config that isn't there. docker cp streams
-          # through the client, which reads the workspace directly.
-          promtool() {
-            local cid rc=0
+          # through at a shared path.
+          if [ "${#TEST_ARGS[@]}" -gt 0 ]; then
             cid=$(docker create -w /tmp/prometheus \
-                    --entrypoint promtool "prom/prometheus:$VERSION" "$@")
-            docker cp monitoring/prometheus/. "$cid:/tmp/prometheus" >/dev/null
-            docker start -a "$cid" || rc=$?
-            docker rm -f "$cid" >/dev/null
-            return $rc
-          }
-
-          # Covers every file the rule_files glob picks up, so it also catches a
-          # non-rule file landing in rules/ — which fails the next reload and
-          # leaves Prometheus silently running the previous config.
-          promtool check config prometheus.yaml
-
-          # Paths are relative to the container's workdir, so strip the prefix.
-          TESTS=$(cd monitoring/prometheus && ls tests/*.yml 2>/dev/null || true)
-          if [ -z "$TESTS" ]; then
+                    --entrypoint /bin/sh "prom/prometheus:$VERSION" \
+                    -ec 'promtool check config prometheus.yaml && promtool test rules "$@"' \
+                    promtool "${TEST_ARGS[@]}")
+          else
             echo "::warning::no promtool unit tests found"
-            exit 0
+            cid=$(docker create -w /tmp/prometheus \
+                    --entrypoint promtool "prom/prometheus:$VERSION" \
+                    check config prometheus.yaml)
+          fi
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          docker cp monitoring/prometheus/. "$cid:/tmp/prometheus" >/dev/null
+
+          rc=0
+          out=$(docker start -a "$cid" 2>&1) || rc=$?
+          echo "$out"
+          if [ "$rc" -ne 0 ]; then
+            exit "$rc"
           fi
 
           # A rule_files path inside a test file that matches nothing is only a
           # WARNING, and every "exp_alerts: []" assertion then passes against no
           # rules at all. Treat it as a failure.
-          out=$(promtool test rules $TESTS 2>&1) || { echo "$out"; exit 1; }
-          echo "$out"
           if printf '%s' "$out" | grep -q 'no file match pattern'; then
             echo "::error::a test file's rule_files path matched nothing — tests ran against no rules"
             exit 1
           fi
+
+      - name: Validate Alertmanager config
+        run: |
+          BASE="origin/${{ github.base_ref }}"
+
+          if git diff --quiet "$BASE"...HEAD -- monitoring/alertmanager/; then
+            echo "No Alertmanager config changes."
+            exit 0
+          fi
+
+          VERSION=$(sed -n 's|^[[:space:]]*image:[[:space:]]*prom/alertmanager:||p' \
+                      monitoring/docker-compose.yaml)
+          echo "Using amtool from prom/alertmanager:$VERSION"
+
+          cid=$(docker create -w /tmp/alertmanager \
+                  --entrypoint amtool "prom/alertmanager:$VERSION" \
+                  check-config config.yml)
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          docker cp monitoring/alertmanager/. "$cid:/tmp/alertmanager" >/dev/null
+          docker start -a "$cid"

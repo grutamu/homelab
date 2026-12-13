@@ -33,8 +33,12 @@ services:
 
   grimmory:
     container_name: grimmory
-    image: ghcr.io/grimmory-tools/grimmory:v3.5.1
+    image: ghcr.io/grimmory-tools/grimmory:v3.6.0
     restart: unless-stopped
+    # Upstream's image ENV JAVA_TOOL_OPTIONS already sets ShenandoahGC compact
+    # with -XX:MaxRAMPercentage=60.0 and -XX:ShenandoahUncommitDelay=5000, which
+    # sizes against this cgroup limit automatically; don't override it here.
+    mem_limit: 1g
     depends_on:
       grimmory-mariadb:
         condition: service_healthy
@@ -89,7 +93,7 @@ volumes:
   nfs-ebooks:
     driver_opts:
       type: "nfs"
-      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4"
+      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4.2,nconnect=4,noatime"
       # Doubled `media` is not a typo. The TrueNAS export is
       # /mnt/hdd-pool/media, and the tree inside it starts with
       # backup/ media/ torrents/ usenet/ — so the library sits one level

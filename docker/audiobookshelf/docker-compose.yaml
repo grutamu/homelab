@@ -1,6 +1,6 @@
 services:
   audiobookshelf:
-    image: ghcr.io/advplyr/audiobookshelf:2.38.0
+    image: ghcr.io/advplyr/audiobookshelf:2.39.0
     container_name: audiobookshelf
     restart: unless-stopped
     volumes:
@@ -24,7 +24,7 @@ volumes:
   nfs-media:
     driver_opts:
       type: "nfs"
-      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4"
+      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4.2,nconnect=4,noatime"
       device: ":/mnt/hdd-pool/media"
 
 networks:

@@ -1,0 +1,41 @@
+services:
+  syncthing:
+    image: syncthing/syncthing:2.2.0
+    container_name: syncthing
+    hostname: syncthing
+    restart: unless-stopped
+    volumes:
+      # Migrated from TrueNAS /mnt/ssd-pool/apps/syncthing (~26 MiB). Keeping this
+      # local on /docker-data removes any NFS dependency during NAS maintenance and
+      # includes it automatically in Backrest backups.
+      - /docker-data/syncthing:/var/syncthing
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      - "22000:22000/tcp"
+      - "22000:22000/udp"
+      # Preserve legacy TrueNAS sync ports in case any handheld has a static peer entry.
+      - "20978:22000/tcp"
+      - "20979:22000/udp"
+      - "21027:21027/udp"
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: America/Chicago
+      HOME: /var/syncthing
+      STHOMEDIR: /var/syncthing/config
+      STGUIADDRESS: 0.0.0.0:8384
+      STNOUPGRADE: "true"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.syncthing.rule=Host(`syncthing.calzone.zone`)"
+      - "traefik.http.routers.syncthing.entrypoints=https"
+      - "traefik.http.routers.syncthing.tls=true"
+      - "traefik.http.routers.syncthing.middlewares=pocket-id-auth@file"
+      - "traefik.http.services.syncthing.loadbalancer.server.port=8384"
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    external: true

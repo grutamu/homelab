@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Deploy one or all stacks with secrets injected from 1Password Connect.
 #
 # Secrets are injected at runtime via op run (no files written to disk).
@@ -6,11 +6,12 @@
 # because Frigate reads it directly as a file (not as environment variables).
 #
 # Usage:
-#   ./deploy.sh              # pull latest and deploy all stacks
-#   ./deploy.sh <stack>      # pull latest and deploy one stack
-#   ./deploy.sh --list       # print the stack list, one per line, and exit
+#   ./deploy.sh                         # pull latest and deploy all stacks
+#   ./deploy.sh [--no-pull] <stack>...  # deploy one or more stacks
+#   ./deploy.sh --list                  # print the stack list, one per line, and exit
 #
-# Requires OP_CONNECT_HOST and OP_CONNECT_TOKEN to be set (see /etc/profile.d/1password.sh).
+# Requires OP_CONNECT_HOST and OP_CONNECT_TOKEN to be set. Run it from a root login
+# shell (`bash -l`), which exports them on the host.
 
 set -euo pipefail
 
@@ -35,7 +36,7 @@ REPO="$(cd "$(dirname "$0")" && pwd)"
 STACKS=(1password traefik infra monitoring pocket-id
         mediaserver torrent immich paperless frigate netbox
         audiobookshelf mealie portainer grimmory wizarr shelfmark
-        minio mcp-servers backup adguard-sync)
+        minio syncthing scrutiny mcp-servers cliproxyapi backup adguard-sync)
 
 if [ "${1:-}" = "--list" ]; then
     printf '%s\n' "${STACKS[@]}"
@@ -178,6 +179,97 @@ ensure_proxy_network() {
     docker network create proxy
 }
 
+# Recreate an NFS volume whose mount options in the compose file no longer
+# match the volume that exists. Docker fixes a named volume's driver_opts when
+# the volume is created, and `compose up -d` never changes them afterwards.
+# Compose does notice the drift (its config-hash label) but only asks
+# "Recreate (data will be lost)?". With no TTY, which is how CI runs this, it
+# takes the default "no", exits 0 and keeps the old mount, so an edited `o:`
+# line deploys green and changes nothing. A volume created before compose added
+# that label (frigate's) is not even checked. Measured on 2026-12-11 against
+# compose v5.8.1 in the runner. Before then every mount on docker01 had sat on
+# NFSv4.0 since creation.
+#
+# Only `type: nfs` on the local driver, on both sides. Such a volume is just a
+# mount definition: the data lives on TrueNAS, and removing the volume unmounts
+# it and deletes an empty local mountpoint. Doing the same to a local named
+# volume (model-cache, a database) deletes its data, which is why this does not
+# pass --yes to compose. An existing non-NFS volume is left alone even when the
+# compose file now says nfs, because it may hold data.
+#
+# Runs *after* the stack's normal `up`, and is handed that same command to run
+# again. By then secrets have resolved and images are pulled and built, so once
+# containers are removed the only step left is a repeat of an `up` that just
+# succeeded. Run first, a Connect timeout or failed pull would leave the
+# consumers removed with nothing to bring them back until the next push.
+#
+# Consumers are stopped (honouring stop_grace_period) and removed so the volume
+# can be dropped, then the command recreates both. If a container from another
+# project uses any changed volume, nothing is touched and this fails, because
+# only that project's own deploy would bring its container back.
+#
+# The comparison runs without secrets, so driver_opts must not interpolate any.
+# Also note Linux shares one NFS client per server and minor version, and the
+# first mount fixes its nconnect: an nconnect-only change does not take effect
+# until every mount of that version is gone, which this does not do. Changing
+# the minor version (as 4.0 -> 4.2 did) starts a fresh client.
+#
+# Usage: refresh_changed_nfs_volumes <compose-file> <command that brings it up...>
+refresh_changed_nfs_volumes() {
+    local compose=$1 json project vol info driver have want other ids
+    local stale=()
+    shift
+
+    if ! json=$(docker compose -f "$compose" config --format json 2>/dev/null); then
+        echo "    warning: compose config failed, NFS volume options not checked" >&2
+        return 0
+    fi
+    project=$(jq -r '.name' <<<"$json")
+
+    # A local volume's Options are exactly the driver_opts it was created
+    # with, so compare the two as canonical JSON.
+    for vol in $(jq -r '(.volumes // {})[]
+            | select(.driver_opts.type == "nfs" and (.external // false) == false)
+            | .name' <<<"$json"); do
+        # Absent: compose has just created it with the current options.
+        info=$(docker volume inspect -f '{{.Driver}} {{json .Options}}' "$vol" 2>/dev/null) \
+            || continue
+        driver=${info%% *}
+        have=$(jq -cS . <<<"${info#* }")
+        want=$(jq -cS --arg v "$vol" '(.volumes // {})[] | select(.name == $v) | .driver_opts' <<<"$json")
+        [ "$have" = "$want" ] && continue
+        [ "$driver" = local ] && [ "$(jq -r '.type? // ""' <<<"$have")" = nfs ] || continue
+
+        echo "    NFS volume $vol options changed"
+        echo "      was: $have"
+        echo "      now: $want"
+
+        other=$(docker ps -a --filter "volume=$vol" \
+                    --format '{{.Names}} {{.Label "com.docker.compose.project"}}' \
+                | awk -v p="$project" '$2 != p { print $1 }')
+        if [ -n "$other" ]; then
+            echo "    $vol is also used outside project $project by:" $other >&2
+            echo "    stop those first; nothing was recreated" >&2
+            return 1
+        fi
+        stale+=("$vol")
+    done
+
+    [ ${#stale[@]} -gt 0 ] || return 0
+
+    ids=$(for vol in "${stale[@]}"; do docker ps -aq --filter "volume=$vol"; done | sort -u)
+    if [ -n "$ids" ]; then
+        # Unquoted on purpose: each container name becomes its own argument.
+        # shellcheck disable=SC2046
+        echo "    removing" $(docker inspect -f '{{.Name}}' $ids) "to release them"
+        docker stop $ids >/dev/null
+        docker rm $ids >/dev/null
+    fi
+    docker volume rm "${stale[@]}" >/dev/null
+    echo "    recreating with the new options"
+    "$@"
+}
+
 deploy() {
     local stack=$1
     local compose="$REPO/$stack/docker-compose.yaml"
@@ -209,11 +301,15 @@ deploy() {
         build_flag=(--build)
     fi
 
+    # The stack's `up`, with `op run` prepended below where it needs secrets.
+    # Kept as an array so refresh_changed_nfs_volumes can repeat it exactly.
+    local up=(docker compose -f "$compose" up -d "${build_flag[@]}")
+
     if [ "$stack" = "1password" ]; then
         # Deployed with no secrets available -- Connect reads its credentials
         # from the bind-mounted 1password-credentials.json, not from op. That
         # is what makes it a valid first stack on a cold host.
-        docker compose -f "$compose" up -d "${build_flag[@]}"
+        "${up[@]}"
         wait_for_connect
     elif [ "$stack" = "frigate" ]; then
         local cfg="$REPO/frigate/config/config.yml"
@@ -224,7 +320,7 @@ deploy() {
         op inject -i "$REPO/frigate/config/config.yml.tpl" -o "$cfg" -f
         cfg_after=$(sha256sum "$cfg" | cut -d' ' -f1)
         frigate_before=$(frigate_started_at)
-        docker compose -f "$compose" up -d "${build_flag[@]}"
+        "${up[@]}"
         restart_frigate_if_config_changed "$cfg_before" "$cfg_after" "$frigate_before"
     elif [ "$stack" = "mediaserver" ]; then
         # Stays inside $REPO. This script runs in the github-runner container
@@ -246,31 +342,98 @@ deploy() {
         chown 1000:1000 "$rc_cfg"
         # .env.tpl carries RECYCLARR_API_KEY: v9's server refuses to start
         # without it.
-        op run --env-file="$env_tpl" -- docker compose -f "$compose" up -d "${build_flag[@]}"
+        up=(op run --env-file="$env_tpl" -- "${up[@]}")
+        "${up[@]}"
     elif [ -f "$env_tpl" ]; then
-        op run --env-file="$env_tpl" -- docker compose -f "$compose" up -d "${build_flag[@]}"
+        up=(op run --env-file="$env_tpl" -- "${up[@]}")
+        "${up[@]}"
     else
-        docker compose -f "$compose" up -d "${build_flag[@]}"
+        "${up[@]}"
     fi
+
+    refresh_changed_nfs_volumes "$compose" "${up[@]}"
 
     if [ "$stack" = "monitoring" ]; then
         reload_prometheus "$prom_before"
     fi
 }
 
+SKIP_PULL=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --no-pull) SKIP_PULL=1; shift ;;
+        --) shift; break ;;
+        *) break ;;
+    esac
+done
+
 cd "$REPO"
-git pull
+if [ "$SKIP_PULL" -eq 0 ]; then
+    git pull
+fi
 
 # Before anything is deployed, so that a single-stack run (`./deploy.sh immich`,
 # which is how CI deploys) works on a cold host too, not just the full loop.
 ensure_proxy_network
 
-if [ $# -eq 1 ]; then
-    deploy "$1"
-else
-    for stack in "${STACKS[@]}"; do
+deploy_parallel() {
+    local max_jobs=4
+    local pids=()
+    local names=()
+    local rc=0
+    local stack i
+
+    for stack in "$@"; do
+        deploy "$stack" &
+        pids+=("$!")
+        names+=("$stack")
+        if [ "${#pids[@]}" -ge "$max_jobs" ]; then
+            for i in "${!pids[@]}"; do
+                if ! wait "${pids[$i]}"; then
+                    echo "ERROR: deploy failed for ${names[$i]}" >&2
+                    rc=1
+                fi
+            done
+            pids=()
+            names=()
+        fi
+    done
+
+    if [ "${#pids[@]}" -gt 0 ]; then
+        for i in "${!pids[@]}"; do
+            if ! wait "${pids[$i]}"; then
+                echo "ERROR: deploy failed for ${names[$i]}" >&2
+                rc=1
+            fi
+        done
+    fi
+
+    return "$rc"
+}
+
+if [ $# -ge 1 ]; then
+    for stack in "$@"; do
         deploy "$stack"
     done
+else
+    # Respect inter-stack dependencies while parallelizing independent stacks:
+    #   1. 1password, traefik, infra run first (sequentially).
+    #   2. All other stacks except backup run in parallel (up to 4 at a time).
+    #   3. backup runs last once all DB stack networks exist.
+    deploy 1password
+    deploy traefik
+    deploy infra
+
+    MIDDLE_STACKS=()
+    for stack in "${STACKS[@]}"; do
+        case "$stack" in
+            1password|traefik|infra|backup) continue ;;
+            *) MIDDLE_STACKS+=("$stack") ;;
+        esac
+    done
+    deploy_parallel "${MIDDLE_STACKS[@]}"
+
+    deploy backup
 fi
 
 echo ""

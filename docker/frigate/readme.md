@@ -91,7 +91,7 @@ Every camera pulls two go2rtc streams, low-res for `detect` and high-res for
 | `frigate_front` | 640×360 | 2688×1512 |
 | `frigate_frontdoor` | 480×360 | 1600×1200 |
 | `frigate_garage` | 640×360 | 2688×1512 |
-| `frigate_packagecam` | 1600×1200 | 1600×1200 |
+| `frigate_packagecam` | 800×600 (scaled from 1600×1200) | 1600×1200 |
 
 Stream URLs use `rtspx://`, which is go2rtc's UniFi Protect scheme. It is the
 equivalent of the `rtsps://…?enableSrtp` URL that the Protect UI hands out —
@@ -112,7 +112,9 @@ they are enrichments with their own config sections.
 Recordings go to TrueNAS over NFS (`/mnt/ssd-pool/frigate`), 3 days continuous
 plus 30 days of motion-only for alerts and detections.
 
-`shm_size` is 450 MB. Frigate needs roughly
-`(w × h × 1.5 × 9 + 270480)` bytes per camera for the *detect* resolution, so
-the 1600×1200 packagecam dominates. Check `docker exec frigate df -h /dev/shm`
+`shm_size` is 200 MB. In 0.18, Frigate reserves 50 MB for `/dev/shm/logs` and
+nginx cache plus `(w × h × 1.5 + 270480)` bytes per frame per camera (and two
+dynamic 720p slots), warning below 20 frames (166 MB minimum here) and sizing
+for ~25 frames at 200 MB. Downscaling `packagecam` from 1600×1200 to 800×600
+cut its detect footprint by 4×. Check `docker exec frigate df -h /dev/shm`
 after adding a camera.
