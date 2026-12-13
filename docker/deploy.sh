@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Deploy one or all stacks with secrets injected from 1Password Connect.
 #
 # Secrets are injected at runtime via op run (no files written to disk).
@@ -10,7 +10,8 @@
 #   ./deploy.sh [--no-pull] <stack>...  # deploy one or more stacks
 #   ./deploy.sh --list                  # print the stack list, one per line, and exit
 #
-# Requires OP_CONNECT_HOST and OP_CONNECT_TOKEN to be set (see /etc/profile.d/1password.sh).
+# Requires OP_CONNECT_HOST and OP_CONNECT_TOKEN to be set. Run it from a root login
+# shell (`bash -l`), which exports them on the host.
 
 set -euo pipefail
 
@@ -258,6 +259,8 @@ refresh_changed_nfs_volumes() {
 
     ids=$(for vol in "${stale[@]}"; do docker ps -aq --filter "volume=$vol"; done | sort -u)
     if [ -n "$ids" ]; then
+        # Unquoted on purpose: each container name becomes its own argument.
+        # shellcheck disable=SC2046
         echo "    removing" $(docker inspect -f '{{.Name}}' $ids) "to release them"
         docker stop $ids >/dev/null
         docker rm $ids >/dev/null
