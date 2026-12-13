@@ -82,7 +82,7 @@ let
   jobs = {
     "rclone-sync-ssd-chame" = mkSyncJob {
       name = "rclone-sync-ssd-chame";
-      description = "Daily rclone sync of ssd-pool to ChaMe NAS S3";
+      description = "Daily rclone sync of ssd-pool to offsite nas-01 (ChaMe NAS S3)";
       schedule = "*-*-* 00:00:00";
       sourcePath = "/mnt/ssd-pool";
       destination = cfg.targets.ssdChame;
@@ -91,7 +91,7 @@ let
 
     "rclone-sync-hdd-chame" = mkSyncJob {
       name = "rclone-sync-hdd-chame";
-      description = "Daily rclone sync of hdd-pool/backups to ChaMe NAS S3";
+      description = "Daily rclone sync of hdd-pool/backups to offsite nas-01 (ChaMe NAS S3)";
       schedule = "*-*-* 02:00:00";
       sourcePath = "/mnt/hdd-pool/backups";
       destination = cfg.targets.hddChame;

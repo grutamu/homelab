@@ -33,14 +33,14 @@ variable "nixos_iso_file_id" {
   default     = "local:iso/nixos-minimal-26.05-x86_64-linux.iso"
 }
 
-variable "enable_nas_01" {
-  description = "Provision production storage VM (nas-01). Keep false until TrueNAS VM 101 is stopped."
+variable "enable_nas_home" {
+  description = "Provision production storage VM (nas-home). Keep false until TrueNAS VM 101 is stopped."
   type        = bool
   default     = false
 }
 
-variable "nas_01_attach_iso" {
-  description = "Attach the NixOS minimal ISO to nas-01 for initial installation."
+variable "nas_home_attach_iso" {
+  description = "Attach the NixOS minimal ISO to nas-home for initial installation."
   type        = bool
   default     = true
 }

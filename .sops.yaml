@@ -6,7 +6,7 @@ creation_rules:
     key_groups:
       - age:
           - *admin_workstation
-  - path_regex: secrets/nas-01\.yaml$
+  - path_regex: secrets/nas-home\.yaml$
     key_groups:
       - age:
           - *admin_workstation
