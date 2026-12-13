@@ -1,5 +1,5 @@
 {
-  description = "Homelab IaC: Proxmox VMs (OpenTofu) + NixOS Flakes (storage & future apps)";
+  description = "Homelab IaC: Proxmox VMs (OpenTofu) + NixOS Flakes (storage & Docker hosts)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
@@ -37,6 +37,7 @@
             ./nix/modules/common/base.nix
             ./nix/modules/common/alerts.nix
             ./nix/modules/common/monitoring.nix
+            ./nix/modules/common/ups.nix
             hostPath
           ];
         };
@@ -49,6 +50,10 @@
 
         # Lightweight throwaway VM with virtual ZFS disks for end-to-end testing
         nas-test = mkHost ./nix/hosts/nas-test;
+
+        # Docker host for the homelab-docker Compose stacks (replaces Ubuntu
+        # docker01, VM 102); see docs/docker-01-cutover-plan.md
+        docker-01 = mkHost ./nix/hosts/docker-01;
       };
     };
 }

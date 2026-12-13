@@ -4,11 +4,13 @@
   ...
 }:
 let
-  cfg = config.homelab.storage.ups;
+  cfg = config.homelab.ups;
 in
 {
-  options.homelab.storage.ups = {
-    enable = lib.mkEnableOption "NUT UPS netclient (replaces TrueNAS UPS slave)";
+  # Shared by every host on rack-ups (nas-home, docker-01). The UPS itself is
+  # attached to homeassistant (192.168.99.204), which runs the NUT server.
+  options.homelab.ups = {
+    enable = lib.mkEnableOption "NUT UPS netclient that shuts this host down when rack-ups reaches low battery";
 
     monitorSystem = lib.mkOption {
       type = lib.types.str;
@@ -30,7 +32,7 @@ in
     dryRunShutdown = lib.mkOption {
       type = lib.types.bool;
       default = false;
-      description = "Log instead of powering off on LOWBATT (used on nas-test).";
+      description = "Log instead of powering off on LOWBATT (used on test and staging hosts).";
     };
   };
 

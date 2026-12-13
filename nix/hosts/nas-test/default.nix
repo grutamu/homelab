@@ -58,6 +58,15 @@
     enableSmartctlExporter = false;
   };
 
+  # Safe dry-run NUT client verifying connectivity to rack-ups without risking shutdown.
+  homelab.ups = {
+    enable = true;
+    monitorSystem = "rack-ups@192.168.99.204:3493";
+    user = "observer";
+    passwordFile = config.sops.secrets.nut_observer_password.path;
+    dryRunShutdown = true;
+  };
+
   homelab.storage = {
     zfs = {
       enable = true;
@@ -88,15 +97,6 @@
         ssdB2 = "localtest:/var/tmp/rclone-test/b2-ssd";
         hddB2 = "localtest:/var/tmp/rclone-test/b2-hdd";
       };
-    };
-
-    # Safe dry-run NUT client verifying connectivity to rack-ups without risking shutdown.
-    ups = {
-      enable = true;
-      monitorSystem = "rack-ups@192.168.99.204:3493";
-      user = "observer";
-      passwordFile = config.sops.secrets.nut_observer_password.path;
-      dryRunShutdown = true;
     };
 
     # Scrutiny collector enabled to verify timer/unit wiring (virtual disks have no SMART).
