@@ -5,7 +5,7 @@ let
   #            so TrueNAS VM 101 remains 100% online while nas-home is built & verified.
   #   false -> production cutover mode: takes over 192.168.99.10, imports hdd-pool & ssd-pool,
   #            and enables SMB/NFS shares, Sanoid, rclone syncs, SMART, and Scrutiny.
-  isStaging = true;
+  isStaging = false;
 in
 {
   imports = [
