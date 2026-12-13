@@ -124,8 +124,10 @@ Complete these at your convenience while TrueNAS VM 101 stays live:
    # On pve-01: cleanly disable & unmount Proxmox NFS backup storage
    ssh pve01 'pvesm set truenas --disable 1 && umount /mnt/pve/truenas'
    ```
-2. **Gracefully shut down TrueNAS VM `101` and preserve for rollback (~30s):**
+2. **Take pre-cutover ZFS snapshots & gracefully shut down TrueNAS VM `101` (~45s):**
    ```bash
+   # Zero-cost safety snapshot before leaving TrueNAS
+   ssh truenas 'sudo zfs snapshot -r hdd-pool@pre-cutover && sudo zfs snapshot -r ssd-pool@pre-cutover'
    ssh pve01 'qm shutdown 101 && qm set 101 --onboot 0'
    # Wait until `qm status 101` shows `status: stopped`
    ```
@@ -183,11 +185,73 @@ Complete these at your convenience while TrueNAS VM 101 stays live:
 
 ---
 
-### Instant 2-Minute Rollback (If Anything Goes Wrong)
-As long as `zpool upgrade` has not been run:
-1. Gracefully stop the 9 NFS stacks on `docker-01` (`docker compose down`) and disable Proxmox NFS (`pvesm set truenas --disable 1 && umount /mnt/pve/truenas`).
-2. `ssh root@192.168.99.10 'zpool export hdd-pool ssd-pool && poweroff'`
-3. Flip `nas_home_attach_hba = false` in OpenTofu (`tofu apply`), re-enable TrueNAS (`ssh pve01 'qm set 101 --onboot 1 && qm start 101'`), then re-enable `pvesm set truenas --disable 0` and bring the 9 stacks back up (`docker compose up -d`).
+### Backout / Rollback Plan (2–3 Minutes, Fully Reversible)
+
+**Why rollback is safe (zero one-way doors during burn-in):**
+- TrueNAS VM `101` (`boot-pool`, config DB, `hostpci0: 0000:41:00.0`) is **never deleted or modified**—only stopped with `onboot: 0`.
+- We **do not run `zpool upgrade`** on `nas-home`, so both pools stay 100% read-write compatible with TrueNAS 25.10.6 (OpenZFS 2.3.4).
+- We **never run `chown -R`** on existing pool data, and `@pre-cutover` snapshots protect pre-cutover state.
+- Because `nas-home` reuses `192.168.99.10` and `truenas.calzone.zone -> nas-home.calzone.zone -> 192.168.99.10`, **zero DNS or client changes are needed** to roll back.
+
+#### Scenario A: Backout During Phase 1 Staging (Zero Impact)
+TrueNAS is still running untouched. Simply destroy VM `105`:
+```bash
+cd ~/development/grutamu/homelab-iac
+SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt sops exec-env secrets/tofu.yaml \
+  'tofu -chdir=tofu apply -var=enable_nas_home=false -var=enable_nas_test=false'
+```
+
+#### Scenario B: Backout During Phase 2 Cutover or 1–2 Week Burn-In
+1. **Stop NFS clients cleanly:**
+   ```bash
+   ssh docker01 'for s in frigate torrent mediaserver audiobookshelf grimmory immich paperless minio backup; do (cd "/opt/homelab-docker/$s" 2>/dev/null || cd "$HOME/homelab-docker/$s") && docker compose down; done'
+   ssh pve01 'pvesm set truenas --disable 1 && umount /mnt/pve/truenas || true'
+   ```
+2. **Revert the 4 ZFS properties we changed on `nas-home`, export pools cleanly, and power off VM `105`:**
+   ```bash
+   ssh root@192.168.99.10 '
+     set -euo pipefail
+     # CRITICAL: Reset mountpoint to default so TrueNAS altroot=/mnt mounts /mnt/hdd-pool (not /mnt/mnt/hdd-pool!)
+     zfs inherit mountpoint hdd-pool
+     zfs inherit mountpoint ssd-pool
+
+     # Restore original TrueNAS NFSv4 ACL properties on the 2 SMB datasets
+     zfs set acltype=nfsv4 aclmode=discard aclinherit=passthrough ssd-pool/nas-data
+     zfs set acltype=nfsv4 aclmode=restricted aclinherit=passthrough hdd-pool/backups/veeam
+
+     zpool export hdd-pool ssd-pool
+     poweroff
+   '
+   ```
+3. **Detach HBA from VM `105` and boot TrueNAS VM `101`:**
+   ```bash
+   cd ~/development/grutamu/homelab-iac
+   SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt sops exec-env secrets/tofu.yaml \
+     'tofu -chdir=tofu apply -auto-approve -var=enable_nas_home=true -var=nas_home_attach_hba=false -var=nas_home_attach_iso=false -var=nas_home_agent_enabled=true'
+   ssh pve01 'qm stop 105 || true; qm set 101 --onboot 1 && qm start 101'
+   ```
+4. **Verify TrueNAS is back and restart clients:**
+   ```bash
+   ssh truenas 'sudo zpool status -x && sudo zfs list -o name,mountpoint hdd-pool ssd-pool'
+   ssh pve01 'pvesm set truenas --disable 0 && pvesm status'
+   ssh docker01 'for s in minio paperless immich mediaserver audiobookshelf grimmory torrent frigate backup; do (cd "/opt/homelab-docker/$s" 2>/dev/null || cd "$HOME/homelab-docker/$s") && docker compose up -d; done'
+   ```
+
+#### Scenario C: Emergency Backout If `nas-home` Fails to Boot / Won't Respond
+Even if VM `105` crashes before Step 2 above:
+1. Force-stop VM `105` (`ssh pve01 'qm stop 105'`), detach HBA (`nas_home_attach_hba = false`), and start TrueNAS VM `101` (`qm set 101 --onboot 1 && qm start 101`).
+2. If TrueNAS already had `mountpoint=/mnt/hdd-pool` set from `nas-home`, fix mountpoints right from TrueNAS SSH in 5 seconds:
+   ```bash
+   ssh truenas '
+     sudo zfs inherit mountpoint hdd-pool
+     sudo zfs inherit mountpoint ssd-pool
+     sudo zfs set acltype=nfsv4 aclmode=discard aclinherit=passthrough ssd-pool/nas-data
+     sudo zfs set acltype=nfsv4 aclmode=restricted aclinherit=passthrough hdd-pool/backups/veeam
+     sudo zpool export hdd-pool ssd-pool
+     sudo reboot
+   '
+   ```
+   TrueNAS will cleanly re-import both pools at `/mnt/hdd-pool` and `/mnt/ssd-pool` on reboot and bring all SMB/NFS shares straight back online.
 
 ---
 
