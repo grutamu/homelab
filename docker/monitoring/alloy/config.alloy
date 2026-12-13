@@ -31,11 +31,11 @@ loki.source.docker "containers" {
   host          = "unix:///var/run/docker.sock"
   targets       = discovery.relabel.containers.output
   relabel_rules = discovery.relabel.containers.rules
-  labels        = { host = "docker01" }
+  labels        = { host = "docker-01" }
   forward_to    = [loki.write.default.receiver]
 }
 
-// docker01 host logs (systemd journal)
+// docker-01 host logs (systemd journal)
 
 discovery.relabel "journal" {
   targets = []
@@ -49,7 +49,7 @@ discovery.relabel "journal" {
 loki.source.journal "host" {
   path          = "/var/log/journal"
   relabel_rules = discovery.relabel.journal.rules
-  labels        = { host = "docker01", job = "journal" }
+  labels        = { host = "docker-01", job = "journal" }
   max_age       = "12h"
   forward_to    = [loki.write.default.receiver]
 }
