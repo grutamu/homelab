@@ -30,6 +30,9 @@ TAILSCALE_IP="${TAILSCALE_IP:-100.79.25.97}"
 TEST_IMAGE="${TEST_IMAGE:-alpine:3.21}"
 # Ubuntu docker01's ed25519 host key, carried over at install time.
 EXPECTED_HOSTKEY_FP="${EXPECTED_HOSTKEY_FP:-SHA256:PncHwUfU6KVzrJQY/o4k9S8PBk2ygvTqQ4lOsdmUhEA}"
+# Identities that must survive the move (baseline in ~/docker01-before.txt, 2026-12-13).
+EXPECTED_PLEX_ID="${EXPECTED_PLEX_ID:-ab89139b5031c29fa8676e95e53d77faae7d0014}"
+EXPECTED_SYNCTHING_ID="${EXPECTED_SYNCTHING_ID:-VRBCD3V-CMVEJG5-I2DTPVG-ECMBTU3-IRVDPO5-2C4JTPD-67TD3WD-CISBRQ2}"
 
 SSH_D=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none -o IdentitiesOnly=yes
   -o StrictHostKeyChecking=accept-new -i "$SSH_KEY" "root@${DOCKER_HOST_IP}")
@@ -340,6 +343,13 @@ t_loki() {
   done
 }
 
+t_identities() {
+  plex=$(curl -fsS -m 10 http://127.0.0.1:32400/identity | grep -oE 'machineIdentifier="[^"]*"' | cut -d'"' -f2)
+  [[ "$plex" == "$EXPECTED_PLEX_ID" ]] || { echo "Plex machineIdentifier $plex, expected $EXPECTED_PLEX_ID" >&2; return 1; }
+  st=$(docker exec syncthing syncthing device-id 2>/dev/null || docker exec syncthing syncthing --device-id 2>/dev/null || true)
+  [[ "$st" == "$EXPECTED_SYNCTHING_ID" ]] || { echo "Syncthing device ID ${st:-unreadable}, expected $EXPECTED_SYNCTHING_ID" >&2; return 1; }
+}
+
 t_runner() {
   docker ps -q --filter name=^github_runner$ --filter status=running | grep -q .
   docker logs --tail 300 github_runner 2>&1 | grep -q 'Listening for Jobs'
@@ -349,8 +359,8 @@ EOF
 
 remote() {
   local prelude
-  prelude=$(printf 'MODE=%q\nEXPECT_IP=%q\nTAILSCALE_IP=%q\nTEST_IMAGE=%q\nSEND_TEST_ALERT=%q\n' \
-    "$MODE" "$DOCKER_HOST_IP" "$TAILSCALE_IP" "$TEST_IMAGE" "${SEND_TEST_ALERT:-0}")
+  prelude=$(printf 'MODE=%q\nEXPECT_IP=%q\nTAILSCALE_IP=%q\nTEST_IMAGE=%q\nSEND_TEST_ALERT=%q\nEXPECTED_PLEX_ID=%q\nEXPECTED_SYNCTHING_ID=%q\n' \
+    "$MODE" "$DOCKER_HOST_IP" "$TAILSCALE_IP" "$TEST_IMAGE" "${SEND_TEST_ALERT:-0}" "$EXPECTED_PLEX_ID" "$EXPECTED_SYNCTHING_ID")
   "${SSH_D[@]}" "${prelude}"$'\n'"${LIB}"$'\n'"$1"
 }
 
@@ -409,6 +419,7 @@ if [[ "$MODE" == production ]]; then
   run_test "proxy is 172.19.0.0/16 (cliproxyapi trusts it) and mcp-servers is 172.30.100.0/24" remote t_networks
   run_test "All 10 NFS volume mounts are NFSv4.2 and healthy in node_exporter" remote t_nfs_mounts
   run_test "Every Traefik route answers with a valid certificate; Plex :32400 answers" remote t_endpoints
+  run_test "Plex server identity and Syncthing device ID unchanged from the Ubuntu baseline" remote t_identities
   run_test "Prometheus: all targets up (except flapping gpu-host-llama/qengine), node_exporter is docker-01, no failing probes" remote t_prometheus
   run_test "Loki receiving docker-01 journal + container logs and nas-home syslog" remote t_loki
   run_test "GitHub runner listening and able to fetch the repo" remote t_runner
