@@ -10,8 +10,11 @@ groups:
       summary: "High CPU load (instance {{ $labels.instance }})"
       description: "CPU load is > 80%\n  VALUE = {{ $value }}%\n  LABELS: {{ $labels }}"
       
+  # Subtract reclaimable ZFS ARC on ZFS hosts (e.g. nas-home) where OpenZFS
+  # intentionally fills RAM with read cache that Linux MemAvailable does not
+  # count as reclaimable. Falls back to 0 on hosts without node_zfs_arc_size.
   - alert: HighMemoryLoad
-    expr: (node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) / node_memory_MemTotal_bytes * 100 > 80
+    expr: (node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes - (node_zfs_arc_size or (node_memory_MemTotal_bytes * 0))) / node_memory_MemTotal_bytes * 100 > 80
     for: 5m
     labels:
       severity: warning
@@ -35,10 +38,12 @@ groups:
       severity: critical
     annotations:
       summary: "NFS mount error ({{ $labels.mountpoint }})"
-      description: "NFS mount {{ $labels.mountpoint }} is reporting a device error — TrueNAS may be unreachable"
+      description: "NFS mount {{ $labels.mountpoint }} is reporting a device error — nas-home may be unreachable"
 
+  # Compensate for ZFS ARC growth so normal ARC warm-up (post-boot or during
+  # rclone backups) does not page as a memory leak; non-ZFS hosts fall back to 0.
   - alert: UnusualMemoryGrowth
-    expr: deriv(node_memory_MemAvailable_bytes[30m]) < -10 * 1024 * 1024
+    expr: (deriv(node_memory_MemAvailable_bytes[30m]) + (deriv(node_zfs_arc_size[30m]) or (node_memory_MemAvailable_bytes * 0))) < -10 * 1024 * 1024
     for: 10m
     labels:
       severity: warning
