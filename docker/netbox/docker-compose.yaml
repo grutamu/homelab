@@ -55,8 +55,10 @@ services:
       - /docker-data/netbox/config:/config
       - /etc/localtime:/etc/localtime:ro
     depends_on:
-      - netbox-postgres
-      - netbox-redis
+      netbox-postgres:
+        condition: service_healthy
+      netbox-redis:
+        condition: service_healthy
     labels:
       - "traefik.enable=true"
       - traefik.docker.network=proxy
