@@ -6,33 +6,41 @@ Git-based Infrastructure-as-Code for `pve-01.calzone.zone` using **OpenTofu** (P
 
 - **Hypervisor:** Proxmox VE 9 (`pve-01.calzone.zone`), managed via dedicated least-privilege API token `tofu@pve!iac` (`OpenTofu` role) and Proxmox PCI Resource Mappings (`sas3416-hba` for `0000:41:00.0`).
 - **Storage VM (`nas-home`):** NixOS 26.11 with OpenZFS 2.4 (`feature@fast_dedup` compatible), replacing TrueNAS VM 101 (named `nas-home` to avoid colliding with your offsite Tailscale peer `nas-01` at `100.126.242.19`) while preserving existing ZFS pools (`hdd-pool`, `ssd-pool`), mountpoints (`/mnt/hdd-pool`, `/mnt/ssd-pool`), UIDs/GIDs (`1000`, `3000`, `3001`), 3 SMB shares, 9 hardened NFS exports, Sanoid snapshots, 4 scheduled `rclone` offsite sync jobs (daily S3 replication to offsite `nas-01` / ChaMe NAS at `100.126.242.19:9000` + weekly Backblaze B2), NUT UPS netclient, native Tailscale, Scrutiny SMART collector, Prometheus exporters (`node`, `zfs`, `smartctl`), and Discord webhook failure alerts (ZFS ZED, `smartd`, systemd `OnFailure`).
-- **Apps VM (future `docker-01`):** Add new VMs by reusing `tofu/modules/proxmox-vm` (supports GPU PCI mappings like Intel Arc A310) and `nix/modules/common/{base,alerts,monitoring}.nix` + a new host folder under `nix/hosts/docker-01/`.
+- **Docker VM (`docker-01`, VM 106):** NixOS 26.11 host for the [homelab-docker](https://github.com/grutamu/homelab-docker) Compose stacks, replacing Ubuntu `docker01` (VM 102) on the same IP (`192.168.99.41`), SSH host keys and Tailscale node. NixOS owns the OS, Docker Engine (overlay2, json-file log rotation, weekly prune), Intel Arc A310 passthrough (`intel-arc-a310` mapping, render GID 993), nftables, native `node_exporter`, NUT, and bootstrap secrets (1Password Connect credentials and token, GitHub deploy key). homelab-docker keeps the stacks, `op://` app secrets and merge-to-main deploys. Disks are split: `scsi0` (100 GiB) holds the OS and `/var/lib/docker`, `scsi1` (150 GiB) holds `/docker-data`. Migration runbook with per-service test and backout plans: [docs/docker-01-cutover-plan.md](docs/docker-01-cutover-plan.md).
 
 ## Repository Layout
 
 ```text
 .
-├── flake.nix                   # NixOS hosts: nas-home (prod), nas-test (throwaway test VM)
+├── flake.nix                   # NixOS hosts: nas-home (prod), nas-test (throwaway), docker-01
 ├── flake.lock                  # Pinned nixpkgs (nixos-26.11), disko, sops-nix
 ├── Makefile                    # Daily OpenTofu, NixOS deploy, SOPS, and test commands
 ├── .sops.yaml                  # age recipients for secrets/*.yaml
+├── docs/
+│   ├── cutover-plan.md         # TrueNAS VM 101 -> nas-home VM 105 (done)
+│   └── docker-01-cutover-plan.md  # Ubuntu docker01 VM 102 -> NixOS docker-01 VM 106
 ├── secrets/
 │   ├── tofu.yaml               # Encrypted Proxmox API token & OpenTofu state passphrase
-│   ├── nas-home.yaml           # Encrypted production NAS secrets (populate before cutover)
-│   └── nas-test.yaml           # Encrypted disposable test secrets
+│   ├── nas-home.yaml           # Encrypted production NAS secrets
+│   ├── nas-test.yaml           # Encrypted disposable test secrets
+│   └── docker-01.yaml          # Encrypted docker-01 bootstrap secrets (Connect, deploy key, ...)
 ├── tofu/
 │   ├── versions.tf             # OpenTofu >= 1.8, AES-GCM state encryption, backend config
 │   ├── modules/proxmox-vm/     # Reusable Proxmox VM module (OVMF, q35, serial0, PCI mappings)
-│   ├── nas-home.tf             # Production storage VM (gated behind enable_nas_home = false)
-│   └── nas-test.tf             # Throwaway test VM (VMID 950, virtual ZFS test disks)
+│   ├── nas-home.tf             # Production storage VM (defaults describe the live VM 105)
+│   ├── nas-test.tf             # Throwaway test VM (VMID 950, virtual ZFS test disks)
+│   └── docker-01.tf            # Docker VM 106 (staging until docker_01_attach_gpu = true)
 ├── nix/
-│   ├── modules/common/         # Shared base OS, Discord alerts, Prometheus exporters
-│   ├── modules/storage/        # ZFS, SMB/NFS shares, Sanoid, rclone backups, NUT, Scrutiny
+│   ├── modules/common/         # Shared base OS, Discord alerts, Prometheus exporters, NUT client
+│   ├── modules/storage/        # ZFS, SMB/NFS shares, Sanoid, rclone backups, Scrutiny
+│   ├── modules/docker/         # Docker Engine, Intel Arc GPU, homelab-docker deploy plumbing
 │   └── hosts/
 │       ├── nas-home/           # Production NAS host (192.168.99.10)
-│       └── nas-test/           # Throwaway test NAS host (192.168.99.19)
+│       ├── nas-test/           # Throwaway test NAS host (192.168.99.19)
+│       └── docker-01/          # Docker host (staging 192.168.99.49, production 192.168.99.41)
 └── tests/
-    └── verify_nas.sh           # Automated end-to-end integration test suite
+    ├── verify_nas.sh           # Automated end-to-end integration test suite (nas-test)
+    └── verify_docker.sh        # docker-01 verification (MODE=staging | production)
 ```
 
 ## Prerequisites & Secrets
@@ -48,10 +56,16 @@ Git-based Infrastructure-as-Code for `pve-01.calzone.zone` using **OpenTofu** (P
 ```bash
 make help                 # List all targets
 make tofu-validate        # Format-check and validate OpenTofu configs
+make tofu-plan            # Should report "No changes" (defaults describe the live VMs)
 make tofu-plan-test       # Plan throwaway nas-test VM (VMID 950)
 make sops-edit-nas-home   # Populate production secrets in secrets/nas-home.yaml
 make deploy-nas-home      # Sync flake and rebuild nas-home (192.168.99.10)
+make eval-docker-01       # Evaluate docker-01 on nas-home (this workstation has no nix)
+make test-docker-01       # Verify docker-01 end to end (MODE=staging variant: test-docker-01-staging)
 ```
+
+> [!WARNING]
+> `enable_nas_home` defaults to `true` because VM 105 is production. Passing `-var=enable_nas_home=false` plans a **destroy** of VM 105, which is what the staging-era Makefile test targets used to do.
 
 ## Production Cutover Runbook (TrueNAS VM 101 -> `nas-home` VM 105)
 
@@ -102,9 +116,13 @@ If anything goes wrong during burn-in (as long as `zpool upgrade` was not run):
 2. Set `enable_nas_home = false` (or disable `onboot` on VM `105`).
 3. Re-enable and start TrueNAS VM `101` (`qm set 101 --onboot 1 && qm start 101`).
 
-## Adding Future VMs (e.g. `docker-01`)
+## Ubuntu `docker01` (VM 102) -> NixOS `docker-01` (VM 106)
 
-1. Create a Proxmox PCI mapping if passing through hardware (e.g. Intel Arc A310 `0000:3f:00.0`).
-2. Add `tofu/docker-01.tf` invoking `module "docker_01" { source = "./modules/proxmox-vm" ... }`.
-3. Add `nix/hosts/docker-01/{default.nix,disko.nix}` and register it under `nixosConfigurations` in `flake.nix`.
-4. Add `secrets/docker-01.yaml` and a creation rule in `.sops.yaml`.
+Follow [docs/docker-01-cutover-plan.md](docs/docker-01-cutover-plan.md): stage VM 106 next to the live VM, verify it with `make test-docker-01-staging`, pre-seed data, then a ~10 minute cutover that moves `192.168.99.41`, the Arc A310 and the Tailscale node. VM 102 stays intact for a 2-minute rollback.
+
+## Adding Future VMs
+
+1. Create a Proxmox PCI mapping by hand if passing through hardware (`pvesh create /cluster/mapping/pci ...`). The `tofu@pve` role has `Mapping.Use` but not `Mapping.Modify`.
+2. Add `tofu/<name>.tf` invoking `module "<name>" { source = "./modules/proxmox-vm" ... }`.
+3. Add `nix/hosts/<name>/{default.nix,disko.nix}` and register it under `nixosConfigurations` in `flake.nix`.
+4. Add `secrets/<name>.yaml` and a creation rule in `.sops.yaml`.
