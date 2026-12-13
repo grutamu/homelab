@@ -10,7 +10,7 @@
 # is *absent*, so the stack kept redeploying the locally cached layer: main said
 # 1.14.1 while the container answered `backrest version: 1.12.1`. The --build in
 # deploy.sh is what finally tried to resolve the tag and failed.
-FROM garethgeorge/backrest:v1.14.1
+FROM garethgeorge/backrest:v1.15.1
 # Add postgresql and mariadb clients so pre-backup hooks can run pg_dump /
 # mariadb-dump directly against DB containers over the internal Docker networks
 RUN apk add --no-cache postgresql17-client mariadb-client
