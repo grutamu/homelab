@@ -20,6 +20,7 @@ result-*
 .env
 *.age
 keys.txt
+.cloudflare/
 
 # OS & editor junk
 .DS_Store

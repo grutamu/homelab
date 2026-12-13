@@ -24,8 +24,7 @@ Git-based Infrastructure-as-Code for `pve-01.calzone.zone` using **OpenTofu** (P
 │   ├── versions.tf             # OpenTofu >= 1.8, AES-GCM state encryption, backend config
 │   ├── modules/proxmox-vm/     # Reusable Proxmox VM module (OVMF, q35, serial0, PCI mappings)
 │   ├── nas-home.tf             # Production storage VM (gated behind enable_nas_home = false)
-│   ├── nas-test.tf             # Throwaway test VM (VMID 950, virtual ZFS test disks)
-│   └── backend-b2.hcl.example  # Backblaze B2 S3 remote state template
+│   └── nas-test.tf             # Throwaway test VM (VMID 950, virtual ZFS test disks)
 ├── nix/
 │   ├── modules/common/         # Shared base OS, Discord alerts, Prometheus exporters
 │   ├── modules/storage/        # ZFS, SMB/NFS shares, Sanoid, rclone backups, NUT, Scrutiny
@@ -40,9 +39,9 @@ Git-based Infrastructure-as-Code for `pve-01.calzone.zone` using **OpenTofu** (P
 
 1. **Back up your age private key** (`~/.config/sops/age/keys.txt`) into 1Password immediately. Without it, `secrets/*.yaml` cannot be decrypted.
 2. Local CLI tools required: `tofu` (`brew install opentofu`), `sops`, `age`.
-3. **OpenTofu State Encryption & Remote Backend:**
-   - OpenTofu native AES-GCM state & plan encryption is enforced in `tofu/versions.tf` using `TF_VAR_state_passphrase` from `secrets/tofu.yaml`.
-   - To move state from local encrypted storage to **Backblaze B2** (recommended over local MinIO `s3.calzone.zone` because MinIO stores data on `hdd-pool/apps/minio` on the NAS itself), copy `tofu/backend-b2.hcl.example` to `tofu/backend-b2.hcl`, switch `backend "local"` to `backend "s3" {}`, and run `tofu init -migrate-state`.
+3. **OpenTofu Remote State & Encryption (Cloudflare R2):**
+   - State is stored remotely in Cloudflare R2 bucket `homelab-iac-tofu-state` (`proxmox/terraform.tfstate`) with native S3 lockfile (`use_lockfile = true`), completely independent of the homelab/NAS.
+   - OpenTofu native AES-GCM client-side state & plan encryption is enforced in `tofu/versions.tf` using `TF_VAR_state_passphrase` from `secrets/tofu.yaml`, alongside the bucket-scoped R2 S3 credentials (`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`).
 
 ## Common Commands
 
@@ -59,7 +58,7 @@ make deploy-nas-home      # Sync flake and rebuild nas-home (192.168.99.10)
 TrueNAS VM 101 stays intact and untouched until you explicitly perform this cutover.
 
 ### 1. Prepare `nas-home` Secrets
-SMB NT hashes (`smb_passdb_hashes` for `veeam` & `zbardwell`) and TrueNAS's Samba Machine SID are already migrated. Populate the remaining credentials (`discord_webhook_url`, `nut_observer_password`, offsite `nas-01` / ChaMe S3 keys, Backblaze B2 account/key):
+All 7 production secrets (SMB NT hashes for `veeam` & `zbardwell`, Discord webhook, NUT `observer` password, offsite `nas-01` / ChaMe S3 keys, and Backblaze B2 credentials) are populated and SOPS-encrypted in `secrets/nas-home.yaml`. To edit any secret later:
 ```bash
 make sops-edit-nas-home
 ```

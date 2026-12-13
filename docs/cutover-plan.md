@@ -69,18 +69,7 @@ Update to (via AdGuard UI → **Filters → DNS rewrites** or API):
 ### Phase 1B: Your Pre-Cutover Prep (Still Zero Downtime!)
 Complete these at your convenience while TrueNAS VM 101 stays live:
 
-1. **Populate remaining production secrets** (and back up `~/.config/sops/age/keys.txt` to 1Password!):
-   ```bash
-   cd ~/development/grutamu/homelab-iac
-   make sops-edit-nas-home
-   ```
-   *(SMB NT hashes for `veeam` & `zbardwell` + TrueNAS Machine SID are already migrated in `smb_passdb_hashes`.)*
-   Remaining keys to fill in: `discord_webhook_url`, `nut_observer_password`, `chame_s3_access_key`, `chame_s3_secret_key`, `b2_account`, `b2_key`.
-   Deploy to staged `nas-home` and test Discord + `rclone lsd` dry-run:
-   ```bash
-   make deploy-nas-home-staging
-   ssh admin@192.168.99.19 'sudo homelab-notify info "Staging Check" "nas-home Discord alerts live!"'
-   ```
+1. **Back up `~/.config/sops/age/keys.txt` to 1Password** *(all 7 production secrets in `secrets/nas-home.yaml` are already populated, SOPS-encrypted, and live-verified on staged `nas-home`, and OpenTofu state is live in Cloudflare R2 `homelab-iac-tofu-state`!)*.
 2. **Authenticate Tailscale on staged `nas-home`:**
    ```bash
    ssh admin@192.168.99.19 'sudo tailscale up --hostname=nas-home'
