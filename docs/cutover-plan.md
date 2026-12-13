@@ -12,8 +12,8 @@ Every client discovered across TrueNAS live sockets, Samba/Syncthing logs, Proxm
 
 | Client Host | IP | Current Target Used | Mounts / Stacks | Action at Cutover | Optional Later Cleanup |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`pve-01`** (Proxmox VE) | `192.168.99.210` (mgmt `192.168.10.10`) | `192.168.99.10` (`/etc/pve/storage.cfg`) | `/mnt/hdd-pool/backups/proxmox` (NFSv4, nightly `vzdump` 21:00) | Unmount `/mnt/pve/truenas` before swap; auto-remounts after (`192.168.99.10` reused, VLAN 10 also allowed) | Optionally rename storage/update server to `nas-home.calzone.zone` |
-| **`docker-01`** (9 Compose stacks) | `192.168.99.41` | `truenas.calzone.zone` (NFSv4.2, `nconnect=4`) | `audiobookshelf`, `mediaserver`, `torrent`, `grimmory` (`/mnt/hdd-pool/media`); `immich` (`/mnt/ssd-pool/photos`); `frigate` (`/mnt/ssd-pool/frigate`); `paperless` (`/mnt/ssd-pool/apps/paperless` + `consume`); `minio` (`/mnt/hdd-pool/apps/minio`); `backup`/Backrest (`/mnt/hdd-pool/backups/docker01`) | Cleanly shut down VM `102` during 3-min swap so NFSv4.2 handles don't go stale; start VM `102` immediately after | Gradually replace `addr=truenas.calzone.zone` → `addr=nas-home.calzone.zone` in `homelab-docker/*/docker-compose.yaml` |
+| **`pve-01`** (Proxmox VE) | `192.168.99.210` (mgmt `192.168.10.10`) | `192.168.99.10` (`/etc/pve/storage.cfg`) | `/mnt/hdd-pool/backups/proxmox` (NFSv4, nightly `vzdump` 21:00) | Temporarily disable & unmount (`pvesm set truenas --disable 1 && umount /mnt/pve/truenas`), then re-enable after swap | Optionally rename storage/update server to `nas-home.calzone.zone` |
+| **`docker-01`** (9 of 23 stacks) | `192.168.99.41` | `truenas.calzone.zone` (NFSv4.2, `nconnect=4`) | `audiobookshelf`, `mediaserver`, `torrent`, `grimmory` (`/mnt/hdd-pool/media` + `/media/ebooks`); `immich` (`/mnt/ssd-pool/photos`); `frigate` (`/mnt/ssd-pool/frigate`); `paperless` (`/mnt/ssd-pool/apps/paperless` + `consume`); `minio` (`/mnt/hdd-pool/apps/minio`); `backup`/Backrest (`/mnt/hdd-pool/backups/docker01`) | **Keep VM `102` and the other 14 non-NFS stacks online!** Gracefully stop (`docker compose down`) only these 9 stacks so Docker cleanly unmounts NFSv4.2, then `docker compose up -d` after swap | Gradually replace `addr=truenas.calzone.zone` → `addr=nas-home.calzone.zone` in `homelab-docker/*/docker-compose.yaml` |
 | **`homeassistant`** | `192.168.99.204` | `192.168.99.10` or `truenas.calzone.zone` (NFS) | `/mnt/hdd-pool/backups/homeassistant` (+ hosts NUT UPS `rack-ups:3493`) | Reconnects via `.10` / DNS alias; verify HA Storage Network mount after cutover (reload mount in HA UI if stale) | Update HA Network Storage host to `nas-home.calzone.zone` |
 
 ### B. SMB Clients (Workstation LAN `192.168.1.0/24` + Tailscale)
@@ -108,9 +108,21 @@ Complete these at your convenience while TrueNAS VM 101 stays live:
 > [!WARNING]
 > Before starting Phase 2, verify no Cloud Sync / Backblaze B2 job (`midclt call core.get_jobs '[["state","=","RUNNING"]]'`) or Proxmox `vzdump` (runs at `21:00`) or Veeam backup (runs at `00:30`) is active!
 
-1. **Quiet NFS clients cleanly (~30s):**
+1. **Gracefully stop ONLY the 9 NFS-backed stacks on `docker-01` and unmount Proxmox NFS (~30s):**
+   *(All other 14 stacks on `docker-01`—Traefik, Pocket-ID, Grafana/Prometheus/Loki, Mealie, NetBox, Portainer, etc.—stay online with zero downtime.)*
    ```bash
-   ssh pve01 'qm shutdown 102 && umount -l /mnt/pve/truenas || true'
+   # On docker-01: cleanly stop containers & release Docker NFSv4.2 volume mounts
+   ssh docker01 '
+     set -euo pipefail
+     for stack in frigate torrent mediaserver audiobookshelf grimmory immich paperless minio backup; do
+       (cd "/opt/homelab-docker/$stack" 2>/dev/null || cd "$HOME/homelab-docker/$stack") && docker compose down
+     done
+     # Confirm zero remaining NFS mounts on docker-01
+     mount -t nfs,nfs4 || true
+   '
+
+   # On pve-01: cleanly disable & unmount Proxmox NFS backup storage
+   ssh pve01 'pvesm set truenas --disable 1 && umount /mnt/pve/truenas'
    ```
 2. **Gracefully shut down TrueNAS VM `101` and preserve for rollback (~30s):**
    ```bash
@@ -148,9 +160,18 @@ Complete these at your convenience while TrueNAS VM 101 stays live:
      exportfs -v
    '
    ```
-5. **Bring clients back online (~45s):**
+5. **Bring NFS clients back online cleanly (~30s):**
    ```bash
-   ssh pve01 'pvesm status && qm start 102'
+   # Re-enable Proxmox NFS storage
+   ssh pve01 'pvesm set truenas --disable 0 && pvesm status'
+
+   # Start the 9 NFS-backed stacks on docker-01 (fresh NFSv4.2 nconnect=4 sessions)
+   ssh docker01 '
+     set -euo pipefail
+     for stack in minio paperless immich mediaserver audiobookshelf grimmory torrent frigate backup; do
+       (cd "/opt/homelab-docker/$stack" 2>/dev/null || cd "$HOME/homelab-docker/$stack") && docker compose up -d
+     done
+   '
    ```
 6. **Post-cutover verification checklist:**
    - [ ] `pve01`: `pvesm status` shows `truenas` NFS `active`.
@@ -164,9 +185,9 @@ Complete these at your convenience while TrueNAS VM 101 stays live:
 
 ### Instant 2-Minute Rollback (If Anything Goes Wrong)
 As long as `zpool upgrade` has not been run:
-1. `ssh pve01 'qm shutdown 102'`
+1. Gracefully stop the 9 NFS stacks on `docker-01` (`docker compose down`) and disable Proxmox NFS (`pvesm set truenas --disable 1 && umount /mnt/pve/truenas`).
 2. `ssh root@192.168.99.10 'zpool export hdd-pool ssd-pool && poweroff'`
-3. Flip `nas_home_attach_hba = false` in OpenTofu (`tofu apply`), re-enable TrueNAS (`ssh pve01 'qm set 101 --onboot 1 && qm start 101'`), then `qm start 102`.
+3. Flip `nas_home_attach_hba = false` in OpenTofu (`tofu apply`), re-enable TrueNAS (`ssh pve01 'qm set 101 --onboot 1 && qm start 101'`), then re-enable `pvesm set truenas --disable 0` and bring the 9 stacks back up (`docker compose up -d`).
 
 ---
 
