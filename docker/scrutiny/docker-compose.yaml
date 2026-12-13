@@ -1,0 +1,53 @@
+services:
+  scrutiny-influxdb:
+    image: influxdb:2.2.0
+    container_name: scrutiny-influxdb
+    restart: unless-stopped
+    volumes:
+      - /docker-data/scrutiny/influxdb2:/var/lib/influxdb2
+      - /etc/localtime:/etc/localtime:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8086/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - scrutiny
+
+  scrutiny:
+    image: ghcr.io/analogj/scrutiny:v0.9.3-web
+    container_name: scrutiny
+    restart: unless-stopped
+    depends_on:
+      scrutiny-influxdb:
+        condition: service_healthy
+    volumes:
+      - /docker-data/scrutiny/config:/opt/scrutiny/config
+      - /etc/localtime:/etc/localtime:ro
+    ports:
+      # Bound strictly to VLAN 99 so nas-home's scrutiny-collector posts directly
+      # without hitting Traefik's pocket-id-auth middleware.
+      - "192.168.99.41:8080:8080"
+    environment:
+      TZ: America/Chicago
+      SCRUTINY_WEB_LISTEN_HOST: 0.0.0.0
+      SCRUTINY_WEB_LISTEN_PORT: "8080"
+      SCRUTINY_WEB_INFLUXDB_HOST: scrutiny-influxdb
+      SCRUTINY_WEB_INFLUXDB_PORT: "8086"
+      SCRUTINY_WEB_DATABASE_LOCATION: /opt/scrutiny/config/scrutiny.db
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.scrutiny.rule=Host(`scrutiny.calzone.zone`)"
+      - "traefik.http.routers.scrutiny.entrypoints=https"
+      - "traefik.http.routers.scrutiny.tls=true"
+      - "traefik.http.routers.scrutiny.middlewares=pocket-id-auth@file"
+      - "traefik.http.services.scrutiny.loadbalancer.server.port=8080"
+    networks:
+      - proxy
+      - scrutiny
+
+networks:
+  proxy:
+    external: true
+  scrutiny:
