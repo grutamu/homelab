@@ -259,6 +259,8 @@ refresh_changed_nfs_volumes() {
 
     ids=$(for vol in "${stale[@]}"; do docker ps -aq --filter "volume=$vol"; done | sort -u)
     if [ -n "$ids" ]; then
+        # Unquoted on purpose: each container name becomes its own argument.
+        # shellcheck disable=SC2046
         echo "    removing" $(docker inspect -f '{{.Name}}' $ids) "to release them"
         docker stop $ids >/dev/null
         docker rm $ids >/dev/null
