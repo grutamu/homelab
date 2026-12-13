@@ -157,6 +157,8 @@ scrape_configs:
           - https://backrest.calzone.zone/
           - https://maintainerr.calzone.zone/
           - https://traefik-dashboard.calzone.zone/
+          - https://syncthing.calzone.zone/
+          - https://scrutiny.calzone.zone/
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
