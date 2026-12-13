@@ -42,6 +42,26 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # Upstream smartctl_exporter v0.15.0 defines 5 SCSI/SAS descriptors in
+    # metrics.go (endurance indicator + verify error counters) without sending
+    # them in Describe(), causing Prometheus's pedantic registry to return
+    # HTTP 500 whenever SAS SSDs are attached.
+    nixpkgs.overlays = lib.mkIf cfg.enableSmartctlExporter [
+      (_final: prev: {
+        prometheus-smartctl-exporter = prev.prometheus-smartctl-exporter.overrideAttrs (old: {
+          postPatch = (old.postPatch or "") + ''
+            substituteInPlace main.go \
+              --replace-fail \
+                'ch <- metricSCSIGrownDefectList' \
+                $'ch <- metricSCSIGrownDefectList\n\tch <- metricSCSIUsedEnduranceIndicator' \
+              --replace-fail \
+                'ch <- metricWriteTotalUncorrectedErrors' \
+                $'ch <- metricWriteTotalUncorrectedErrors\n\tch <- metricVerifyErrorsCorrectedByRereadsRewrites\n\tch <- metricVerifyErrorsCorrectedByEccFast\n\tch <- metricVerifyErrorsCorrectedByEccDelayed\n\tch <- metricVerifyTotalUncorrectedErrors'
+          '';
+        });
+      })
+    ];
+
     services.rsyslogd = lib.mkIf cfg.enableSyslogForwarding {
       enable = true;
       extraConfig = ''
