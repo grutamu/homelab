@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Bash(git push origin main*)",
+      "Bash(git push * main*)",
+      "Bash(git push * HEAD:main*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f *)",
+      "Bash(git push -f)",
+      "Bash(gh pr merge*)",
+      "Bash(gh api *rulesets*)",
+      "Bash(gh api *protection*)",
+      "Bash(gh repo edit*)",
+      "Bash(op read *)",
+      "Bash(op item get *)",
+      "Read(**/.env)",
+      "Read(**/.env.local)",
+      "Read(**/acme.json)",
+      "Read(**/1password-credentials.json)",
+      "Read(frigate/config/config.yml)",
+      "Read(mediaserver/recyclarr/recyclarr.yml)"
+    ],
+    "ask": [
+      "Bash(ssh *deploy.sh*)",
+      "Bash(ssh *docker compose up*)",
+      "Bash(ssh *docker compose down*)",
+      "Bash(ssh *docker compose restart*)",
+      "Bash(ssh *docker rm*)",
+      "Bash(ssh *docker volume rm*)",
+      "Bash(gh pr close*)"
+    ]
+  }
+}

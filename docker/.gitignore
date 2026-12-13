@@ -32,8 +32,10 @@ mediaserver/recyclarr/recyclarr.yml
 # macOS
 .DS_Store
 
-# Claude Code project directory (contains personal paths/SSH commands)
-.claude/
+# Claude Code local state (contains personal paths/SSH commands);
+# keep shared project guardrails in .claude/settings.json tracked.
+.claude/*
+!.claude/settings.json
 
 # Editor
 .vscode/

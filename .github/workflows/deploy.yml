@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
 
+permissions: {}
+
 # Serialize deploys onto the single self-hosted runner. Note this does NOT
 # guarantee every push gets its own run: GitHub keeps only one *pending* run
 # per group, so in a burst each new run cancels the previously queued one.
