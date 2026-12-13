@@ -69,3 +69,14 @@ Application data is backed up to TrueNAS (`/mnt/hdd-pool/backups/docker01`) via 
 ### Conventions
 - New stacks should use `environment:` passthrough (not `env_file:`) for secret injection
 - Containers on multiple networks **must** include `traefik.docker.network=proxy` label, otherwise Traefik picks the wrong network and returns a gateway timeout
+- Pin all container images to explicit version tags (no `:latest` or untagged images)
+
+## Agentic Development & Git Policy
+
+This repository is **public** and merges to `main` **auto-deploy** to `docker01` via GitHub Actions. Follow these guardrails in every session:
+
+- **Branch + PR only**: Always work on a feature branch (e.g., `feat/...`, `fix/...`, `chore/...`, `perf/...`). Never push directly to `main`, force-push `main`, or bypass branch protection.
+- **No self-merging or unsolicited deploys**: Open a PR and wait for CI (`validate` and `lint`) to pass, then hand back to the user for review and merge. Do **not** run `gh pr merge` or execute `deploy.sh` / mutating `docker compose` commands over SSH unless the user explicitly asks you to deploy or merge.
+- **Do not weaken CI or repo protections**: Never disable checks, alter GitHub rulesets/branch protection, or skip hooks to make a PR pass.
+- **Strict secret hygiene**: Never commit `.env` files, resolved configs (`acme.json`, `1password-credentials.json`, `frigate/config/config.yml`, `mediaserver/recyclarr/recyclarr.yml`), or literal secret values. Use `op://` templates only, and never read or echo secret values from 1Password into files or logs.
+- **High-blast-radius paths**: Call out blast radius and rollback steps explicitly in the PR description whenever touching `.github/workflows/`, `deploy.sh`, `github-runner/`, `traefik/`, `pocket-id/`, `1password/`, `immich/`, `frigate/`, `mcp-servers/`, or `cliproxyapi/`.
