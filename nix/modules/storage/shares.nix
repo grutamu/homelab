@@ -20,13 +20,28 @@ in
     allowedSubnet = lib.mkOption {
       type = lib.types.str;
       default = "192.168.99.0/24";
-      description = "Primary VLAN 99 CIDR permitted to access SMB and NFS shares.";
+      description = "Primary VLAN 99 server CIDR permitted to access NFS exports.";
+    };
+
+    allowedSmbSubnets = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [
+        "192.168.99.0/24"
+        "192.168.1.0/24"
+      ];
+      description = "CIDRs permitted to access SMB shares (LAN workstations + server VLAN; Tailscale is trusted globally).";
     };
 
     proxmoxIp = lib.mkOption {
       type = lib.types.str;
       default = "192.168.99.210";
       description = "Proxmox host IP on VLAN 99 allowed to mount backups/proxmox.";
+    };
+
+    proxmoxMgmtSubnet = lib.mkOption {
+      type = lib.types.str;
+      default = "192.168.10.0/24";
+      description = "Proxmox management VLAN CIDR also allowed to mount backups/proxmox over NFS.";
     };
 
     dockerIp = lib.mkOption {
@@ -210,8 +225,8 @@ in
       '';
     };
 
-    # NFSv3 + NFSv4 server matching all 9 TrueNAS export paths.
-    # Previously wildcard (*) exports are tightened to VLAN 99 (192.168.99.0/24).
+    # NFSv3 + NFSv4 server matching all 9 TrueNAS export paths plus syncthing for docker-01.
+    # Previously wildcard (*) exports are tightened to VLAN 99 (and VLAN 10 for Proxmox backups).
     services.nfs.server = {
       enable = true;
       nproc = 8;
@@ -219,15 +234,16 @@ in
       mountdPort = 4002;
       statdPort = 4000;
       exports = ''
-        /mnt/hdd-pool/media                ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check)
-        /mnt/hdd-pool/backups/proxmox      ${cfg.proxmoxIp}(rw,sync,insecure,no_subtree_check)
-        /mnt/hdd-pool/backups/docker01     ${cfg.dockerIp}(rw,sync,insecure,no_subtree_check,anonuid=0)
-        /mnt/hdd-pool/apps/minio           ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check,anonuid=0)
-        /mnt/hdd-pool/backups/homeassistant ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check)
-        /mnt/ssd-pool/frigate              ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check)
-        /mnt/ssd-pool/apps/paperless       ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check)
+        /mnt/hdd-pool/media                  ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check)
+        /mnt/hdd-pool/backups/proxmox        ${cfg.proxmoxIp}(rw,sync,insecure,no_subtree_check) ${cfg.proxmoxMgmtSubnet}(rw,sync,insecure,no_subtree_check)
+        /mnt/hdd-pool/backups/docker01       ${cfg.dockerIp}(rw,sync,insecure,no_subtree_check,anonuid=0)
+        /mnt/hdd-pool/apps/minio             ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check,anonuid=0)
+        /mnt/hdd-pool/backups/homeassistant  ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check)
+        /mnt/ssd-pool/frigate                ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check)
+        /mnt/ssd-pool/apps/paperless         ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check)
         /mnt/ssd-pool/apps/paperless/consume ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check)
-        /mnt/ssd-pool/photos               ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check)
+        /mnt/ssd-pool/apps/syncthing         ${cfg.dockerIp}(rw,sync,insecure,no_subtree_check)
+        /mnt/ssd-pool/photos                 ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check)
       '';
     };
 
@@ -242,11 +258,21 @@ in
       wants = [ "zfs-mount.service" ];
     };
 
-    # Restrict SMB, WSD, mDNS, and NFS ports to VLAN 99 only.
-    networking.firewall.extraInputRules = ''
-      ip saddr ${cfg.allowedSubnet} tcp dport { 111, 139, 445, 2049, 4000, 4001, 4002, 5357 } accept
-      ip saddr ${cfg.allowedSubnet} udp dport { 111, 137, 138, 2049, 3702, 4000, 4001, 4002, 5353 } accept
-    '';
+    # Scope NFS to server + Proxmox management VLANs, and SMB to workstation + server VLANs.
+    networking.firewall.extraInputRules =
+      let
+        smbCidrs = lib.concatStringsSep ", " cfg.allowedSmbSubnets;
+        nfsCidrs = lib.concatStringsSep ", " [
+          cfg.allowedSubnet
+          cfg.proxmoxMgmtSubnet
+        ];
+      in
+      ''
+        ip saddr { ${nfsCidrs} } tcp dport { 111, 2049, 4000, 4001, 4002 } accept
+        ip saddr { ${nfsCidrs} } udp dport { 111, 2049, 4000, 4001, 4002 } accept
+        ip saddr { ${smbCidrs} } tcp dport { 139, 445, 5357 } accept
+        ip saddr { ${smbCidrs} } udp dport { 137, 138, 3702, 5353 } accept
+      '';
 
     # Expose smbclient, testparm, and smbpasswd in PATH for operations and verification.
     environment.systemPackages = [ pkgs.samba ];

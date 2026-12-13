@@ -1,4 +1,12 @@
 { config, ... }:
+let
+  # Phase 1 zero-downtime staging toggle:
+  #   true  -> temporary IP 192.168.99.19, no HBA pools imported, shares/backups/snapshots paused
+  #            so TrueNAS VM 101 remains 100% online while nas-home is built & verified.
+  #   false -> production cutover mode: takes over 192.168.99.10, imports hdd-pool & ssd-pool,
+  #            and enables SMB/NFS shares, Sanoid, rclone syncs, SMART, and Scrutiny.
+  isStaging = true;
+in
 {
   imports = [
     ./disko.nix
@@ -19,7 +27,7 @@
     enable = true;
     networks."10-vlan99" = {
       matchConfig.Type = "ether";
-      address = [ "192.168.99.10/24" ];
+      address = [ (if isStaging then "192.168.99.19/24" else "192.168.99.10/24") ];
       routes = [ { Gateway = "192.168.99.1"; } ];
       dns = [ "192.168.99.5" ];
       domains = [ "calzone.zone" ];
@@ -67,31 +75,30 @@
   homelab.monitoring = {
     enable = true;
     enableZfsExporter = true;
-    enableSmartctlExporter = true;
+    enableSmartctlExporter = !isStaging;
+    enableSyslogForwarding = true;
+    syslogTarget = "192.168.99.41:1514";
   };
 
   homelab.storage = {
     zfs = {
       enable = true;
-      pools = [
-        "hdd-pool"
-        "ssd-pool"
-      ];
+      pools = if isStaging then [ ] else [ "hdd-pool" "ssd-pool" ];
       devNodes = "/dev/disk/by-partuuid";
-      enableSmartd = true;
+      enableSmartd = !isStaging;
     };
 
     shares = {
-      enable = true;
+      enable = !isStaging;
       netbiosName = "TRUENAS";
       smbVeeamPasswordFile = config.sops.secrets.smb_veeam_password.path;
       smbZbardwellPasswordFile = config.sops.secrets.smb_zbardwell_password.path;
     };
 
-    snapshots.enable = true;
+    snapshots.enable = !isStaging;
 
     backups = {
-      enable = true;
+      enable = !isStaging;
       rcloneConfigFile = config.sops.templates."rclone.conf".path;
     };
 
@@ -100,10 +107,11 @@
       monitorSystem = "rack-ups@192.168.99.204:3493";
       user = "observer";
       passwordFile = config.sops.secrets.nut_observer_password.path;
+      dryRunShutdown = isStaging;
     };
 
     scrutiny = {
-      enable = true;
+      enable = !isStaging;
       # Update once scrutiny-web is deployed on docker-01.
       apiEndpoint = "http://192.168.99.41:8080";
     };

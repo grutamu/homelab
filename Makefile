@@ -1,4 +1,4 @@
-.PHONY: help tofu-init tofu-fmt tofu-validate tofu-plan tofu-plan-test tofu-apply-test tofu-destroy-test deploy-nas-home deploy-nas-test test-nas sops-edit-nas-home sops-edit-tofu
+.PHONY: help tofu-init tofu-fmt tofu-validate tofu-plan tofu-plan-test tofu-apply-test tofu-destroy-test deploy-nas-home deploy-nas-home-staging deploy-nas-test test-nas sops-edit-nas-home sops-edit-tofu
 
 SOPS_AGE_KEY_FILE ?= $(HOME)/.config/sops/age/keys.txt
 SSH_FLAGS ?=
@@ -13,7 +13,8 @@ help:
 	@echo "  make tofu-apply-test      Provision nas-test VM (VMID 950)"
 	@echo "  make tofu-destroy-test    Destroy nas-test VM (VMID 950)"
 	@echo "  make deploy-nas-test      Sync flake and switch NixOS on nas-test (192.168.99.19)"
-	@echo "  make deploy-nas-home      Sync flake and switch NixOS on nas-home (192.168.99.10)"
+	@echo "  make deploy-nas-home-staging  Sync flake and switch NixOS on staged nas-home (192.168.99.19)"
+	@echo "  make deploy-nas-home          Sync flake and switch NixOS on prod nas-home (192.168.99.10)"
 	@echo "  make test-nas             Run end-to-end verification suite against nas-test"
 	@echo "  make sops-edit-nas-home   Edit encrypted production secrets for nas-home"
 	@echo "  make sops-edit-tofu       Edit encrypted OpenTofu / Proxmox API secrets"
@@ -43,6 +44,11 @@ deploy-nas-test:
 	rsync -avz --delete --exclude='.terraform' --exclude='.git' --exclude='tofu/terraform.tfstate*' \
 		-e "ssh $(SSH_FLAGS)" ./ root@192.168.99.19:/etc/nixos-flake/
 	ssh $(SSH_FLAGS) root@192.168.99.19 'nixos-rebuild switch --flake /etc/nixos-flake#nas-test'
+
+deploy-nas-home-staging:
+	rsync -avz --delete --exclude='.terraform' --exclude='.git' --exclude='tofu/terraform.tfstate*' \
+		-e "ssh $(SSH_FLAGS)" ./ root@192.168.99.19:/etc/nixos-flake/
+	ssh $(SSH_FLAGS) root@192.168.99.19 'nixos-rebuild switch --flake /etc/nixos-flake#nas-home'
 
 deploy-nas-home:
 	rsync -avz --delete --exclude='.terraform' --exclude='.git' --exclude='tofu/terraform.tfstate*' \
