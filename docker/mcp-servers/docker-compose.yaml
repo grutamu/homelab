@@ -164,17 +164,10 @@ services:
   pocket-id-mcp:
     <<: *common
     container_name: pocket-id-mcp
-    # Built from a pinned upstream commit, not the published image. The only
-    # release (0.1.0, ghcr `latest` too) is OAuth-only; static-token auth and
-    # 50+ commits of fixes are on main, unreleased. Upstream's own two-stage
-    # Dockerfile (cargo build --locked, non-root alpine runtime).
-    #
-    # To bump: change the SHA in BOTH lines. The image tag carrying the SHA is
-    # what makes `compose up -d` rebuild — it only builds when the tag is
-    # absent. Renovate can't see this; switch back to ghcr.io/vplme/pocket-id-mcp
-    # once a release includes HTTP_AUTH=token.
-    build: https://github.com/vplme/pocket-id-mcp.git#a0545e1d63e6b61084d9709397c691f613fd9eb9
-    image: pocket-id-mcp:a0545e1
+    # Maintained fork of vplme/pocket-id-mcp with Pocket ID v3 (/api/admin/*)
+    # support, HTTP_AUTH=token, and security hardening. Published to GHCR so
+    # Renovate tracks releases like the other MCP servers.
+    image: ghcr.io/grutamu/pocket-id-mcp:0.2.0
     mem_limit: 128m
     environment:
       POCKET_ID_MCP_TRANSPORT: http
