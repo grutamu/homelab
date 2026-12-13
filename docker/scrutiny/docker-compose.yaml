@@ -1,6 +1,6 @@
 services:
   scrutiny-influxdb:
-    image: influxdb:2.2.0
+    image: influxdb:2.10.3
     container_name: scrutiny-influxdb
     restart: unless-stopped
     volumes:
