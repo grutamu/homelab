@@ -1,0 +1,11 @@
+# High-blast-radius infrastructure and CI/CD paths
+/.github/workflows/ @grutamu
+/deploy.sh @grutamu
+/github-runner/ @grutamu
+/traefik/ @grutamu
+/pocket-id/ @grutamu
+/1password/ @grutamu
+/immich/ @grutamu
+/frigate/ @grutamu
+/mcp-servers/ @grutamu
+/cliproxyapi/ @grutamu
