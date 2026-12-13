@@ -261,18 +261,17 @@ home-assistant 77, unifi 208, adguard 29.
   and `UNIFI_TOOL_REGISTRATION_MODE=eager` — the default `lazy` exposes only
   meta-tools, which defeats the portal's per-tool toggles. Note env names
   changed from the old stdio pin (`UNIFI_NETWORK_HOST` → `UNIFI_HOST`).
-- **Pocket ID** ([`vplme/pocket-id-mcp`](https://github.com/vplme/pocket-id-mcp),
-  Rust) — **read + write** since 2026-10-03 (`POCKET_ID_MCP_READ_ONLY=false`;
-  was read-only, 38 tools): users, groups, OIDC clients, audit logs. The
-  "dangerous" tier (user/passkey deletion, login-token minting) is still not
+- **Pocket ID** ([`grutamu/pocket-id-mcp`](https://github.com/grutamu/pocket-id-mcp),
+  fork of `vplme/pocket-id-mcp`, Rust) — **read + write** since 2026-10-03
+  (`POCKET_ID_MCP_READ_ONLY=false`): users, sessions, groups, OIDC clients,
+  claim mapping policies, custom scopes, audit logs. The "dangerous" tier
+  (user/passkey deletion, login-token minting, API-key revocation) is still not
   registered. That matters more here than anywhere: Pocket ID is the SSO for
-  every `pocket-id-auth@file` service, and its API key is all-or-nothing admin,
-  so the key — not the tool list — is the real exposure. Give it an expiry and
-  rotate it. Binds `172.30.100.16:8756` rather than `0.0.0.0` because the
-  Host-header check accepts only loopback and the bind host. Young project
-  (first release 2026-08-15, tested upstream against Pocket ID v2.14.0) — read
-  bumps before taking them. **Built from upstream commit `a0545e1`** (see the
-  compose comment) because 0.1.0, the only release, is OAuth-only.
+  every `pocket-id-auth@file` service, so scope/expire and rotate the API key.
+  Binds `172.30.100.16:8756` rather than `0.0.0.0` because the Host-header
+  check accepts only loopback and the bind host. Published to GHCR as
+  `ghcr.io/grutamu/pocket-id-mcp` with Pocket ID v3 (`/api/admin/*`) support
+  and HTTP hardening.
 - **AdGuard** — serves MCP at `/`, not `/mcp`. `ADGUARD_ACCESS_TIER=read-only`
   is the *only* write barrier (AdGuard has no scoped tokens; this is the admin
   account `adguard-sync` also uses), and it keeps a model off the rewrites
