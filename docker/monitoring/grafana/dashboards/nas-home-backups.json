@@ -1,0 +1,1204 @@
+{
+  "uid": "nas-home-backups",
+  "title": "nas-home · Backups & Maintenance",
+  "description": "Did the offsite syncs, snapshots and scrubs run, and did they succeed? Last-success times and run history come from systemd's log lines in nas-home's syslog (Loki), so manual runs count. Live state comes from node_exporter's systemd collector. The schedules are in homelab-iac nix/modules/storage.",
+  "tags": [
+    "nas-home",
+    "storage",
+    "backups"
+  ],
+  "editable": true,
+  "graphTooltip": 1,
+  "timezone": "browser",
+  "refresh": "5m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "schemaVersion": 42,
+  "version": 1,
+  "links": [
+    {
+      "title": "nas-home",
+      "type": "dashboards",
+      "tags": [
+        "nas-home"
+      ],
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false,
+      "icon": "external link",
+      "tooltip": "",
+      "url": ""
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "enable": true,
+        "hide": false,
+        "iconColor": "blue",
+        "name": "Sync & scrub runs",
+        "expr": "{job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^((Starting|Started|Finished|Failed to start) ((Daily|Weekly) rclone sync|ZFS pools scrubbing)|zfs-scrub[.]service: (Deactivated successfully|Failed with result))`",
+        "instant": false,
+        "titleFormat": "",
+        "textFormat": "",
+        "tagKeys": "app"
+      },
+      {
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "enable": true,
+        "hide": false,
+        "iconColor": "orange",
+        "name": "ZFS events",
+        "expr": "{job=\"syslog\", host=\"nas-home\", app=\"zed\"} != `class=history_event`",
+        "instant": false,
+        "titleFormat": "",
+        "textFormat": "",
+        "tagKeys": "app"
+      }
+    ]
+  },
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Last successful run",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "ssd → nas-01",
+      "description": "Last clean exit of rclone-sync-ssd-chame.service (daily 00:00: ssd-pool to the offsite nas-01 S3 bucket), read from systemd's 'Deactivated successfully' line in Loki, so manual runs count too. Red means no successful run in the last 30h. A failed run also leaves the unit in the failed state; Run history on the Backups & Maintenance dashboard lists every run.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 1
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeFromNow",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "None in 30h",
+                  "color": "red"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^rclone-sync-ssd-chame[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30h])) * 1000 or vector(0)",
+          "queryType": "instant",
+          "legendFormat": "rclone-sync-ssd-chame",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "hdd → nas-01",
+      "description": "Last clean exit of rclone-sync-hdd-chame.service (daily 02:00: hdd-pool/backups to the offsite nas-01 S3 bucket), read from systemd's 'Deactivated successfully' line in Loki, so manual runs count too. Red means no successful run in the last 30h. A failed run also leaves the unit in the failed state; Run history on the Backups & Maintenance dashboard lists every run.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 1
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeFromNow",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "None in 30h",
+                  "color": "red"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^rclone-sync-hdd-chame[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30h])) * 1000 or vector(0)",
+          "queryType": "instant",
+          "legendFormat": "rclone-sync-hdd-chame",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "ssd → B2",
+      "description": "Last clean exit of rclone-sync-ssd-b2.service (weekly, Sunday 01:00: ssd-pool to Backblaze B2), read from systemd's 'Deactivated successfully' line in Loki, so manual runs count too. Red means no successful run in the last 8d. A failed run also leaves the unit in the failed state; Run history on the Backups & Maintenance dashboard lists every run.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 1
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeFromNow",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "None in 8d",
+                  "color": "red"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^rclone-sync-ssd-b2[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [8d])) * 1000 or vector(0)",
+          "queryType": "instant",
+          "legendFormat": "rclone-sync-ssd-b2",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "hdd → B2",
+      "description": "Last clean exit of rclone-sync-hdd-b2.service (weekly, Sunday 03:00: hdd-pool backups & apps to Backblaze B2), read from systemd's 'Deactivated successfully' line in Loki, so manual runs count too. Red means no successful run in the last 8d. A failed run also leaves the unit in the failed state; Run history on the Backups & Maintenance dashboard lists every run.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 1
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeFromNow",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "None in 8d",
+                  "color": "red"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^rclone-sync-hdd-b2[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [8d])) * 1000 or vector(0)",
+          "queryType": "instant",
+          "legendFormat": "rclone-sync-hdd-b2",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Snapshots",
+      "description": "Last clean exit of sanoid.service (hourly: sanoid takes and prunes ZFS snapshots), read from systemd's 'Deactivated successfully' line in Loki, so manual runs count too. Red means no successful run in the last 2h. A failed run also leaves the unit in the failed state; Run history on the Backups & Maintenance dashboard lists every run.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 1
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeFromNow",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "None in 2h",
+                  "color": "red"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^sanoid[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [2h])) * 1000 or vector(0)",
+          "queryType": "instant",
+          "legendFormat": "sanoid",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Last scrub",
+      "description": "When each pool last finished a scrub, from ZED's scrub_finish event in Loki. The zfs-scrub timer runs monthly (the 1st, with a random delay). Loki keeps 30 days, so red near the end of a 31-day month can just mean the last scrub aged out. A finished scrub can still have found errors: check the ZFS events log and pool health.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 1
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeFromNow",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "None in 30d",
+                  "color": "red"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"zed\"} |~ `class=scrub_finish .*pool='hdd-pool'` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30d])) * 1000 or vector(0)",
+          "queryType": "instant",
+          "legendFormat": "hdd-pool",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"zed\"} |~ `class=scrub_finish .*pool='ssd-pool'` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30d])) * 1000 or vector(0)",
+          "queryType": "instant",
+          "legendFormat": "ssd-pool",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "row",
+      "title": "Runs",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
+      "panels": []
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Running now",
+      "description": "Sync jobs or scrub currently in progress.",
+      "gridPos": {
+        "h": 7,
+        "w": 4,
+        "x": 0,
+        "y": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "1": {
+                  "index": 0,
+                  "text": "running",
+                  "color": "blue"
+                }
+              }
+            }
+          ],
+          "noValue": "Idle"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (unit) (label_replace(node_systemd_unit_state{job=\"nas-home-node\", name=~\"(rclone-sync-.+|zfs-scrub)[.]service\", state=~\"activating|active\"}, \"unit\", \"$1\", \"name\", \"(.+)[.]service\")) == 1",
+          "range": false,
+          "instant": true,
+          "legendFormat": "{{unit}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Failed units",
+      "description": "Every systemd unit on nas-home currently in the failed state. A failed oneshot stays failed until its next successful run.",
+      "gridPos": {
+        "h": 7,
+        "w": 4,
+        "x": 4,
+        "y": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "1": {
+                  "index": 0,
+                  "text": "failed",
+                  "color": "red"
+                }
+              }
+            }
+          ],
+          "noValue": "None"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "node_systemd_unit_state{job=\"nas-home-node\", state=\"failed\"} == 1",
+          "range": false,
+          "instant": true,
+          "legendFormat": "{{name}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "state-timeline",
+      "title": "Sync & scrub timeline",
+      "description": "When each rclone sync and the scrub were running (blue) or sitting failed (red), from systemd unit state. Sanoid and the SMART collector finish in seconds, faster than the 15 s scrape, so they're left out.",
+      "gridPos": {
+        "h": 7,
+        "w": 16,
+        "x": 8,
+        "y": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "never",
+        "alignValue": "left",
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 85
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "idle",
+                  "color": "rgba(128, 128, 128, 0.18)"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "running",
+                  "color": "blue"
+                },
+                "2": {
+                  "index": 2,
+                  "text": "failed",
+                  "color": "red"
+                },
+                "3": {
+                  "index": 3,
+                  "text": "failed",
+                  "color": "red"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (unit) (label_replace(node_systemd_unit_state{job=\"nas-home-node\", name=~\"(rclone-sync-.+|zfs-scrub)[.]service\", state=~\"activating|active\"}, \"unit\", \"$1\", \"name\", \"(.+)[.]service\")) + 2 * max by (unit) (label_replace(node_systemd_unit_state{job=\"nas-home-node\", name=~\"(rclone-sync-.+|zfs-scrub)[.]service\", state=\"failed\"}, \"unit\", \"$1\", \"name\", \"(.+)[.]service\"))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{unit}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "logs",
+      "title": "Run history",
+      "description": "systemd's record of each sync and scrub: start, finish or failure, and the 'Consumed …' summary with wall-clock time, bytes read from disk and bytes sent. Failed sanoid, scrutiny-collector and zpool-trim runs show up here too.",
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 13
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^((rclone-sync-[a-z0-9-]+|zfs-scrub)[.]service: (Consumed|Failed with result|Main process exited)|(Starting|Started|Finished|Failed to start) ((Daily|Weekly) rclone sync|ZFS pools scrubbing)|(sanoid|scrutiny-collector|zpool-trim)[.]service: Failed with result)`",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "logs",
+      "title": "rclone notices & errors",
+      "description": "Everything rclone logged above INFO. Per-file transfers and progress lines are left out; open the panel in Explore for the full log.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 23
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{job=\"syslog\", host=\"nas-home\", app=\".rclone-wrapped\"} !~ `^INFO`",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "logs",
+      "title": "Alerts sent to Discord",
+      "description": "Each alert nas-home pushed to Discord (ZED, smartd, failed units), as logged by homelab-notify.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 23
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{job=\"syslog\", host=\"nas-home\", app=\"homelab-notify\"}",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "row",
+      "title": "Load during runs",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 31
+      },
+      "panels": []
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Network transmit",
+      "description": "Offsite syncs are upload-bound. Traffic to nas-01 goes through tailscale0 (and so also appears inside ens18); B2 goes straight out ens18. The blue annotations mark job starts and finishes.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "Bps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "rate(node_network_transmit_bytes_total{job=\"nas-home-node\", device!=\"lo\"}[$__rate_interval])",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{device}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Pool reads",
+      "description": "Logical reads per pool, ARC hits included. rclone reads every new or changed file it uploads.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "Bps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "sum by (zpool) (rate(node_zfs_zpool_dataset_nread{job=\"nas-home-node\"}[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{zpool}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "type": "row",
+      "title": "Events",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 40
+      },
+      "panels": []
+    },
+    {
+      "id": 19,
+      "type": "logs",
+      "title": "ZFS events",
+      "description": "ZED events: scrub and resilver start/finish, checksum or I/O errors, vdev state changes. The history_event line every snapshot create/destroy logs is filtered out.",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 41
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{job=\"syslog\", host=\"nas-home\", app=\"zed\"} != `class=history_event`",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "type": "logs",
+      "title": "smartd",
+      "description": "smartd findings: failing attributes, error-count increases, self-test results. The routine 'Temperature_Celsius changed' lines are filtered out.",
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 41
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{job=\"syslog\", host=\"nas-home\", app=\"smartd\"} !~ `(Temperature_Celsius|Airflow_Temperature_Cel) changed`",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ]
+    }
+  ]
+}
