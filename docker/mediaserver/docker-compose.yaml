@@ -35,6 +35,8 @@ services:
       - PUID=1000
       - PGID=1000
       - VERSION=latest
+      # Butler maintenance window (2-5 AM) is server-local time; unset TZ = UTC = 8-11 PM Chicago
+      - TZ=America/Chicago
     ports:
       - "32400:32400"
     networks:
