@@ -60,28 +60,30 @@ variable "nas_home_agent_enabled" {
   default     = true
 }
 
+# docker-01 defaults describe the live production VM (cut over from Ubuntu VM 102),
+# so a bare `tofu plan`/`apply` is a no-op for both nas-home and docker-01.
 variable "enable_docker_01" {
-  description = "Provision the NixOS Docker host (docker-01, VMID 106). Safe while docker_01_attach_gpu = false: Ubuntu VM 102 keeps running untouched."
-  type        = bool
-  default     = false
-}
-
-variable "docker_01_attach_iso" {
-  description = "Attach the NixOS minimal ISO to docker-01 for initial installation."
+  description = "Manage the production Docker host (docker-01, VMID 106). Setting this to false DESTROYS VM 106."
   type        = bool
   default     = true
 }
 
-variable "docker_01_attach_gpu" {
-  description = "Production mode: pass through PCI mapping intel-arc-a310 (0000:3f:00.0), 16 GiB RAM, on_boot and startup order 3. Keep false until Ubuntu VM 102 is powered off."
+variable "docker_01_attach_iso" {
+  description = "Attach the NixOS minimal ISO to docker-01 (only for a reinstall)."
   type        = bool
   default     = false
 }
 
-variable "docker_01_agent_enabled" {
-  description = "Enable QEMU guest agent polling on docker-01 (set true once NixOS is installed)."
+variable "docker_01_attach_gpu" {
+  description = "Pass through PCI mapping intel-arc-a310 (0000:3f:00.0), 16 GiB RAM, on_boot and startup order 3. false = staging mode (only for a rollback to Ubuntu VM 102)."
   type        = bool
-  default     = false
+  default     = true
+}
+
+variable "docker_01_agent_enabled" {
+  description = "Enable QEMU guest agent polling on docker-01."
+  type        = bool
+  default     = true
 }
 
 variable "docker_01_started" {

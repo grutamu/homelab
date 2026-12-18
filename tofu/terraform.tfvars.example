@@ -1,12 +1,9 @@
 # Example non-secret variable overrides for OpenTofu.
 # Copy to tofu/terraform.tfvars (gitignored) when changing toggles.
 #
-# nas-home's defaults in variables.tf already describe the live production VM;
-# do not set enable_nas_home = false (that destroys VM 105).
-
-# NixOS Docker host (VMID 106). Phase 1 staging: keep the GPU on Ubuntu VM 102.
-enable_docker_01     = false
-docker_01_attach_gpu = false
+# nas-home and docker-01 defaults in variables.tf already describe the live
+# production VMs; do not set enable_nas_home = false or enable_docker_01 = false
+# (that destroys VM 105 or VM 106).
 
 # Lightweight throwaway NixOS VM (VMID 950) with virtual ZFS test disks.
 enable_nas_test = false

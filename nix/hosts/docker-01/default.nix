@@ -120,8 +120,17 @@ in
       enable = true;
       dataDir = "/docker-data";
 
-      # Prometheus (on the `proxy` network) scrapes node-exporter:host-gateway:9100.
-      containerHostPorts = [ 9100 ];
+      # Host TCP ports reachable from Docker bridge networks (br-*, docker0):
+      #   - 9100: Prometheus (on `proxy`) scrapes native node_exporter via host-gateway
+      #   - 80, 443, 32400: same-bridge hairpin (Traefik OIDC plugin -> auth.calzone.zone,
+      #     blackbox_exporter -> https://*.calzone.zone, *arr/Tautulli -> Plex) skips
+      #     Docker's PREROUTING DNAT (`iifname != br-*`) and hits docker-proxy on INPUT.
+      containerHostPorts = [
+        80
+        443
+        9100
+        32400
+      ];
 
       intelGpu.enable = true;
 

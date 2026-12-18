@@ -12,7 +12,7 @@ help:
 	@echo "Homelab IaC targets:"
 	@echo "  make tofu-init            Initialize OpenTofu providers and encrypted state"
 	@echo "  make tofu-validate        Format-check and validate OpenTofu configs"
-	@echo "  make tofu-plan            Plan production infrastructure (defaults describe live nas-home; expect no changes)"
+	@echo "  make tofu-plan            Plan production infrastructure (defaults describe live nas-home & docker-01; expect no changes)"
 	@echo "  make tofu-plan-test       Plan throwaway nas-test VM (VMID 950)"
 	@echo "  make tofu-apply-test      Provision nas-test VM (VMID 950)"
 	@echo "  make tofu-destroy-test    Destroy nas-test VM (VMID 950)"
@@ -58,7 +58,7 @@ tofu-destroy-test:
 	$(SOPS_RUN) 'tofu -chdir=tofu apply -var=enable_nas_test=false'
 
 tofu-plan-docker-01-staging:
-	$(SOPS_RUN) 'tofu -chdir=tofu plan -var=enable_docker_01=true'
+	$(SOPS_RUN) 'tofu -chdir=tofu plan -var=enable_docker_01=true -var=docker_01_attach_gpu=false'
 
 deploy-nas-test:
 	$(RSYNC_FLAKE) root@192.168.99.19:/etc/nixos-flake/
