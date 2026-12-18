@@ -12,3 +12,8 @@ output "docker_01_vm_id" {
   description = "docker-01 VMID (null when disabled)."
   value       = var.enable_docker_01 ? module.docker_01[0].vm_id : null
 }
+
+output "adguard_vm_id" {
+  description = "adguard VMID (null when disabled)."
+  value       = var.enable_adguard ? module.adguard[0].vm_id : null
+}

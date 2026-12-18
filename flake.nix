@@ -61,6 +61,15 @@
         # Same host at 192.168.99.49 with UPS shutdown in dry-run, built next to
         # the live Ubuntu VM before cutover. Deploy with `make deploy-docker-01-staging`.
         docker-01-staging = mkHostWith ./nix/hosts/docker-01 [ { homelab.docker01.staging = true; } ];
+
+        # AdGuard Home DNS server at 192.168.99.5 / 100.95.31.52 (replaces Alpine LXC 100).
+        adguard = mkHost ./nix/hosts/adguard;
+
+        # Same host at 192.168.99.59 with UPS dry-run and no Tailscale set flags,
+        # built next to Alpine LXC 100 before cutover.
+        adguard-staging = mkHostWith ./nix/hosts/adguard [
+          { homelab.adguard.staging = true; }
+        ];
       };
     };
 }
