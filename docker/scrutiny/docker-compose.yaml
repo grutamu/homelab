@@ -15,7 +15,7 @@ services:
       - scrutiny
 
   scrutiny:
-    image: ghcr.io/analogj/scrutiny:v0.10.0-web
+    image: ghcr.io/analogj/scrutiny:v0.11.0-web
     container_name: scrutiny
     restart: unless-stopped
     depends_on:
