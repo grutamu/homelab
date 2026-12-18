@@ -10,7 +10,7 @@ groups:
       summary: "High CPU load (instance {{ $labels.instance }})"
       description: "CPU load is > 80%\n  VALUE = {{ $value }}%\n  LABELS: {{ $labels }}"
       
-  # Subtract reclaimable ZFS ARC on ZFS hosts (e.g. nas-home) where OpenZFS
+  # Subtract reclaimable ZFS ARC on ZFS hosts (e.g. nas) where OpenZFS
   # intentionally fills RAM with read cache that Linux MemAvailable does not
   # count as reclaimable. Falls back to 0 on hosts without node_zfs_arc_size.
   - alert: HighMemoryLoad
@@ -38,7 +38,7 @@ groups:
       severity: critical
     annotations:
       summary: "NFS mount error ({{ $labels.mountpoint }})"
-      description: "NFS mount {{ $labels.mountpoint }} is reporting a device error — nas-home may be unreachable"
+      description: "NFS mount {{ $labels.mountpoint }} is reporting a device error — nas may be unreachable"
 
   # Compensate for ZFS ARC growth so normal ARC warm-up (post-boot or during
   # rclone backups) does not page as a memory leak; non-ZFS hosts fall back to 0.
