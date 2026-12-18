@@ -92,6 +92,30 @@ variable "docker_01_started" {
   default     = true
 }
 
+variable "enable_adguard" {
+  description = "Manage the AdGuard Home DNS VM (adguard, VMID 108). Setting this to false DESTROYS VM 108."
+  type        = bool
+  default     = true
+}
+
+variable "adguard_prod" {
+  description = "Production mode for adguard (enables on_boot, startup order 1, and prod tag). false = staging while Alpine LXC 100 is active."
+  type        = bool
+  default     = true
+}
+
+variable "adguard_attach_iso" {
+  description = "Attach the NixOS minimal ISO to adguard (only for initial install or reinstall)."
+  type        = bool
+  default     = false
+}
+
+variable "adguard_agent_enabled" {
+  description = "Enable QEMU guest agent polling on adguard (set true after NixOS is installed)."
+  type        = bool
+  default     = true
+}
+
 variable "enable_nas_test" {
   description = "Provision lightweight NixOS test storage VM (nas-test, VMID 950) with virtual ZFS disks."
   type        = bool
