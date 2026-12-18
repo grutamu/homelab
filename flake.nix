@@ -1,5 +1,5 @@
 {
-  description = "Homelab IaC: Proxmox VMs (OpenTofu) + NixOS Flakes (storage & future apps)";
+  description = "Homelab IaC: Proxmox VMs (OpenTofu) + NixOS Flakes (storage & Docker hosts)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
@@ -26,8 +26,8 @@
     let
       system = "x86_64-linux";
 
-      mkHost =
-        hostPath:
+      mkHostWith =
+        hostPath: extraModules:
         nixpkgs.lib.nixosSystem {
           inherit system;
           specialArgs = { inherit inputs self; };
@@ -37,9 +37,13 @@
             ./nix/modules/common/base.nix
             ./nix/modules/common/alerts.nix
             ./nix/modules/common/monitoring.nix
+            ./nix/modules/common/ups.nix
             hostPath
-          ];
+          ]
+          ++ extraModules;
         };
+
+      mkHost = hostPath: mkHostWith hostPath [ ];
     in
     {
       nixosConfigurations = {
@@ -49,6 +53,14 @@
 
         # Lightweight throwaway VM with virtual ZFS disks for end-to-end testing
         nas-test = mkHost ./nix/hosts/nas-test;
+
+        # Docker host for the homelab-docker Compose stacks (replaces Ubuntu
+        # docker01, VM 102); see docs/docker-01-cutover-plan.md
+        docker-01 = mkHost ./nix/hosts/docker-01;
+
+        # Same host at 192.168.99.49 with UPS shutdown in dry-run, built next to
+        # the live Ubuntu VM before cutover. Deploy with `make deploy-docker-01-staging`.
+        docker-01-staging = mkHostWith ./nix/hosts/docker-01 [ { homelab.docker01.staging = true; } ];
       };
     };
 }

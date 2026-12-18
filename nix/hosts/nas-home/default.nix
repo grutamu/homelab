@@ -79,6 +79,14 @@ in
     syslogTarget = "192.168.99.41:1514";
   };
 
+  homelab.ups = {
+    enable = true;
+    monitorSystem = "rack-ups@192.168.99.204:3493";
+    user = "observer";
+    passwordFile = config.sops.secrets.nut_observer_password.path;
+    dryRunShutdown = isStaging;
+  };
+
   homelab.storage = {
     zfs = {
       enable = true;
@@ -100,14 +108,6 @@ in
     backups = {
       enable = !isStaging;
       rcloneConfigFile = config.sops.templates."rclone.conf".path;
-    };
-
-    ups = {
-      enable = true;
-      monitorSystem = "rack-ups@192.168.99.204:3493";
-      user = "observer";
-      passwordFile = config.sops.secrets.nut_observer_password.path;
-      dryRunShutdown = isStaging;
     };
 
     scrutiny = {
