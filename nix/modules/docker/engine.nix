@@ -90,6 +90,18 @@ in
 
     systemd.services.docker-prune.unitConfig.OnFailure = "homelab-notify-failure@%n.service";
 
+    # NixOS's virtualisation.docker starts a dockerd-managed containerd at
+    # /run/docker/containerd/containerd.sock instead of running containerd.service
+    # on /run/containerd/containerd.sock. Tools like cAdvisor (>= 0.55) dial the
+    # standard path by default. Creating a relative symlink at early boot (via
+    # systemd-tmpfiles-setup.service, before docker.service) works on the host
+    # and inside containers bind-mounting /var/run or /:/rootfs, and resolves
+    # once dockerd brings up its managed containerd before starting containers.
+    systemd.tmpfiles.rules = lib.mkIf (!config.virtualisation.containerd.enable) [
+      "d /run/containerd 0700 root root -"
+      "L+ /run/containerd/containerd.sock - - - - ../docker/containerd/containerd.sock"
+    ];
+
     # NFSv4.2 client for the Docker `local`-driver NFS volumes (nconnect=4).
     boot.supportedFilesystems = [ "nfs" ];
 
