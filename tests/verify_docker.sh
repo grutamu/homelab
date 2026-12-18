@@ -266,7 +266,8 @@ t_gpu_containers() {
 
 t_connect() {
   curl -fsS -m 5 http://localhost:7070/heartbeat >/dev/null
-  bash -lc 'op vault list --format json' | jq -e 'length > 0' >/dev/null
+  bash -lc 'curl -fsS -m 5 -H "Authorization: Bearer $OP_CONNECT_TOKEN" http://localhost:7070/v1/vaults' | jq -e 'length > 0' >/dev/null
+  bash -lc 'op run --env-file=/root/homelab-docker/backup/.env.tpl -- sh -c '\''test -n "$RESTIC_PASSWORD"'\''' >/dev/null
 }
 
 t_stacks() {
