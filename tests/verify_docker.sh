@@ -339,10 +339,10 @@ t_prometheus() {
 }
 
 t_loki() {
-  # {host="docker-01",job="journal"}, {host="docker-01",stack=~".+"}, {job="syslog",host="nas-home"}
+  # {host="docker-01",job="journal"}, {host="docker-01",stack=~".+"}, {job="syslog",host="nas"}
   for sel in '%7Bhost%3D%22docker-01%22%2Cjob%3D%22journal%22%7D' \
              '%7Bhost%3D%22docker-01%22%2Cstack%3D~%22.%2B%22%7D' \
-             '%7Bjob%3D%22syslog%22%2Chost%3D%22nas-home%22%7D'; do
+             '%7Bjob%3D%22syslog%22%2Chost%3D%22nas%22%7D'; do
     n=$(on_proxy "http://loki:3100/loki/api/v1/query_range?query=$sel&since=30m&limit=1" | jq '.data.result | length')
     (( n > 0 )) || { echo "no Loki logs in the last 30m for $sel" >&2; return 1; }
   done
@@ -405,7 +405,7 @@ else
 fi
 
 echo "=== 4. NFSv4.2 Docker volumes ==="
-run_test "local-driver NFS volume from nas-home mounts with vers=4.2,nconnect=4 and node_exporter can statfs it" remote t_nfs_volume
+run_test "local-driver NFS volume from nas mounts with vers=4.2,nconnect=4 and node_exporter can statfs it" remote t_nfs_volume
 
 echo "=== 5. UPS, alerts, Tailscale ==="
 run_test "NUT reads rack-ups; upsmon $([[ $MODE == staging ]] && echo 'in dry-run' || echo 'armed')" remote t_ups
@@ -426,7 +426,7 @@ if [[ "$MODE" == production ]]; then
   run_test "Every Traefik route answers with a valid certificate; Plex :32400 answers" remote t_endpoints
   run_test "Plex server identity and Syncthing device ID unchanged from the Ubuntu baseline" remote t_identities
   run_test "Prometheus: all targets up (except flapping gpu-host-llama/qengine), node_exporter is docker-01, no failing probes" remote t_prometheus
-  run_test "Loki receiving docker-01 journal + container logs and nas-home syslog" remote t_loki
+  run_test "Loki receiving docker-01 journal + container logs and nas syslog" remote t_loki
   run_test "GitHub runner listening and able to fetch the repo" remote t_runner
   run_test "Tailscale SSH reaches docker-01 at $TAILSCALE_IP" \
     ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none "root@$TAILSCALE_IP" '[ "$(hostname)" = docker-01 ]'

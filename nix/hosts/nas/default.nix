@@ -2,7 +2,7 @@
 let
   # Phase 1 zero-downtime staging toggle:
   #   true  -> temporary IP 192.168.99.19, no HBA pools imported, shares/backups/snapshots paused
-  #            so TrueNAS VM 101 remains 100% online while nas-home is built & verified.
+  #            so TrueNAS VM 101 remains 100% online while nas is built & verified.
   #   false -> production cutover mode: takes over 192.168.99.10, imports hdd-pool & ssd-pool,
   #            and enables SMB/NFS shares, Sanoid, rclone syncs, SMART, and Scrutiny.
   isStaging = false;
@@ -14,7 +14,7 @@ in
   ];
 
   networking = {
-    hostName = "nas-home";
+    hostName = "nas";
     domain = "calzone.zone";
     # Required by OpenZFS on NixOS to prevent accidental dual-import of pools.
     hostId = "c4120a01";
@@ -34,9 +34,9 @@ in
     };
   };
 
-  # Encrypted host secrets (managed via `sops secrets/nas-home.yaml`).
+  # Encrypted host secrets (managed via `sops secrets/nas.yaml`).
   sops = {
-    defaultSopsFile = ../../../secrets/nas-home.yaml;
+    defaultSopsFile = ../../../secrets/nas.yaml;
     secrets = {
       discord_webhook_url = { };
       smb_passdb_hashes = { };
