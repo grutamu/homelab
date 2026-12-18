@@ -62,6 +62,16 @@
         # the live Ubuntu VM before cutover. Deploy with `make deploy-docker-01-staging`.
         docker-01-staging = mkHostWith ./nix/hosts/docker-01 [ { homelab.docker01.staging = true; } ];
 
+        # Tailscale subnet router (192.168.10.0/24, 192.168.99.0/24) and exit node
+        # at 192.168.99.20 / 100.83.201.23 (replaces Debian VM 103).
+        tailscale-home = mkHost ./nix/hosts/tailscale-home;
+
+        # Same host at 192.168.99.29 with UPS dry-run and no Tailscale routing flags,
+        # built next to Debian VM 103 before cutover.
+        tailscale-home-staging = mkHostWith ./nix/hosts/tailscale-home [
+          { homelab.tailscaleHome.staging = true; }
+        ];
+
         # AdGuard Home DNS server at 192.168.99.5 / 100.95.31.52 (replaces Alpine LXC 100).
         adguard = mkHost ./nix/hosts/adguard;
 

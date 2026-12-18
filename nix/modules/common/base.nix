@@ -83,7 +83,7 @@
   # Native Tailscale daemon (replaces TrueNAS Docker app).
   services.tailscale = {
     enable = lib.mkDefault true;
-    useRoutingFeatures = "none";
+    useRoutingFeatures = lib.mkDefault "none";
   };
 
   networking.nftables.enable = true;

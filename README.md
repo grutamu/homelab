@@ -8,12 +8,13 @@ Git-based Infrastructure-as-Code for `pve-01.calzone.zone` using **OpenTofu** (P
 - **Storage VM (`nas`):** NixOS 26.11 with OpenZFS 2.4 (`feature@fast_dedup` compatible), replacing TrueNAS VM 101 (formerly named `nas-home`; distinct from your offsite Tailscale peer `nas-01` at `100.126.242.19`) while preserving existing ZFS pools (`hdd-pool`, `ssd-pool`), mountpoints (`/mnt/hdd-pool`, `/mnt/ssd-pool`), UIDs/GIDs (`1000`, `3000`, `3001`), 3 SMB shares, 9 hardened NFS exports, Sanoid snapshots, 4 scheduled `rclone` offsite sync jobs (daily S3 replication to offsite `nas-01` / ChaMe NAS at `100.126.242.19:9000` + weekly Backblaze B2), NUT UPS netclient, native Tailscale, Scrutiny SMART collector, Prometheus exporters (`node`, `zfs`, `smartctl`), and Discord webhook failure alerts (ZFS ZED, `smartd`, systemd `OnFailure`).
 - **Docker VM (`docker-01`, VM 106):** NixOS 26.11 host for the [homelab-docker](https://github.com/grutamu/homelab-docker) Compose stacks, replacing Ubuntu `docker01` (VM 102) on the same IP (`192.168.99.41`), SSH host keys and Tailscale node. NixOS owns the OS, Docker Engine (overlay2, json-file log rotation, weekly prune), Intel Arc A310 passthrough (`intel-arc-a310` mapping, render GID 993), nftables, native `node_exporter`, NUT, and bootstrap secrets (1Password Connect credentials and token, GitHub deploy key). homelab-docker keeps the stacks, `op://` app secrets and merge-to-main deploys. Disks are split: `scsi0` (100 GiB) holds the OS and `/var/lib/docker`, `scsi1` (150 GiB) holds `/docker-data`. Migration runbook with per-service test and backout plans: [docs/docker-01-cutover-plan.md](docs/docker-01-cutover-plan.md).
 - **DNS VM (`adguard`, VM 108):** NixOS 26.11 AdGuard Home DNS VM (`192.168.99.5` / Tailscale `100.95.31.52`, replacing Alpine LXC 100) with declarative core DNS/filter/30d querylog settings (`mutableSettings = true` so `adguard-sync` on `docker-01` and `adguard-mcp` retain dynamic `filtering.rewrites` and credentials), preserved SSH host keys and Tailscale identity (`--ssh`, `--accept-dns=false`), native `node_exporter`, syslog forwarding to Alloy/Loki (`192.168.99.41:1514`), NUT UPS netclient, and Discord `OnFailure` alerts.
+- **Tailscale Router VM (`tailscale-home`, VM 107):** NixOS 26.11 Tailscale subnet router (`192.168.10.0/24`, `192.168.99.0/24`) and exit node (`192.168.99.20` / Tailscale `100.83.201.23`, replacing Debian VM 103) with preserved SSH host keys and Tailscale identity (`--ssh`, `--advertise-routes`, `--advertise-exit-node`), UDP GRO forwarding, nftables (UDP `41641` open, loose reverse-path filtering), native `node_exporter`, syslog forwarding to Alloy/Loki (`192.168.99.41:1514`), NUT UPS netclient, 2 GiB swapfile, and Discord `OnFailure` alerts.
 
 ## Repository Layout
 
 ```text
 .
-├── flake.nix                   # NixOS hosts: nas (prod), nas-test (throwaway), docker-01, adguard
+├── flake.nix                   # NixOS hosts: nas (prod), nas-test (throwaway), docker-01, tailscale-home, adguard
 ├── flake.lock                  # Pinned nixpkgs (nixos-26.11), disko, sops-nix
 ├── Makefile                    # Daily OpenTofu, NixOS deploy, SOPS, and test commands
 ├── .sops.yaml                  # age recipients for secrets/*.yaml
@@ -26,6 +27,7 @@ Git-based Infrastructure-as-Code for `pve-01.calzone.zone` using **OpenTofu** (P
 │   ├── nas.yaml                # Encrypted production NAS secrets
 │   ├── nas-test.yaml           # Encrypted disposable test secrets
 │   ├── docker-01.yaml          # Encrypted docker-01 bootstrap secrets (Connect, deploy key, ...)
+│   ├── tailscale-home.yaml     # Encrypted tailscale-home secrets (Discord webhook, NUT observer password)
 │   └── adguard.yaml            # Encrypted adguard secrets (Discord webhook, NUT observer password)
 ├── tofu/
 │   ├── versions.tf             # OpenTofu >= 1.8, AES-GCM state encryption, backend config
@@ -33,6 +35,7 @@ Git-based Infrastructure-as-Code for `pve-01.calzone.zone` using **OpenTofu** (P
 │   ├── nas.tf                  # Production storage VM (defaults describe the live VM 105)
 │   ├── nas-test.tf             # Throwaway test VM (VMID 950, virtual ZFS test disks)
 │   ├── docker-01.tf            # Docker VM 106 (staging until docker_01_attach_gpu = true)
+│   ├── tailscale-home.tf       # Tailscale subnet router / exit node VM 107 (replaces Debian VM 103)
 │   └── adguard.tf              # AdGuard Home DNS VM 108 (replaces Alpine LXC 100)
 ├── nix/
 │   ├── modules/common/         # Shared base OS, Discord alerts, Prometheus exporters, NUT client
@@ -42,10 +45,12 @@ Git-based Infrastructure-as-Code for `pve-01.calzone.zone` using **OpenTofu** (P
 │       ├── nas/                # Production NAS host (192.168.99.10)
 │       ├── nas-test/           # Throwaway test NAS host (192.168.99.19)
 │       ├── docker-01/          # Docker host (staging 192.168.99.49, production 192.168.99.41)
+│       ├── tailscale-home/     # Tailscale router / exit node (staging 192.168.99.29, production 192.168.99.20)
 │       └── adguard/            # AdGuard Home DNS host (staging 192.168.99.59, production 192.168.99.5)
 └── tests/
     ├── verify_nas.sh           # Automated end-to-end integration test suite (nas-test)
     ├── verify_docker.sh        # docker-01 verification (MODE=staging | production)
+    ├── verify_tailscale_home.sh # tailscale-home verification (MODE=staging | production)
     └── verify_adguard.sh       # adguard verification (MODE=staging | production)
 ```
 
