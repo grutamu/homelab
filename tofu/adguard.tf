@@ -21,12 +21,14 @@ module "adguard" {
   cores       = 2
   cpu_type    = "host"
   # 4 GiB while booted from the RAM-backed NixOS installer ISO so disko +
-  # nixos-install have headroom; drops to 2 GiB (with zramSwap) in normal operation.
-  memory_mb     = var.adguard_attach_iso ? 4096 : 2048
-  datastore_id  = var.vm_datastore
-  bridge        = var.vlan99_bridge
-  iso_file_id   = var.adguard_attach_iso ? var.nixos_iso_file_id : null
-  agent_enabled = var.adguard_agent_enabled
+  # nixos-install have headroom; drops to 1 GiB (ballooning 512–1024 MiB,
+  # plus zramSwap + 2 GiB swapfile) in normal operation.
+  memory_mb          = var.adguard_attach_iso ? 4096 : 1024
+  floating_memory_mb = var.adguard_attach_iso ? 0 : 512
+  datastore_id       = var.vm_datastore
+  bridge             = var.vlan99_bridge
+  iso_file_id        = var.adguard_attach_iso ? var.nixos_iso_file_id : null
+  agent_enabled      = var.adguard_agent_enabled
   # Boot first (order 1) alongside nas and tailscale-home so LAN/Tailscale DNS
   # is up before docker-01 (order 3) starts its stacks.
   startup_order = var.adguard_prod ? 1 : null
