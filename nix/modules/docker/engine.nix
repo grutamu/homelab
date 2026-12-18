@@ -163,7 +163,7 @@ in
     };
 
     # Stack data is owned by UID/GID 1000 (PUID/PGID and `user: 1000:1000`
-    # across the stacks), matching nas-home's `homelab` user for NFS data.
+    # across the stacks), matching the nas host's `homelab` user for NFS data.
     users.groups.homelab.gid = 1000;
     users.users.homelab = {
       isSystemUser = true;

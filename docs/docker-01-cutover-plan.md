@@ -1,6 +1,6 @@
 # Ubuntu `docker01` (VM 102) -> NixOS `docker-01` (VM 106) Cutover Plan
 
-**Goal:** Rebuild the Docker host as declarative NixOS (`nix/hosts/docker-01`, `tofu/docker-01.tf`) with **~10–15 minutes of downtime** and a **2–3 minute rollback** to the untouched Ubuntu VM. This is the same staging → short cutover → instant rollback pattern used for nas-home.
+**Goal:** Rebuild the Docker host as declarative NixOS (`nix/hosts/docker-01`, `tofu/docker-01.tf`) with **~10–15 minutes of downtime** and a **2–3 minute rollback** to the untouched Ubuntu VM. This is the same staging → short cutover → instant rollback pattern used for nas.
 
 | | Before | After |
 | :--- | :--- | :--- |
@@ -46,7 +46,7 @@ Proxmox enforces one guard for you: VM 102 cannot start while VM 106 holds the G
 | `/docker-data/*` | 22 GiB | `rsync -aHAX --numeric-ids` (online pre-seed, final delta with stacks stopped) | Phase 1C + Phase 2 |
 | Named volumes `monitoring_prometheus-data`, `monitoring_loki-data`, `immich_model-cache`, `1password_data`, `portainer_data` (external) | 6.7 GiB / 851 MiB / 3.0 GiB / 6 MiB / 4 MiB | Pre-created with compose labels, then rsync of `_data` | Phase 1C + Phase 2 |
 | `monitoring_alloy-data` | 1 MiB | **Not copied**: its journal cursor and container positions belong to the old machine | — |
-| 10 NFS volumes | on nas-home | Recreated by compose from the same `driver_opts` | Phase 2 |
+| 10 NFS volumes | on nas | Recreated by compose from the same `driver_opts` | Phase 2 |
 | `/root/homelab-docker` + gitignored runtime files (`traefik/config/acme.json`, `.deployed-sha`, `*/.env`, `frigate/config` runtime state) | 17 MiB | rsync, excluding `1password/1password-credentials.json` (sops) and `jobtracker/` | Phase 1C + Phase 2 |
 | 1Password Connect credentials + `OP_CONNECT_TOKEN`, GitHub deploy key, Discord webhook, NUT password | | `secrets/docker-01.yaml` (sops, already populated) | Install |
 | SSH host keys (ed25519 = sops age identity `&docker_01`, rsa, ecdsa) | | Copied into `/mnt/etc/ssh` before `nixos-install` | Install |
@@ -96,7 +96,7 @@ Proxmox enforces one guard for you: VM 102 cannot start while VM 106 holds the G
    SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt sops exec-env secrets/tofu.yaml \
      'tofu -chdir=tofu apply -var=enable_docker_01=true'
    ```
-2. Give the installer root SSH headlessly, the way nas-home and nas-test were installed: no console, no password. The script types `sudo su` plus a serial-port root shell over pve-01's QMP socket, then installs `~/.ssh/truenas.pub` over the serial socket. VLAN 99 hands the installer a DHCP lease (.200–.254):
+2. Give the installer root SSH headlessly, the way nas and nas-test were installed: no console, no password. The script types `sudo su` plus a serial-port root shell over pve-01's QMP socket, then installs `~/.ssh/truenas.pub` over the serial socket. VLAN 99 hands the installer a DHCP lease (.200–.254):
    ```bash
    ./scripts/bootstrap-installer-ssh.sh 106         # prints INSTALLER_IP=192.168.99.2xx
    IP=192.168.99.2xx                                 # the address it printed
@@ -137,7 +137,7 @@ The suite uses only throwaway containers, networks and volumes, and cleans up af
 - GitHub: the deploy key works both on the host and inside a container with `/root/.ssh:ro` (the runner's view).
 - Docker: overlay2 (no containerd snapshotter), json-file logs, live-restore, compose and buildx.
 - Networking: networkd leaves veths alone; containers reach `host-gateway:9100`; host-network ports are blocked from the LAN.
-- NFS: an NFSv4.2 `nconnect=4` volume from nas-home that `node_exporter` can `statfs()`.
+- NFS: an NFSv4.2 `nconnect=4` volume from nas that `node_exporter` can `statfs()`.
 - Other host services: NUT in dry-run, alert wiring, and `tailscaled` running.
 
 Optional 1Password Connect smoke test, run after the repo is pre-seeded in 1C. Connect is stateless toward 1Password.com, so running a second instance briefly is fine:
@@ -312,7 +312,7 @@ The manual sequence below is what the script does, kept as reference and for fin
 5. **Verify:** run `make test-docker-01`, then work through the per-service checks in section 7. Keep VM 102 stopped (not deleted) for 1–2 weeks of burn-in.
 6. **Same day:**
    - Move vzdump from the stopped VM 102 (250 GiB nightly for nothing) to docker-01: `ssh pve01 'pvesh set /cluster/backup/backup-c2a1f609-f386 --exclude 101,102'` *(done automatically by `docker-01-cutover.sh`)*.
-   - Update `tofu/variables.tf` defaults for `docker-01` to match live production (`enable_docker_01 = true`, `docker_01_attach_iso = false`, `docker_01_attach_gpu = true`, `docker_01_agent_enabled = true`) and verify `make tofu-plan` reports `No changes` — matching `nas-home` so a bare `tofu apply` or `make tofu-apply-test` can never propose destroying VM 106. Merge `feat/docker-01` to `main` ahead of any other branch touching OpenTofu state.
+   - Update `tofu/variables.tf` defaults for `docker-01` to match live production (`enable_docker_01 = true`, `docker_01_attach_iso = false`, `docker_01_attach_gpu = true`, `docker_01_agent_enabled = true`) and verify `make tofu-plan` reports `No changes` — matching `nas` so a bare `tofu apply` or `make tofu-apply-test` can never propose destroying VM 106. Merge `feat/docker-01` to `main` ahead of any other branch touching OpenTofu state.
 
 ---
 
@@ -375,7 +375,7 @@ Before retrying the cutover, apply the staging variables (`-var=enable_docker_01
 
 ## 7. Per-service test and backout matrix
 
-**Global backout** is section 6. The "Backout notes" column covers what each service loses or needs on a **fast rollback** (B) after it has run on docker-01. Anything a service writes to nas-home (NFS) survives a rollback; anything in its database or `/docker-data` on docker-01 does not.
+**Global backout** is section 6. The "Backout notes" column covers what each service loses or needs on a **fast rollback** (B) after it has run on docker-01. Anything a service writes to nas (NFS) survives a rollback; anything in its database or `/docker-data` on docker-01 does not.
 
 ### 7.1 Host-level services others depend on
 
@@ -383,9 +383,9 @@ Before retrying the cutover, apply the staging variables (`-var=enable_docker_01
 | :--- | :--- | :--- | :--- |
 | Tailscale node `100.79.25.97` + Tailscale SSH | You (`ssh docker01`), Prometheus scrapes of gpu-host and pikiosk | `tailscale status` shows `docker-01` with the same IP; `ssh root@100.79.25.97 hostname`; `gpu-host-*` and `pikiosk` targets up | MagicDNS `docker01` stops resolving once the node renames itself; `docker-01` replaces it. Never run `tailscaled` with this state on both VMs |
 | NFS client (10 volume mounts) | 9 stacks | `findmnt -t nfs4` shows `vers=4.2,nconnect=4`; `node_filesystem_device_error` is 0 for all 10. `NFSMountError` can actually fire now; the old container only ever saw "permission denied" | Export `backups/docker01` stays restricted to `.41`, which both VMs use |
-| Syslog intake `:1514` tcp/udp (Alloy) | nas-home, pve-01, UDM, pikiosk | Loki has recent `{job="syslog", host=…}` for each sender | Same IP, so no sender changes in either direction |
+| Syslog intake `:1514` tcp/udp (Alloy) | nas, pve-01, UDM, pikiosk | Loki has recent `{job="syslog", host=…}` for each sender | Same IP, so no sender changes in either direction |
 | Plex port forward (UDM → `.41:32400`) | Remote Plex clients | Plex → Settings → Remote Access is green | IP-based, unaffected. The new VM has a new MAC; neighbors re-ARP within about a minute |
-| Scrutiny API `.41:8080` | nas-home collector (hourly) | `ssh root@192.168.99.10 systemctl start scrutiny-collector`, then fresh timestamps in the Scrutiny UI | — |
+| Scrutiny API `.41:8080` | nas collector (hourly) | `ssh root@192.168.99.10 systemctl start scrutiny-collector`, then fresh timestamps in the Scrutiny UI | — |
 | SSH | You, scripts | `ssh root@192.168.99.41` works with no host-key warning (keys carried over) | Update `~/.ssh/config`: `Host docker01` uses MagicDNS `docker01`, and `Host docker-01` logs in as `zach`, which doesn't exist on NixOS |
 | NUT (new) | — | `upsc rack-ups@192.168.99.204:3493`; `upsmon` armed (no `DRY-RUN` in `/etc/nut/upsmon.conf`) | — |
 | vzdump 21:00 | — | Job includes 106 and excludes 102 | Swap back as in 6.B |
@@ -397,12 +397,12 @@ Before retrying the cutover, apply the staging variables (`-var=enable_docker_01
 | **1password** (`onepassword-connect-api`, `-sync`) | Host network `:7070/:7071`; sops credentials (`0444` symlink); `OP_CONNECT_*` in root login shells | `curl localhost:7070/heartbeat`; `/v1/vaults` + `op run` check; `:7070` unreachable from pve-01 (test suite) | None (Ubuntu keeps its own credential file). If it fails, every `op run` deploy fails, but running containers are unaffected |
 | **traefik** | `80/443`; `proxy` = `172.19.0.0/16`; `acme.json` (copied, `0600`); CF DNS token | Every route answers with a valid `*.calzone.zone` certificate (test suite); logs show no new ACME order; dashboard asks for Pocket-ID login | None; certificates are also still in Ubuntu's `acme.json` |
 | **infra** (`cf-tunnel`) | Outbound only; owns `mcp-servers` `172.30.100.0/24` | `docker logs cf-tunnel` shows 4× "Registered tunnel connection"; Cloudflare Zero Trust lists one connector; a tunnel hostname (e.g. `requests`) loads off-LAN | **Singleton.** Stop docker-01's connector before Ubuntu's starts |
-| **monitoring** (prometheus, grafana, loki, alloy, cadvisor, alertmanager, alertmanager-discord, blackbox_exporter) | Volumes `prometheus-data`, `loki-data` (copied); `/docker-data/grafana` (uid 472); native `node_exporter` via host-gateway | Test suite: all targets up, `node_uname_info{nodename="docker-01"}`, no failing probes, Loki has docker-01 journal + container logs and nas-home syslog. Manually: Grafana shows history from before the cutover; send a test alert to Discord (`amtool alert add test severity=warning` in `alertmanager`); `container_*` metrics exist (cadvisor works on NixOS cgroups) | Metrics and logs written on docker-01 are lost on fast rollback; Ubuntu's volumes are untouched |
+| **monitoring** (prometheus, grafana, loki, alloy, cadvisor, alertmanager, alertmanager-discord, blackbox_exporter) | Volumes `prometheus-data`, `loki-data` (copied); `/docker-data/grafana` (uid 472); native `node_exporter` via host-gateway | Test suite: all targets up, `node_uname_info{nodename="docker-01"}`, no failing probes, Loki has docker-01 journal + container logs and nas syslog. Manually: Grafana shows history from before the cutover; send a test alert to Discord (`amtool alert add test severity=warning` in `alertmanager`); `container_*` metrics exist (cadvisor works on NixOS cgroups) | Metrics and logs written on docker-01 are lost on fast rollback; Ubuntu's volumes are untouched |
 | **pocket-id** (`pocket-id-pocket-id-1`) | `/docker-data/pocket-id` + `-cache` (uid 1000) | Passkey login at `auth.calzone.zone`; OIDC login to one app; one forward-auth route (`alertmanager`) prompts and admits you | Sessions and passkeys registered on docker-01 are lost |
 | **mediaserver** (plex, sonarr, radarr, radarr-4k, prowlarr, bazarr, sabnzbd, tautulli, seerr, recyclarr, maintainerr, arr-tools) | NFS `hdd-pool/media`; Plex on `/dev/dri`; PUID/PGID 1000; recyclarr config from `op inject` | Plex: libraries load, remote access green, force a transcode → "(hw)" in the dashboard and `intel_gpu_top` shows Video busy. *arr: System → Status has no health errors, root folders OK, download client tests pass (SAB, qBittorrent). Prowlarr indexer test; Bazarr providers; Tautulli ↔ Plex; Seerr ↔ Plex/*arr; `docker logs recyclarr` shows a clean sync | **Singleton** (Plex identity, *arr writes). Files imported on docker-01 sit on NFS but are missing from Ubuntu's databases, so rescan libraries after rollback |
 | **torrent** (gluetun, qbittorrent) | `/dev/net/tun` + `NET_ADMIN`; OpenVPN creds via `op run` | `docker logs gluetun` shows the VPN up with a Privado public IP; qBittorrent UI loads and torrents resume | Torrents added on docker-01 are lost (files on NFS stay) |
 | **immich** (server, machine_learning, postgres, redis) | NFS `ssd-pool/photos`; `/dev/dri` + **render GID 993**; `model-cache` (copied); Postgres in `/docker-data/immich` | Login; timeline thumbnails; a phone backup upload; Admin → Jobs → Smart Search finishes with ML on GPU (OpenVINO in ML logs); a video transcode uses hardware (server logs); test suite proves uid 1000 can open `renderD128` | Uploads stay on NFS but their DB rows are lost: use Backrest (6.C) or re-upload from phones. Never run `chown` on photos |
-| **paperless** (webserver [local build], db, broker) | NFS `ssd-pool/apps/paperless` + `consume` | Login; open an existing document; drop a PDF into the `consume` SMB share on nas-home and it is consumed; search works | Documents consumed on docker-01 land on NFS but not in Ubuntu's DB. Run `document_sanity_checker` and re-import, or use 6.C |
+| **paperless** (webserver [local build], db, broker) | NFS `ssd-pool/apps/paperless` + `consume` | Login; open an existing document; drop a PDF into the `consume` SMB share on nas and it is consumed; search works | Documents consumed on docker-01 land on NFS but not in Ubuntu's DB. Run `document_sanity_checker` and re-import, or use 6.C |
 | **frigate** | `renderD128` (OpenVINO pinned to GPU); config from `op inject`; NFS `ssd-pool/frigate`; DB in `/docker-data/frigate` | All cameras live; System → Detectors shows GPU inference speed (test suite asserts the detector runs); new recordings land on NFS; Home Assistant's Frigate integration reconnects | **Singleton.** Recordings persist on NFS; events DB entries since cutover are lost |
 | **netbox** (server, postgres, redis) | `/docker-data/netbox` | Login, data present; netbox-mcp answers | Edits since cutover are lost (or use 6.C) |
 | **audiobookshelf** | NFS media; `/docker-data/audiobookshelf` | Libraries; playback; app progress syncs | Progress since cutover is lost |
@@ -413,7 +413,7 @@ Before retrying the cutover, apply the staging variables (`-var=enable_docker_01
 | **shelfmark** | `/docker-data/shelfmark` | `bookrequests.calzone.zone` loads | — |
 | **minio** | NFS `hdd-pool/apps/minio` | Console login; buckets list; S3 list via `s3.calzone.zone` | Objects live on NFS and survive |
 | **syncthing** | Device ID in `/docker-data/syncthing`; published 22000 tcp/udp, 21027/udp, 20978/tcp, 20979/udp | Device ID matches the baseline; every handheld connects; folders "Up to Date" | **Singleton.** Changes synced to docker-01 since cutover live in its `/docker-data`. Let peers resync after rollback |
-| **scrutiny** (web, influxdb) | Published on `192.168.99.41:8080` (so it cannot run in staging) | nas-home disks show fresh data after a manual collector run | — |
+| **scrutiny** (web, influxdb) | Published on `192.168.99.41:8080` (so it cannot run in staging) | nas disks show fresh data after a manual collector run | — |
 | **mcp-servers** (grafana, netbox, proxmox-ro, ha, unifi, adguard, pocket-id) | Fixed IPs `172.30.100.10–16` on `mcp-servers`; CF private route | Claude's homelab-portal tools answer (e.g. Proxmox `get_nodes`, Grafana `list_datasources`) | Tied to cf-tunnel (singleton) |
 | **cliproxyapi** | `/docker-data/cliproxyapi` (0700, uid 1000); trusts `172.19.0.0/16` | Panel login; one API call works; its log shows your real client IP, not a `172.19.x` address. That proves `proxy` kept its subnet | — |
 | **backup** (backrest) | NFS `backups/docker01` (export allows `.41` only); instance ID **`docker01` (kept on purpose)**; pre-backup pg dumps | UI shows the repo healthy; "Backup now" succeeds and writes `db-dumps`; `backrest` target up in Prometheus | **Singleton.** Snapshots taken on docker-01 stay in the shared repo and are visible to Ubuntu (enables 6.C) |

@@ -7,7 +7,7 @@ let
   cfg = config.homelab.ups;
 in
 {
-  # Shared by every host on rack-ups (nas-home, docker-01). The UPS itself is
+  # Shared by every host on rack-ups (nas, docker-01). The UPS itself is
   # attached to homeassistant (192.168.99.204), which runs the NUT server.
   options.homelab.ups = {
     enable = lib.mkEnableOption "NUT UPS netclient that shuts this host down when rack-ups reaches low battery";
