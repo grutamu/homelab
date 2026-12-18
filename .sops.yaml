@@ -1,6 +1,6 @@
 keys:
   - &admin_workstation age18eq03zl3v2wcxmk8ugypcluj4eu8hv2vjgt97kqtf694c38gd9vs02y2tj
-  - &nas_home age1ggcag4x6svqclsjd7lkjnft7j4jca6dch4h6emmr85ehqn4cmq8qgkry2m
+  - &nas age1ggcag4x6svqclsjd7lkjnft7j4jca6dch4h6emmr85ehqn4cmq8qgkry2m
   - &nas_test age1fpgt6y4c85n8x30t7fl922rure4ugj74lxjyglm650fwut74fq5s87l88k
   # Derived (ssh-to-age) from Ubuntu docker01's /etc/ssh/ssh_host_ed25519_key,
   # which is copied onto the NixOS host at install time.
@@ -10,11 +10,11 @@ creation_rules:
     key_groups:
       - age:
           - *admin_workstation
-  - path_regex: secrets/nas-home\.yaml$
+  - path_regex: secrets/nas\.yaml$
     key_groups:
       - age:
           - *admin_workstation
-          - *nas_home
+          - *nas
   - path_regex: secrets/nas-test\.yaml$
     key_groups:
       - age:

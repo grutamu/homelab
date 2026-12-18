@@ -35,7 +35,7 @@ in
       useNetworkd = true;
     };
 
-    # Match the VirtIO NIC by name, NOT `Type = "ether"` like nas-home: every
+    # Match the VirtIO NIC by name, NOT `Type = "ether"` like nas: every
     # Docker veth is also Type=ether and would be handed this static address.
     # en* covers both q35 (enp6s18) and i440fx (ens18) naming.
     systemd.network = {

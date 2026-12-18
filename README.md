@@ -5,29 +5,30 @@ Git-based Infrastructure-as-Code for `pve-01.calzone.zone` using **OpenTofu** (P
 ## Architecture
 
 - **Hypervisor:** Proxmox VE 9 (`pve-01.calzone.zone`), managed via dedicated least-privilege API token `tofu@pve!iac` (`OpenTofu` role) and Proxmox PCI Resource Mappings (`sas3416-hba` for `0000:41:00.0`).
-- **Storage VM (`nas-home`):** NixOS 26.11 with OpenZFS 2.4 (`feature@fast_dedup` compatible), replacing TrueNAS VM 101 (named `nas-home` to avoid colliding with your offsite Tailscale peer `nas-01` at `100.126.242.19`) while preserving existing ZFS pools (`hdd-pool`, `ssd-pool`), mountpoints (`/mnt/hdd-pool`, `/mnt/ssd-pool`), UIDs/GIDs (`1000`, `3000`, `3001`), 3 SMB shares, 9 hardened NFS exports, Sanoid snapshots, 4 scheduled `rclone` offsite sync jobs (daily S3 replication to offsite `nas-01` / ChaMe NAS at `100.126.242.19:9000` + weekly Backblaze B2), NUT UPS netclient, native Tailscale, Scrutiny SMART collector, Prometheus exporters (`node`, `zfs`, `smartctl`), and Discord webhook failure alerts (ZFS ZED, `smartd`, systemd `OnFailure`).
+- **Storage VM (`nas`):** NixOS 26.11 with OpenZFS 2.4 (`feature@fast_dedup` compatible), replacing TrueNAS VM 101 (formerly named `nas-home`; distinct from your offsite Tailscale peer `nas-01` at `100.126.242.19`) while preserving existing ZFS pools (`hdd-pool`, `ssd-pool`), mountpoints (`/mnt/hdd-pool`, `/mnt/ssd-pool`), UIDs/GIDs (`1000`, `3000`, `3001`), 3 SMB shares, 9 hardened NFS exports, Sanoid snapshots, 4 scheduled `rclone` offsite sync jobs (daily S3 replication to offsite `nas-01` / ChaMe NAS at `100.126.242.19:9000` + weekly Backblaze B2), NUT UPS netclient, native Tailscale, Scrutiny SMART collector, Prometheus exporters (`node`, `zfs`, `smartctl`), and Discord webhook failure alerts (ZFS ZED, `smartd`, systemd `OnFailure`).
 - **Docker VM (`docker-01`, VM 106):** NixOS 26.11 host for the [homelab-docker](https://github.com/grutamu/homelab-docker) Compose stacks, replacing Ubuntu `docker01` (VM 102) on the same IP (`192.168.99.41`), SSH host keys and Tailscale node. NixOS owns the OS, Docker Engine (overlay2, json-file log rotation, weekly prune), Intel Arc A310 passthrough (`intel-arc-a310` mapping, render GID 993), nftables, native `node_exporter`, NUT, and bootstrap secrets (1Password Connect credentials and token, GitHub deploy key). homelab-docker keeps the stacks, `op://` app secrets and merge-to-main deploys. Disks are split: `scsi0` (100 GiB) holds the OS and `/var/lib/docker`, `scsi1` (150 GiB) holds `/docker-data`. Migration runbook with per-service test and backout plans: [docs/docker-01-cutover-plan.md](docs/docker-01-cutover-plan.md).
 
 ## Repository Layout
 
 ```text
 .
-├── flake.nix                   # NixOS hosts: nas-home (prod), nas-test (throwaway), docker-01
+├── flake.nix                   # NixOS hosts: nas (prod), nas-test (throwaway), docker-01
 ├── flake.lock                  # Pinned nixpkgs (nixos-26.11), disko, sops-nix
 ├── Makefile                    # Daily OpenTofu, NixOS deploy, SOPS, and test commands
 ├── .sops.yaml                  # age recipients for secrets/*.yaml
 ├── docs/
-│   ├── cutover-plan.md         # TrueNAS VM 101 -> nas-home VM 105 (done)
+│   ├── cutover-plan.md         # TrueNAS VM 101 -> nas VM 105 (done)
+│   ├── rename-nas-home-to-nas.md  # Live rename runbook (nas-home -> nas)
 │   └── docker-01-cutover-plan.md  # Ubuntu docker01 VM 102 -> NixOS docker-01 VM 106
 ├── secrets/
 │   ├── tofu.yaml               # Encrypted Proxmox API token & OpenTofu state passphrase
-│   ├── nas-home.yaml           # Encrypted production NAS secrets
+│   ├── nas.yaml                # Encrypted production NAS secrets
 │   ├── nas-test.yaml           # Encrypted disposable test secrets
 │   └── docker-01.yaml          # Encrypted docker-01 bootstrap secrets (Connect, deploy key, ...)
 ├── tofu/
 │   ├── versions.tf             # OpenTofu >= 1.8, AES-GCM state encryption, backend config
 │   ├── modules/proxmox-vm/     # Reusable Proxmox VM module (OVMF, q35, serial0, PCI mappings)
-│   ├── nas-home.tf             # Production storage VM (defaults describe the live VM 105)
+│   ├── nas.tf                  # Production storage VM (defaults describe the live VM 105)
 │   ├── nas-test.tf             # Throwaway test VM (VMID 950, virtual ZFS test disks)
 │   └── docker-01.tf            # Docker VM 106 (staging until docker_01_attach_gpu = true)
 ├── nix/
@@ -35,7 +36,7 @@ Git-based Infrastructure-as-Code for `pve-01.calzone.zone` using **OpenTofu** (P
 │   ├── modules/storage/        # ZFS, SMB/NFS shares, Sanoid, rclone backups, Scrutiny
 │   ├── modules/docker/         # Docker Engine, Intel Arc GPU, homelab-docker deploy plumbing
 │   └── hosts/
-│       ├── nas-home/           # Production NAS host (192.168.99.10)
+│       ├── nas/                # Production NAS host (192.168.99.10)
 │       ├── nas-test/           # Throwaway test NAS host (192.168.99.19)
 │       └── docker-01/          # Docker host (staging 192.168.99.49, production 192.168.99.41)
 └── tests/
@@ -58,37 +59,40 @@ make help                 # List all targets
 make tofu-validate        # Format-check and validate OpenTofu configs
 make tofu-plan            # Should report "No changes" (defaults describe the live VMs)
 make tofu-plan-test       # Plan throwaway nas-test VM (VMID 950)
-make sops-edit-nas-home   # Populate production secrets in secrets/nas-home.yaml
-make deploy-nas-home      # Sync flake and rebuild nas-home (192.168.99.10)
-make eval-docker-01       # Evaluate docker-01 on nas-home (this workstation has no nix)
+make sops-edit-nas        # Populate production secrets in secrets/nas.yaml
+make deploy-nas           # Sync flake and rebuild nas (192.168.99.10)
+make eval-docker-01       # Evaluate docker-01 on nas (this workstation has no nix)
 make test-docker-01       # Verify docker-01 end to end (MODE=staging variant: test-docker-01-staging)
 ```
 
 > [!WARNING]
-> `enable_nas_home` defaults to `true` because VM 105 is production. Passing `-var=enable_nas_home=false` plans a **destroy** of VM 105, which is what the staging-era Makefile test targets used to do.
+> `enable_nas` defaults to `true` because VM 105 is production. Passing `-var=enable_nas=false` plans a **destroy** of VM 105, which is what the staging-era Makefile test targets used to do.
 
-## Production Cutover Runbook (TrueNAS VM 101 -> `nas-home` VM 105)
+## Production Cutover Runbook (TrueNAS VM 101 -> `nas` VM 105)
+
+> [!NOTE]
+> VM 105 was originally named `nas-home`. To roll the rename out to the live host, follow [docs/rename-nas-home-to-nas.md](docs/rename-nas-home-to-nas.md).
 
 TrueNAS VM 101 stays intact and untouched until you explicitly perform this cutover.
 
-### 1. Prepare `nas-home` Secrets
-All 7 production secrets (SMB NT hashes for `veeam` & `zbardwell`, Discord webhook, NUT `observer` password, offsite `nas-01` / ChaMe S3 keys, and Backblaze B2 credentials) are populated and SOPS-encrypted in `secrets/nas-home.yaml`. To edit any secret later:
+### 1. Prepare `nas` Secrets
+All 7 production secrets (SMB NT hashes for `veeam` & `zbardwell`, Discord webhook, NUT `observer` password, offsite `nas-01` / ChaMe S3 keys, and Backblaze B2 credentials) are populated and SOPS-encrypted in `secrets/nas.yaml`. To edit any secret later:
 ```bash
-make sops-edit-nas-home
+make sops-edit-nas
 ```
 
-### 2. Provision & Install `nas-home` (Reversible Window)
+### 2. Provision & Install `nas` (Reversible Window)
 1. Pause NFS consumers cleanly (`docker-01` or unmount NFS shares; avoid active `vzdump`).
 2. Gracefully shut down TrueNAS VM `101` (`qm shutdown 101`) and disable autoboot (`qm set 101 --onboot 0`). **Do not delete VM 101.**
-3. Enable `nas-home` in `tofu/terraform.tfvars` (`enable_nas_home = true`, `nas_home_attach_iso = true`) and run:
+3. Enable `nas` in `tofu/terraform.tfvars` (`enable_nas = true`, `nas_attach_iso = true`) and run:
    ```bash
    SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt sops exec-env secrets/tofu.yaml 'tofu -chdir=tofu apply'
    ```
-4. Boot `nas-home` from the NixOS ISO, partition `/dev/sda` via `disko`, generate `/mnt/etc/ssh/ssh_host_ed25519_key`, add its `ssh-to-age` public key to `.sops.yaml` under `&nas_home`, run `sops updatekeys -y secrets/nas-home.yaml`, and install:
+4. Boot `nas` from the NixOS ISO, partition `/dev/sda` via `disko`, generate `/mnt/etc/ssh/ssh_host_ed25519_key`, add its `ssh-to-age` public key to `.sops.yaml` under `&nas`, run `sops updatekeys -y secrets/nas.yaml`, and install:
    ```bash
-   nixos-install --no-root-passwd --flake /tmp/homelab-iac#nas-home
+   nixos-install --no-root-passwd --flake /tmp/homelab-iac#nas
    ```
-5. Detach the ISO (`nas_home_attach_iso = false`, re-apply OpenTofu) and reboot into `nas-home` (`192.168.99.10`).
+5. Detach the ISO (`nas_attach_iso = false`, re-apply OpenTofu) and reboot into `nas` (`192.168.99.10`).
 
 ### 3. Import Existing ZFS Pools (First Boot Only)
 1. Import both pools **without upgrading pool features**:
@@ -108,12 +112,12 @@ make sops-edit-nas-home
    zfs set acltype=posix aclmode=discard aclinherit=discard ssd-pool/nas-data
    zfs set acltype=posix aclmode=discard aclinherit=discard hdd-pool/backups/veeam
    ```
-4. Authenticate Tailscale (`tailscale up --hostname=nas-home`), verify SMB (`veeam`, `zbardwell`), NFS mounts from `pve-01` & `docker-01`, `rclone sync --dry-run` against offsite `nas-01` (`100.126.242.19:9000`) & B2, `sanoid --cron --verbose`, and `upsc rack-ups@192.168.99.204:3493`.
+4. Authenticate Tailscale (`tailscale up --hostname=nas`), verify SMB (`veeam`, `zbardwell`), NFS mounts from `pve-01` & `docker-01`, `rclone sync --dry-run` against offsite `nas-01` (`100.126.242.19:9000`) & B2, `sanoid --cron --verbose`, and `upsc rack-ups@192.168.99.204:3493`.
 
 ### Instant Rollback to TrueNAS VM 101
 If anything goes wrong during burn-in (as long as `zpool upgrade` was not run):
-1. `zpool export hdd-pool ssd-pool` on `nas-home` and shut down VM `105`.
-2. Set `enable_nas_home = false` (or disable `onboot` on VM `105`).
+1. `zpool export hdd-pool ssd-pool` on `nas` and shut down VM `105`.
+2. Set `enable_nas = false` (or disable `onboot` on VM `105`).
 3. Re-enable and start TrueNAS VM `101` (`qm set 101 --onboot 1 && qm start 101`).
 
 ## Ubuntu `docker01` (VM 102) -> NixOS `docker-01` (VM 106)
