@@ -20,7 +20,7 @@ Notes:
 
 ## Syslog intake
 
-Alloy listens on docker01 (`192.168.99.41`), port `1514`:
+Alloy listens on docker-01 (`192.168.99.41`), port `1514`:
 
 | Protocol | Format | Intended senders |
 |----------|--------|------------------|
