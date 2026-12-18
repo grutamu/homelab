@@ -44,11 +44,3 @@ module "nas" {
     }
   ] : []
 }
-
-# Rename nas-home -> nas: re-key existing state so OpenTofu moves VM 105
-# instead of destroying and recreating it. Keep this block until every state
-# that might still contain module.nas_home has been applied at least once.
-moved {
-  from = module.nas_home
-  to   = module.nas
-}
