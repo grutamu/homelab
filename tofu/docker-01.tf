@@ -1,5 +1,5 @@
 # NixOS Docker host replacing Ubuntu docker01 (VM 102). Same zero-downtime
-# pattern as nas-home: build and verify it next to the live VM, then a short
+# pattern as nas: build and verify it next to the live VM, then a short
 # cutover that moves 192.168.99.41 and the Intel Arc A310 over.
 #
 # Phase 1 (staging while VM 102 keeps the GPU and every stack):
@@ -33,7 +33,7 @@ module "docker_01" {
   bridge        = var.vlan99_bridge
   iso_file_id   = var.docker_01_attach_iso ? var.nixos_iso_file_id : null
   agent_enabled = var.docker_01_agent_enabled
-  # Same slot VM 102 had: after nas-home (order 1, 120s up-delay), so NFS is
+  # Same slot VM 102 had: after nas (order 1, 120s up-delay), so NFS is
   # serving before any stack mounts it.
   startup_order = var.docker_01_attach_gpu ? 3 : null
 

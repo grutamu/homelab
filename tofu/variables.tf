@@ -33,35 +33,35 @@ variable "nixos_iso_file_id" {
   default     = "local:iso/nixos-minimal-26.05-x86_64-linux.iso"
 }
 
-# nas-home defaults describe the live production VM (cut over from TrueNAS),
+# nas defaults describe the live production VM (cut over from TrueNAS),
 # so a bare `tofu plan`/`apply` is a no-op for it. With the old staging-era
-# defaults (enable_nas_home = false) a plan proposed destroying VM 105.
-variable "enable_nas_home" {
-  description = "Manage the production storage VM (nas-home, VMID 105). Setting this to false DESTROYS VM 105."
+# defaults (enable_nas = false) a plan proposed destroying VM 105.
+variable "enable_nas" {
+  description = "Manage the production storage VM (nas, VMID 105). Setting this to false DESTROYS VM 105."
   type        = bool
   default     = true
 }
 
-variable "nas_home_attach_iso" {
-  description = "Attach the NixOS minimal ISO to nas-home (only for a reinstall)."
+variable "nas_attach_iso" {
+  description = "Attach the NixOS minimal ISO to nas (only for a reinstall)."
   type        = bool
   default     = false
 }
 
-variable "nas_home_attach_hba" {
+variable "nas_attach_hba" {
   description = "Pass through PCI mapping sas3416-hba (0000:41:00.0), 16 GiB RAM and on_boot. false = staging mode (no pools); only for a TrueNAS rollback."
   type        = bool
   default     = true
 }
 
-variable "nas_home_agent_enabled" {
-  description = "Enable QEMU guest agent polling on nas-home."
+variable "nas_agent_enabled" {
+  description = "Enable QEMU guest agent polling on nas."
   type        = bool
   default     = true
 }
 
 # docker-01 defaults describe the live production VM (cut over from Ubuntu VM 102),
-# so a bare `tofu plan`/`apply` is a no-op for both nas-home and docker-01.
+# so a bare `tofu plan`/`apply` is a no-op for both nas and docker-01.
 variable "enable_docker_01" {
   description = "Manage the production Docker host (docker-01, VMID 106). Setting this to false DESTROYS VM 106."
   type        = bool

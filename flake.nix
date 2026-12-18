@@ -47,9 +47,9 @@
     in
     {
       nixosConfigurations = {
-        # Production ZFS storage VM (TrueNAS replacement; named nas-home to avoid
-        # colliding with the offsite nas-01 Tailscale peer at 100.126.242.19)
-        nas-home = mkHost ./nix/hosts/nas-home;
+        # Production ZFS storage VM (TrueNAS replacement; formerly nas-home).
+        # Not to be confused with the offsite nas-01 Tailscale peer at 100.126.242.19.
+        nas = mkHost ./nix/hosts/nas;
 
         # Lightweight throwaway VM with virtual ZFS disks for end-to-end testing
         nas-test = mkHost ./nix/hosts/nas-test;
