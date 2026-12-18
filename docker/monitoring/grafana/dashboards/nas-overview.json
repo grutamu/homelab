@@ -1,9 +1,9 @@
 {
-  "uid": "nas-home-overview",
-  "title": "nas-home · Overview",
-  "description": "nas-home (NixOS ZFS storage VM 105 on pve-01, 192.168.99.10) at a glance: pool and drive health, whether offsite syncs, snapshots and scrubs are running, capacity, and what the box is busy with. Metrics come from node_exporter :9100, zfs_exporter :9134 and smartctl_exporter :9633 (jobs nas-home-*); job runs and ZFS/SMART events come from nas-home's syslog in Loki. The links at the top open the detail dashboards.",
+  "uid": "nas-overview",
+  "title": "nas · Overview",
+  "description": "nas (NixOS ZFS storage VM 105 on pve-01, 192.168.99.10) at a glance: pool and drive health, whether offsite syncs, snapshots and scrubs are running, capacity, and what the box is busy with. Metrics come from node_exporter :9100, zfs_exporter :9134 and smartctl_exporter :9633 (jobs nas-*); job runs and ZFS/SMART events come from the nas VM's syslog in Loki. The links at the top open the detail dashboards.",
   "tags": [
-    "nas-home",
+    "nas",
     "storage",
     "zfs"
   ],
@@ -20,10 +20,10 @@
   "version": 1,
   "links": [
     {
-      "title": "nas-home",
+      "title": "nas",
       "type": "dashboards",
       "tags": [
-        "nas-home"
+        "nas"
       ],
       "asDropdown": false,
       "includeVars": false,
@@ -57,7 +57,7 @@
         "hide": false,
         "iconColor": "blue",
         "name": "Sync & scrub runs",
-        "expr": "{job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^((Starting|Started|Finished|Failed to start) ((Daily|Weekly) rclone sync|ZFS pools scrubbing)|zfs-scrub[.]service: (Deactivated successfully|Failed with result))`",
+        "expr": "{job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^((Starting|Started|Finished|Failed to start) ((Daily|Weekly) rclone sync|ZFS pools scrubbing)|zfs-scrub[.]service: (Deactivated successfully|Failed with result))`",
         "instant": false,
         "titleFormat": "",
         "textFormat": "",
@@ -72,7 +72,7 @@
         "hide": false,
         "iconColor": "orange",
         "name": "ZFS events",
-        "expr": "{job=\"syslog\", host=\"nas-home\", app=\"zed\"} != `class=history_event`",
+        "expr": "{job=\"syslog\", host=\"nas\", app=\"zed\"} != `class=history_event`",
         "instant": false,
         "titleFormat": "",
         "textFormat": "",
@@ -101,7 +101,7 @@
       "id": 2,
       "type": "stat",
       "title": "Pool health",
-      "description": "ZFS pool state from zfs_exporter. Anything but ONLINE means a vdev is missing or faulted: run `zpool status -x` on nas-home. Same signal as the ZfsPoolUnhealthy alert.",
+      "description": "ZFS pool state from zfs_exporter. Anything but ONLINE means a vdev is missing or faulted: run `zpool status -x` on nas. Same signal as the ZfsPoolUnhealthy alert.",
       "gridPos": {
         "h": 4,
         "w": 4,
@@ -115,7 +115,7 @@
       "links": [
         {
           "title": "ZFS & Capacity",
-          "url": "/d/nas-home-zfs?${__url_time_range}",
+          "url": "/d/nas-zfs?${__url_time_range}",
           "targetBlank": false
         }
       ],
@@ -201,7 +201,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "zfs_pool_health{job=\"nas-home-zfs\"}",
+          "expr": "zfs_pool_health{job=\"nas-zfs\"}",
           "range": false,
           "instant": true,
           "legendFormat": "{{pool}}",
@@ -227,7 +227,7 @@
       "links": [
         {
           "title": "ZFS & Capacity",
-          "url": "/d/nas-home-zfs?${__url_time_range}",
+          "url": "/d/nas-zfs?${__url_time_range}",
           "targetBlank": false
         }
       ],
@@ -285,7 +285,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "zfs_pool_allocated_bytes{job=\"nas-home-zfs\"} / zfs_pool_size_bytes{job=\"nas-home-zfs\"}",
+          "expr": "zfs_pool_allocated_bytes{job=\"nas-zfs\"} / zfs_pool_size_bytes{job=\"nas-zfs\"}",
           "range": false,
           "instant": true,
           "legendFormat": "{{pool}}",
@@ -311,7 +311,7 @@
       "links": [
         {
           "title": "Disks & SMART",
-          "url": "/d/nas-home-disks?${__url_time_range}",
+          "url": "/d/nas-disks?${__url_time_range}",
           "targetBlank": false
         }
       ],
@@ -375,7 +375,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "count(smartctl_device_smart_status{job=\"nas-home-smartctl\"} == 1)",
+          "expr": "count(smartctl_device_smart_status{job=\"nas-smartctl\"} == 1)",
           "range": false,
           "instant": true,
           "legendFormat": "passing",
@@ -386,7 +386,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "count(smartctl_device_smart_status{job=\"nas-home-smartctl\"} == 0) or vector(0)",
+          "expr": "count(smartctl_device_smart_status{job=\"nas-smartctl\"} == 0) or vector(0)",
           "range": false,
           "instant": true,
           "legendFormat": "failing",
@@ -397,7 +397,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max_over_time(count(smartctl_device_smart_status{job=\"nas-home-smartctl\"})[7d:10m]) - count(smartctl_device_smart_status{job=\"nas-home-smartctl\"})",
+          "expr": "max_over_time(count(smartctl_device_smart_status{job=\"nas-smartctl\"})[7d:10m]) - count(smartctl_device_smart_status{job=\"nas-smartctl\"})",
           "range": false,
           "instant": true,
           "legendFormat": "missing",
@@ -423,7 +423,7 @@
       "links": [
         {
           "title": "Disks & SMART",
-          "url": "/d/nas-home-disks?${__url_time_range}",
+          "url": "/d/nas-disks?${__url_time_range}",
           "targetBlank": false
         }
       ],
@@ -476,7 +476,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max(smartctl_device_temperature{job=\"nas-home-smartctl\", temperature_type=\"current\"} and on (device) smartctl_device_smart_status{job=\"nas-home-smartctl\"})",
+          "expr": "max(smartctl_device_temperature{job=\"nas-smartctl\", temperature_type=\"current\"} and on (device) smartctl_device_smart_status{job=\"nas-smartctl\"})",
           "range": true,
           "instant": false,
           "legendFormat": "hottest",
@@ -488,7 +488,7 @@
       "id": 6,
       "type": "stat",
       "title": "Failed units",
-      "description": "systemd units on nas-home in the failed state. A sync, snapshot or scrub run that exits non-zero stays failed until its next successful run. `systemctl --failed` on nas-home lists them; the Backups & Maintenance dashboard names them too.",
+      "description": "systemd units on nas in the failed state. A sync, snapshot or scrub run that exits non-zero stays failed until its next successful run. `systemctl --failed` on nas lists them; the Backups & Maintenance dashboard names them too.",
       "gridPos": {
         "h": 4,
         "w": 4,
@@ -502,7 +502,7 @@
       "links": [
         {
           "title": "Backups & Maintenance",
-          "url": "/d/nas-home-backups?${__url_time_range}",
+          "url": "/d/nas-backups?${__url_time_range}",
           "targetBlank": false
         }
       ],
@@ -550,7 +550,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "node_systemd_units{job=\"nas-home-node\", state=\"failed\"}",
+          "expr": "node_systemd_units{job=\"nas-node\", state=\"failed\"}",
           "range": false,
           "instant": true,
           "refId": "A"
@@ -561,7 +561,7 @@
       "id": 7,
       "type": "stat",
       "title": "Exporters",
-      "description": "Whether Prometheus can scrape nas-home's three exporters. Panels fed by a DOWN exporter go blank rather than showing stale numbers. NasExporterDown alerts after 5 minutes.",
+      "description": "Whether Prometheus can scrape the nas VM's three exporters. Panels fed by a DOWN exporter go blank rather than showing stale numbers. NasExporterDown alerts after 5 minutes.",
       "gridPos": {
         "h": 4,
         "w": 4,
@@ -628,7 +628,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "label_replace(up{job=~\"nas-home-(node|zfs|smartctl)\"}, \"exporter\", \"$1\", \"job\", \"nas-home-(.+)\")",
+          "expr": "label_replace(up{job=~\"nas-(node|zfs|smartctl)\"}, \"exporter\", \"$1\", \"job\", \"nas-(.+)\")",
           "range": false,
           "instant": true,
           "legendFormat": "{{exporter}}",
@@ -667,7 +667,7 @@
       "links": [
         {
           "title": "Backups & Maintenance",
-          "url": "/d/nas-home-backups?${__url_time_range}",
+          "url": "/d/nas-backups?${__url_time_range}",
           "targetBlank": false
         }
       ],
@@ -727,7 +727,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^rclone-sync-ssd-chame[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30h])) * 1000 or vector(0)",
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^rclone-sync-ssd-chame[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30h])) * 1000 or vector(0)",
           "queryType": "instant",
           "legendFormat": "rclone-sync-ssd-chame",
           "refId": "A"
@@ -752,7 +752,7 @@
       "links": [
         {
           "title": "Backups & Maintenance",
-          "url": "/d/nas-home-backups?${__url_time_range}",
+          "url": "/d/nas-backups?${__url_time_range}",
           "targetBlank": false
         }
       ],
@@ -812,7 +812,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^rclone-sync-hdd-chame[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30h])) * 1000 or vector(0)",
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^rclone-sync-hdd-chame[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30h])) * 1000 or vector(0)",
           "queryType": "instant",
           "legendFormat": "rclone-sync-hdd-chame",
           "refId": "A"
@@ -837,7 +837,7 @@
       "links": [
         {
           "title": "Backups & Maintenance",
-          "url": "/d/nas-home-backups?${__url_time_range}",
+          "url": "/d/nas-backups?${__url_time_range}",
           "targetBlank": false
         }
       ],
@@ -897,7 +897,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^rclone-sync-ssd-b2[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [8d])) * 1000 or vector(0)",
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^rclone-sync-ssd-b2[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [8d])) * 1000 or vector(0)",
           "queryType": "instant",
           "legendFormat": "rclone-sync-ssd-b2",
           "refId": "A"
@@ -922,7 +922,7 @@
       "links": [
         {
           "title": "Backups & Maintenance",
-          "url": "/d/nas-home-backups?${__url_time_range}",
+          "url": "/d/nas-backups?${__url_time_range}",
           "targetBlank": false
         }
       ],
@@ -982,7 +982,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^rclone-sync-hdd-b2[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [8d])) * 1000 or vector(0)",
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^rclone-sync-hdd-b2[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [8d])) * 1000 or vector(0)",
           "queryType": "instant",
           "legendFormat": "rclone-sync-hdd-b2",
           "refId": "A"
@@ -1007,7 +1007,7 @@
       "links": [
         {
           "title": "Backups & Maintenance",
-          "url": "/d/nas-home-backups?${__url_time_range}",
+          "url": "/d/nas-backups?${__url_time_range}",
           "targetBlank": false
         }
       ],
@@ -1067,7 +1067,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^sanoid[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [2h])) * 1000 or vector(0)",
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^sanoid[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [2h])) * 1000 or vector(0)",
           "queryType": "instant",
           "legendFormat": "sanoid",
           "refId": "A"
@@ -1092,7 +1092,7 @@
       "links": [
         {
           "title": "Backups & Maintenance",
-          "url": "/d/nas-home-backups?${__url_time_range}",
+          "url": "/d/nas-backups?${__url_time_range}",
           "targetBlank": false
         }
       ],
@@ -1152,7 +1152,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"zed\"} |~ `class=scrub_finish .*pool='hdd-pool'` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30d])) * 1000 or vector(0)",
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas\", app=\"zed\"} |~ `class=scrub_finish .*pool='hdd-pool'` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30d])) * 1000 or vector(0)",
           "queryType": "instant",
           "legendFormat": "hdd-pool",
           "refId": "A"
@@ -1162,7 +1162,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"zed\"} |~ `class=scrub_finish .*pool='ssd-pool'` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30d])) * 1000 or vector(0)",
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas\", app=\"zed\"} |~ `class=scrub_finish .*pool='ssd-pool'` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30d])) * 1000 or vector(0)",
           "queryType": "instant",
           "legendFormat": "ssd-pool",
           "refId": "B"
@@ -1200,7 +1200,7 @@
       "links": [
         {
           "title": "ZFS & Capacity",
-          "url": "/d/nas-home-zfs?${__url_time_range}",
+          "url": "/d/nas-zfs?${__url_time_range}",
           "targetBlank": false
         }
       ],
@@ -1271,7 +1271,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "zfs_pool_allocated_bytes{job=\"nas-home-zfs\"} / zfs_pool_size_bytes{job=\"nas-home-zfs\"}",
+          "expr": "zfs_pool_allocated_bytes{job=\"nas-zfs\"} / zfs_pool_size_bytes{job=\"nas-zfs\"}",
           "range": true,
           "instant": false,
           "legendFormat": "{{pool}}",
@@ -1297,7 +1297,7 @@
       "links": [
         {
           "title": "ZFS & Capacity",
-          "url": "/d/nas-home-zfs?${__url_time_range}",
+          "url": "/d/nas-zfs?${__url_time_range}",
           "targetBlank": false
         }
       ],
@@ -1346,7 +1346,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "sort_desc(topk(8, zfs_dataset_used_by_dataset_bytes{job=\"nas-home-zfs\"}))",
+          "expr": "sort_desc(topk(8, zfs_dataset_used_by_dataset_bytes{job=\"nas-zfs\"}))",
           "range": false,
           "instant": true,
           "legendFormat": "{{name}}",
@@ -1435,7 +1435,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "sum by (zpool) (rate(node_zfs_zpool_dataset_nread{job=\"nas-home-node\"}[$__rate_interval]))",
+          "expr": "sum by (zpool) (rate(node_zfs_zpool_dataset_nread{job=\"nas-node\"}[$__rate_interval]))",
           "range": true,
           "instant": false,
           "legendFormat": "{{zpool}} read",
@@ -1446,7 +1446,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "-sum by (zpool) (rate(node_zfs_zpool_dataset_nwritten{job=\"nas-home-node\"}[$__rate_interval]))",
+          "expr": "-sum by (zpool) (rate(node_zfs_zpool_dataset_nwritten{job=\"nas-node\"}[$__rate_interval]))",
           "range": true,
           "instant": false,
           "legendFormat": "{{zpool}} write",
@@ -1522,7 +1522,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "rate(node_network_receive_bytes_total{job=\"nas-home-node\", device!=\"lo\"}[$__rate_interval])",
+          "expr": "rate(node_network_receive_bytes_total{job=\"nas-node\", device!=\"lo\"}[$__rate_interval])",
           "range": true,
           "instant": false,
           "legendFormat": "{{device}} rx",
@@ -1533,7 +1533,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "-rate(node_network_transmit_bytes_total{job=\"nas-home-node\", device!=\"lo\"}[$__rate_interval])",
+          "expr": "-rate(node_network_transmit_bytes_total{job=\"nas-node\", device!=\"lo\"}[$__rate_interval])",
           "range": true,
           "instant": false,
           "legendFormat": "{{device}} tx",
@@ -1605,7 +1605,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "sum by (method) (rate(node_nfsd_requests_total{job=\"nas-home-node\", method!~\"PutFH|GetFH|SaveFH|RestoreFH|PutRootFH|PutPubFH|Sequence|Compound|Null\"}[$__rate_interval])) > 0",
+          "expr": "sum by (method) (rate(node_nfsd_requests_total{job=\"nas-node\", method!~\"PutFH|GetFH|SaveFH|RestoreFH|PutRootFH|PutPubFH|Sequence|Compound|Null\"}[$__rate_interval])) > 0",
           "range": true,
           "instant": false,
           "legendFormat": "{{method}}",
@@ -1617,7 +1617,7 @@
       "id": 22,
       "type": "timeseries",
       "title": "NFS throughput",
-      "description": "Bytes NFS clients read from and wrote to nas-home. Writes are drawn below zero.",
+      "description": "Bytes NFS clients read from and wrote to nas. Writes are drawn below zero.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1681,7 +1681,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "rate(node_nfsd_disk_bytes_read_total{job=\"nas-home-node\"}[$__rate_interval])",
+          "expr": "rate(node_nfsd_disk_bytes_read_total{job=\"nas-node\"}[$__rate_interval])",
           "range": true,
           "instant": false,
           "legendFormat": "read by clients",
@@ -1692,7 +1692,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "-rate(node_nfsd_disk_bytes_written_total{job=\"nas-home-node\"}[$__rate_interval])",
+          "expr": "-rate(node_nfsd_disk_bytes_written_total{job=\"nas-node\"}[$__rate_interval])",
           "range": true,
           "instant": false,
           "legendFormat": "written by clients",
@@ -1778,7 +1778,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "sum by (mode) (rate(node_cpu_seconds_total{job=\"nas-home-node\", mode!=\"idle\"}[$__rate_interval])) / scalar(sum(rate(node_cpu_seconds_total{job=\"nas-home-node\"}[$__rate_interval])))",
+          "expr": "sum by (mode) (rate(node_cpu_seconds_total{job=\"nas-node\", mode!=\"idle\"}[$__rate_interval])) / scalar(sum(rate(node_cpu_seconds_total{job=\"nas-node\"}[$__rate_interval])))",
           "range": true,
           "instant": false,
           "legendFormat": "{{mode}}",
@@ -1852,7 +1852,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "sum by (cpu) (rate(node_cpu_seconds_total{job=\"nas-home-node\", mode!=\"idle\"}[$__rate_interval])) / sum by (cpu) (rate(node_cpu_seconds_total{job=\"nas-home-node\"}[$__rate_interval]))",
+          "expr": "sum by (cpu) (rate(node_cpu_seconds_total{job=\"nas-node\", mode!=\"idle\"}[$__rate_interval])) / sum by (cpu) (rate(node_cpu_seconds_total{job=\"nas-node\"}[$__rate_interval]))",
           "range": true,
           "instant": false,
           "legendFormat": "cpu{{cpu}}",
@@ -1962,7 +1962,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "node_memory_MemTotal_bytes{job=\"nas-home-node\"} - node_memory_MemAvailable_bytes{job=\"nas-home-node\"} - node_zfs_arc_size{job=\"nas-home-node\"}",
+          "expr": "node_memory_MemTotal_bytes{job=\"nas-node\"} - node_memory_MemAvailable_bytes{job=\"nas-node\"} - node_zfs_arc_size{job=\"nas-node\"}",
           "range": true,
           "instant": false,
           "legendFormat": "used (excl. ARC)",
@@ -1973,7 +1973,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "node_zfs_arc_size{job=\"nas-home-node\"}",
+          "expr": "node_zfs_arc_size{job=\"nas-node\"}",
           "range": true,
           "instant": false,
           "legendFormat": "ZFS ARC",
@@ -1984,7 +1984,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "node_memory_MemAvailable_bytes{job=\"nas-home-node\"}",
+          "expr": "node_memory_MemAvailable_bytes{job=\"nas-node\"}",
           "range": true,
           "instant": false,
           "legendFormat": "available",
@@ -1995,7 +1995,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "node_memory_MemTotal_bytes{job=\"nas-home-node\"}",
+          "expr": "node_memory_MemTotal_bytes{job=\"nas-node\"}",
           "range": true,
           "instant": false,
           "legendFormat": "total",
@@ -2068,7 +2068,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "rate(node_pressure_io_waiting_seconds_total{job=\"nas-home-node\"}[$__rate_interval])",
+          "expr": "rate(node_pressure_io_waiting_seconds_total{job=\"nas-node\"}[$__rate_interval])",
           "range": true,
           "instant": false,
           "legendFormat": "io some",
@@ -2079,7 +2079,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "rate(node_pressure_io_stalled_seconds_total{job=\"nas-home-node\"}[$__rate_interval])",
+          "expr": "rate(node_pressure_io_stalled_seconds_total{job=\"nas-node\"}[$__rate_interval])",
           "range": true,
           "instant": false,
           "legendFormat": "io full",
@@ -2090,7 +2090,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "rate(node_pressure_memory_waiting_seconds_total{job=\"nas-home-node\"}[$__rate_interval])",
+          "expr": "rate(node_pressure_memory_waiting_seconds_total{job=\"nas-node\"}[$__rate_interval])",
           "range": true,
           "instant": false,
           "legendFormat": "memory some",
@@ -2101,7 +2101,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "rate(node_pressure_memory_stalled_seconds_total{job=\"nas-home-node\"}[$__rate_interval])",
+          "expr": "rate(node_pressure_memory_stalled_seconds_total{job=\"nas-node\"}[$__rate_interval])",
           "range": true,
           "instant": false,
           "legendFormat": "memory full",
@@ -2112,7 +2112,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "rate(node_pressure_cpu_waiting_seconds_total{job=\"nas-home-node\"}[$__rate_interval])",
+          "expr": "rate(node_pressure_cpu_waiting_seconds_total{job=\"nas-node\"}[$__rate_interval])",
           "range": true,
           "instant": false,
           "legendFormat": "cpu some",
@@ -2137,7 +2137,7 @@
       "id": 29,
       "type": "logs",
       "title": "Storage events",
-      "description": "ZFS events from ZED (without the history_event line every snapshot create/destroy logs), smartd findings (without its routine temperature-attribute changes), UPS events, alerts nas-home sent to Discord via homelab-notify, and failed systemd units. Quiet is good.",
+      "description": "ZFS events from ZED (without the history_event line every snapshot create/destroy logs), smartd findings (without its routine temperature-attribute changes), UPS events, alerts nas sent to Discord via homelab-notify, and failed systemd units. Quiet is good.",
       "gridPos": {
         "h": 9,
         "w": 24,
@@ -2164,7 +2164,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{job=\"syslog\", host=\"nas-home\", app=~\"zed|smartd|homelab-notify|upsmon\"} != `class=history_event` !~ `(Temperature_Celsius|Airflow_Temperature_Cel) changed`",
+          "expr": "{job=\"syslog\", host=\"nas\", app=~\"zed|smartd|homelab-notify|upsmon\"} != `class=history_event` !~ `(Temperature_Celsius|Airflow_Temperature_Cel) changed`",
           "queryType": "range",
           "refId": "A"
         },
@@ -2173,7 +2173,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `Failed with result|Failed to start`",
+          "expr": "{job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `Failed with result|Failed to start`",
           "queryType": "range",
           "refId": "B"
         }

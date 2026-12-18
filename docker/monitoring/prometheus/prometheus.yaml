@@ -110,32 +110,32 @@ scrape_configs:
         labels:
           host: gpu-host
 
-  # nas-home — NixOS ZFS storage VM (VM 105 on pve-01, replaces TrueNAS).
-  # Scraped directly over VLAN 99 LAN (192.168.99.10), where nas-home's
+  # nas — NixOS ZFS storage VM (VM 105 on pve-01, replaces TrueNAS).
+  # Scraped directly over VLAN 99 LAN (192.168.99.10), where the nas VM's
   # firewall explicitly allows 192.168.99.0/24 on 9100, 9134, and 9633.
   # Labelled `host` (not `device`) for the same reason as gpu-host above:
   # node_*, zfs_*, and smartctl_* metrics carry their own `device` label.
-  - job_name: 'nas-home-node'
+  - job_name: 'nas-node'
     scrape_interval: 15s
     static_configs:
       - targets: ['192.168.99.10:9100']
         labels:
-          host: nas-home
+          host: nas
 
-  - job_name: 'nas-home-zfs'
+  - job_name: 'nas-zfs'
     scrape_interval: 30s
     static_configs:
       - targets: ['192.168.99.10:9134']
         labels:
-          host: nas-home
+          host: nas
 
   # smartctl_exporter rescans drives every 60s (--smartctl.interval=60s).
-  - job_name: 'nas-home-smartctl'
+  - job_name: 'nas-smartctl'
     scrape_interval: 60s
     static_configs:
       - targets: ['192.168.99.10:9633']
         labels:
-          host: nas-home
+          host: nas
 
   # Blackbox: services with unauthenticated 200 endpoints
   - job_name: 'blackbox_http'

@@ -1,9 +1,9 @@
 {
-  "uid": "nas-home-backups",
-  "title": "nas-home · Backups & Maintenance",
-  "description": "Did the offsite syncs, snapshots and scrubs run, and did they succeed? Last-success times and run history come from systemd's log lines in nas-home's syslog (Loki), so manual runs count. Live state comes from node_exporter's systemd collector. The schedules are in homelab-iac nix/modules/storage.",
+  "uid": "nas-backups",
+  "title": "nas · Backups & Maintenance",
+  "description": "Did the offsite syncs, snapshots and scrubs run, and did they succeed? Last-success times and run history come from systemd's log lines in the nas VM's syslog (Loki), so manual runs count. Live state comes from node_exporter's systemd collector. The schedules are in homelab-iac nix/modules/storage.",
   "tags": [
-    "nas-home",
+    "nas",
     "storage",
     "backups"
   ],
@@ -20,10 +20,10 @@
   "version": 1,
   "links": [
     {
-      "title": "nas-home",
+      "title": "nas",
       "type": "dashboards",
       "tags": [
-        "nas-home"
+        "nas"
       ],
       "asDropdown": false,
       "includeVars": false,
@@ -57,7 +57,7 @@
         "hide": false,
         "iconColor": "blue",
         "name": "Sync & scrub runs",
-        "expr": "{job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^((Starting|Started|Finished|Failed to start) ((Daily|Weekly) rclone sync|ZFS pools scrubbing)|zfs-scrub[.]service: (Deactivated successfully|Failed with result))`",
+        "expr": "{job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^((Starting|Started|Finished|Failed to start) ((Daily|Weekly) rclone sync|ZFS pools scrubbing)|zfs-scrub[.]service: (Deactivated successfully|Failed with result))`",
         "instant": false,
         "titleFormat": "",
         "textFormat": "",
@@ -72,7 +72,7 @@
         "hide": false,
         "iconColor": "orange",
         "name": "ZFS events",
-        "expr": "{job=\"syslog\", host=\"nas-home\", app=\"zed\"} != `class=history_event`",
+        "expr": "{job=\"syslog\", host=\"nas\", app=\"zed\"} != `class=history_event`",
         "instant": false,
         "titleFormat": "",
         "textFormat": "",
@@ -168,7 +168,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^rclone-sync-ssd-chame[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30h])) * 1000 or vector(0)",
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^rclone-sync-ssd-chame[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30h])) * 1000 or vector(0)",
           "queryType": "instant",
           "legendFormat": "rclone-sync-ssd-chame",
           "refId": "A"
@@ -246,7 +246,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^rclone-sync-hdd-chame[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30h])) * 1000 or vector(0)",
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^rclone-sync-hdd-chame[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30h])) * 1000 or vector(0)",
           "queryType": "instant",
           "legendFormat": "rclone-sync-hdd-chame",
           "refId": "A"
@@ -324,7 +324,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^rclone-sync-ssd-b2[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [8d])) * 1000 or vector(0)",
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^rclone-sync-ssd-b2[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [8d])) * 1000 or vector(0)",
           "queryType": "instant",
           "legendFormat": "rclone-sync-ssd-b2",
           "refId": "A"
@@ -402,7 +402,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^rclone-sync-hdd-b2[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [8d])) * 1000 or vector(0)",
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^rclone-sync-hdd-b2[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [8d])) * 1000 or vector(0)",
           "queryType": "instant",
           "legendFormat": "rclone-sync-hdd-b2",
           "refId": "A"
@@ -480,7 +480,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^sanoid[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [2h])) * 1000 or vector(0)",
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^sanoid[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [2h])) * 1000 or vector(0)",
           "queryType": "instant",
           "legendFormat": "sanoid",
           "refId": "A"
@@ -558,7 +558,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"zed\"} |~ `class=scrub_finish .*pool='hdd-pool'` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30d])) * 1000 or vector(0)",
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas\", app=\"zed\"} |~ `class=scrub_finish .*pool='hdd-pool'` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30d])) * 1000 or vector(0)",
           "queryType": "instant",
           "legendFormat": "hdd-pool",
           "refId": "A"
@@ -568,7 +568,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "max(max_over_time({job=\"syslog\", host=\"nas-home\", app=\"zed\"} |~ `class=scrub_finish .*pool='ssd-pool'` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30d])) * 1000 or vector(0)",
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas\", app=\"zed\"} |~ `class=scrub_finish .*pool='ssd-pool'` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30d])) * 1000 or vector(0)",
           "queryType": "instant",
           "legendFormat": "ssd-pool",
           "refId": "B"
@@ -655,7 +655,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (unit) (label_replace(node_systemd_unit_state{job=\"nas-home-node\", name=~\"(rclone-sync-.+|zfs-scrub)[.]service\", state=~\"activating|active\"}, \"unit\", \"$1\", \"name\", \"(.+)[.]service\")) == 1",
+          "expr": "max by (unit) (label_replace(node_systemd_unit_state{job=\"nas-node\", name=~\"(rclone-sync-.+|zfs-scrub)[.]service\", state=~\"activating|active\"}, \"unit\", \"$1\", \"name\", \"(.+)[.]service\")) == 1",
           "range": false,
           "instant": true,
           "legendFormat": "{{unit}}",
@@ -667,7 +667,7 @@
       "id": 10,
       "type": "stat",
       "title": "Failed units",
-      "description": "Every systemd unit on nas-home currently in the failed state. A failed oneshot stays failed until its next successful run.",
+      "description": "Every systemd unit on nas currently in the failed state. A failed oneshot stays failed until its next successful run.",
       "gridPos": {
         "h": 7,
         "w": 4,
@@ -734,7 +734,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "node_systemd_unit_state{job=\"nas-home-node\", state=\"failed\"} == 1",
+          "expr": "node_systemd_unit_state{job=\"nas-node\", state=\"failed\"} == 1",
           "range": false,
           "instant": true,
           "legendFormat": "{{name}}",
@@ -827,7 +827,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (unit) (label_replace(node_systemd_unit_state{job=\"nas-home-node\", name=~\"(rclone-sync-.+|zfs-scrub)[.]service\", state=~\"activating|active\"}, \"unit\", \"$1\", \"name\", \"(.+)[.]service\")) + 2 * max by (unit) (label_replace(node_systemd_unit_state{job=\"nas-home-node\", name=~\"(rclone-sync-.+|zfs-scrub)[.]service\", state=\"failed\"}, \"unit\", \"$1\", \"name\", \"(.+)[.]service\"))",
+          "expr": "max by (unit) (label_replace(node_systemd_unit_state{job=\"nas-node\", name=~\"(rclone-sync-.+|zfs-scrub)[.]service\", state=~\"activating|active\"}, \"unit\", \"$1\", \"name\", \"(.+)[.]service\")) + 2 * max by (unit) (label_replace(node_systemd_unit_state{job=\"nas-node\", name=~\"(rclone-sync-.+|zfs-scrub)[.]service\", state=\"failed\"}, \"unit\", \"$1\", \"name\", \"(.+)[.]service\"))",
           "range": true,
           "instant": false,
           "legendFormat": "{{unit}}",
@@ -866,7 +866,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^((rclone-sync-[a-z0-9-]+|zfs-scrub)[.]service: (Consumed|Failed with result|Main process exited)|(Starting|Started|Finished|Failed to start) ((Daily|Weekly) rclone sync|ZFS pools scrubbing)|(sanoid|scrutiny-collector|zpool-trim)[.]service: Failed with result)`",
+          "expr": "{job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^((rclone-sync-[a-z0-9-]+|zfs-scrub)[.]service: (Consumed|Failed with result|Main process exited)|(Starting|Started|Finished|Failed to start) ((Daily|Weekly) rclone sync|ZFS pools scrubbing)|(sanoid|scrutiny-collector|zpool-trim)[.]service: Failed with result)`",
           "queryType": "range",
           "refId": "A"
         }
@@ -903,7 +903,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{job=\"syslog\", host=\"nas-home\", app=\".rclone-wrapped\"} !~ `^INFO`",
+          "expr": "{job=\"syslog\", host=\"nas\", app=\".rclone-wrapped\"} !~ `^INFO`",
           "queryType": "range",
           "refId": "A"
         }
@@ -913,7 +913,7 @@
       "id": 14,
       "type": "logs",
       "title": "Alerts sent to Discord",
-      "description": "Each alert nas-home pushed to Discord (ZED, smartd, failed units), as logged by homelab-notify.",
+      "description": "Each alert nas pushed to Discord (ZED, smartd, failed units), as logged by homelab-notify.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -940,7 +940,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{job=\"syslog\", host=\"nas-home\", app=\"homelab-notify\"}",
+          "expr": "{job=\"syslog\", host=\"nas\", app=\"homelab-notify\"}",
           "queryType": "range",
           "refId": "A"
         }
@@ -1028,7 +1028,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "rate(node_network_transmit_bytes_total{job=\"nas-home-node\", device!=\"lo\"}[$__rate_interval])",
+          "expr": "rate(node_network_transmit_bytes_total{job=\"nas-node\", device!=\"lo\"}[$__rate_interval])",
           "range": true,
           "instant": false,
           "legendFormat": "{{device}}",
@@ -1105,7 +1105,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "sum by (zpool) (rate(node_zfs_zpool_dataset_nread{job=\"nas-home-node\"}[$__rate_interval]))",
+          "expr": "sum by (zpool) (rate(node_zfs_zpool_dataset_nread{job=\"nas-node\"}[$__rate_interval]))",
           "range": true,
           "instant": false,
           "legendFormat": "{{zpool}}",
@@ -1157,7 +1157,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{job=\"syslog\", host=\"nas-home\", app=\"zed\"} != `class=history_event`",
+          "expr": "{job=\"syslog\", host=\"nas\", app=\"zed\"} != `class=history_event`",
           "queryType": "range",
           "refId": "A"
         }
@@ -1194,7 +1194,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{job=\"syslog\", host=\"nas-home\", app=\"smartd\"} !~ `(Temperature_Celsius|Airflow_Temperature_Cel) changed`",
+          "expr": "{job=\"syslog\", host=\"nas\", app=\"smartd\"} !~ `(Temperature_Celsius|Airflow_Temperature_Cel) changed`",
           "queryType": "range",
           "refId": "A"
         }
