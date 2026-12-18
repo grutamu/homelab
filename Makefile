@@ -1,4 +1,4 @@
-.PHONY: help tofu-init tofu-fmt tofu-validate tofu-plan tofu-plan-test tofu-apply-test tofu-destroy-test tofu-plan-docker-01-staging deploy-nas-home deploy-nas-home-staging deploy-nas-test deploy-docker-01-staging deploy-docker-01 test-nas test-docker-01-staging test-docker-01 eval-docker-01 sops-edit-nas-home sops-edit-docker-01 sops-edit-tofu
+.PHONY: help tofu-init tofu-fmt tofu-validate tofu-plan tofu-plan-test tofu-apply-test tofu-destroy-test tofu-plan-docker-01-staging deploy-nas-home deploy-nas-home-staging deploy-nas-test deploy-docker-01-staging deploy-docker-01 test-nas test-docker-01-staging test-docker-01 eval-docker-01 docker-01-status docker-01-preflight docker-01-cutover docker-01-rollback sops-edit-nas-home sops-edit-docker-01 sops-edit-tofu
 
 SOPS_AGE_KEY_FILE ?= $(HOME)/.config/sops/age/keys.txt
 SSH_FLAGS ?=
@@ -20,7 +20,7 @@ help:
 	@echo "  make deploy-nas-test      Sync flake and switch NixOS on nas-test (192.168.99.19)"
 	@echo "  make deploy-nas-home-staging  Sync flake and switch NixOS on staged nas-home (192.168.99.19)"
 	@echo "  make deploy-nas-home          Sync flake and switch NixOS on prod nas-home (192.168.99.10)"
-	@echo "  make deploy-docker-01-staging Sync flake and switch NixOS on staged docker-01 ($(DOCKER_01_STAGING_IP))"
+	@echo "  make deploy-docker-01-staging Sync flake and switch staged docker-01 to #docker-01-staging ($(DOCKER_01_STAGING_IP))"
 	@echo "  make deploy-docker-01         Sync flake and switch NixOS on prod docker-01 ($(DOCKER_01_IP))"
 	@echo "  make eval-docker-01       Evaluate the docker-01 system on a host with nix (EVAL_HOST=root@192.168.99.10)"
 	@echo "  make test-nas             Run end-to-end verification suite against nas-test"
@@ -29,6 +29,10 @@ help:
 	@echo "  make sops-edit-nas-home   Edit encrypted production secrets for nas-home"
 	@echo "  make sops-edit-docker-01  Edit encrypted secrets for docker-01"
 	@echo "  make sops-edit-tofu       Edit encrypted OpenTofu / Proxmox API secrets"
+	@echo "  make docker-01-status     Where the docker01 -> docker-01 cutover stands (read-only)"
+	@echo "  make docker-01-preflight  Every cutover go/no-go check (read-only)"
+	@echo "  make docker-01-cutover    Unattended cutover with auto-rollback (DRY_RUN=1 to rehearse)"
+	@echo "  make docker-01-rollback   Put production back on Ubuntu VM 102"
 
 tofu-init:
 	$(SOPS_RUN) 'tofu -chdir=tofu init'
@@ -70,7 +74,7 @@ deploy-nas-home:
 
 deploy-docker-01-staging:
 	$(RSYNC_FLAKE) root@$(DOCKER_01_STAGING_IP):/etc/nixos-flake/
-	ssh $(SSH_FLAGS) root@$(DOCKER_01_STAGING_IP) 'nixos-rebuild switch --flake /etc/nixos-flake#docker-01'
+	ssh $(SSH_FLAGS) root@$(DOCKER_01_STAGING_IP) 'nixos-rebuild switch --flake /etc/nixos-flake#docker-01-staging'
 
 deploy-docker-01:
 	$(RSYNC_FLAKE) root@$(DOCKER_01_IP):/etc/nixos-flake/
@@ -82,7 +86,7 @@ EVAL_HOST ?= root@192.168.99.10
 eval-docker-01:
 	ssh $(SSH_FLAGS) $(EVAL_HOST) 'rm -rf /tmp/homelab-iac-eval && mkdir -p /tmp/homelab-iac-eval'
 	$(RSYNC_FLAKE) $(EVAL_HOST):/tmp/homelab-iac-eval/
-	ssh $(SSH_FLAGS) $(EVAL_HOST) 'cd /tmp/homelab-iac-eval && nix eval --raw .#nixosConfigurations.docker-01.config.system.build.toplevel.drvPath && echo; rm -rf /tmp/homelab-iac-eval'
+	ssh $(SSH_FLAGS) $(EVAL_HOST) 'cd /tmp/homelab-iac-eval && for o in docker-01 docker-01-staging; do printf "%s " $$o; nix eval --raw .#nixosConfigurations.$$o.config.system.build.toplevel.drvPath; echo; done; rm -rf /tmp/homelab-iac-eval'
 
 test-nas:
 	./tests/verify_nas.sh
@@ -101,3 +105,18 @@ sops-edit-docker-01:
 
 sops-edit-tofu:
 	SOPS_AGE_KEY_FILE="$(SOPS_AGE_KEY_FILE)" sops secrets/tofu.yaml
+
+# Cutover (docs/docker-01-cutover-plan.md). Runs from this workstation with file
+# keys only, so it keeps working while docker01's cliproxyapi/MCP/Pocket-ID are down.
+CUTOVER = ./scripts/docker-01-cutover.sh
+docker-01-status:
+	$(CUTOVER) status
+
+docker-01-preflight:
+	$(CUTOVER) preflight $(ARGS)
+
+docker-01-cutover:
+	$(CUTOVER) run $(if $(DRY_RUN),--dry-run,) $(ARGS)
+
+docker-01-rollback:
+	$(CUTOVER) rollback $(if $(DRY_RUN),--dry-run,) $(ARGS)

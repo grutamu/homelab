@@ -30,6 +30,13 @@ These services cannot run on two hosts at once. **Staging never starts a homelab
 
 Proxmox enforces one guard for you: VM 102 cannot start while VM 106 holds the GPU, and vice versa.
 
+> [!CAUTION]
+> **docker01 also carries the tools you operate it with.** While it is down (rehearsal, cutover, rollback):
+> - **Claude sessions routed through `cliproxyapi` lose their model connection.** An agent driving the steps stops mid-command (this happened in the 2026-12-13 GPU rehearsal). Run downtime steps as one unattended script with its own automatic restore and log, or from a session that does not use cliproxy.
+> - **The homelab-portal MCP tools** (Proxmox, Grafana, UniFi, AdGuard, …) go dark with `cf-tunnel` and `mcp-servers`.
+> - **Pocket-ID SSO is down**, so the Proxmox UI needs `root@pam`. `ssh pve01` keeps working (file key).
+> - Grafana, Alertmanager and Loki are down too, so expect a metrics/log gap and no alerts.
+
 ---
 
 ## 2. What moves and how
@@ -89,22 +96,19 @@ Proxmox enforces one guard for you: VM 102 cannot start while VM 106 holds the G
    SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt sops exec-env secrets/tofu.yaml \
      'tofu -chdir=tofu apply -var=enable_docker_01=true'
    ```
-2. In the VM 106 console (Proxmox UI), prepare the installer for SSH:
+2. Give the installer root SSH headlessly, the way nas-home and nas-test were installed: no console, no password. The script types `sudo su` plus a serial-port root shell over pve-01's QMP socket, then installs `~/.ssh/truenas.pub` over the serial socket. VLAN 99 hands the installer a DHCP lease (.200–.254):
    ```bash
-   sudo -i
-   passwd                                    # throwaway password for this installer session
-   ip -br link                               # VirtIO NIC is enp6s18 on q35
-   # only if VLAN 99 handed out no DHCP lease:
-   ip addr add 192.168.99.49/24 dev enp6s18 && ip route add default via 192.168.99.1
-   echo 'nameserver 192.168.99.5' > /etc/resolv.conf
+   ./scripts/bootstrap-installer-ssh.sh 106         # prints INSTALLER_IP=192.168.99.2xx
+   IP=192.168.99.2xx                                 # the address it printed
    ```
-3. From the workstation, partition with the flake's pinned disko, carry over docker01's SSH host keys, and install. The installer uses a throwaway host key, so keep it out of `known_hosts`:
+3. From the workstation, partition with the flake's pinned disko, carry over docker01's SSH host keys, and install. The installer uses a throwaway host key, so keep it out of `known_hosts`. The store remount and `TMPDIR` are what the nas installs needed to fit the build:
    ```bash
-   inst() { ssh -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no root@192.168.99.49 "$@"; }
-   rsync -a --exclude=.terraform --exclude=.git \
-     -e "ssh -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no" ./ root@192.168.99.49:/tmp/homelab-iac/
+   SSHI="ssh -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o IdentityAgent=none -i $HOME/.ssh/truenas"
+   inst() { ssh -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o IdentityAgent=none -i ~/.ssh/truenas "root@$IP" "$@"; }
+   rsync -a --exclude=.terraform --exclude=.git -e "$SSHI" ./ "root@$IP:/tmp/homelab-iac/"
+   inst 'mount -o remount,size=4G /nix/.rw-store'
    inst 'nix --extra-experimental-features "nix-command flakes" run --inputs-from /tmp/homelab-iac disko -- \
-       --mode destroy,format,mount --flake /tmp/homelab-iac#docker-01'
+       --mode destroy,format,mount --yes-wipe-all-disks --flake /tmp/homelab-iac#docker-01'
 
    # Host keys = sops age identity &docker_01 (age1apdj27ud...). Streamed, never written locally.
    ssh docker01 'tar -C /etc/ssh -cf - ssh_host_ed25519_key ssh_host_ed25519_key.pub \
@@ -113,7 +117,7 @@ Proxmox enforces one guard for you: VM 102 cannot start while VM 106 holds the G
          && ssh-keygen -lf /mnt/etc/ssh/ssh_host_ed25519_key.pub'
    # expect: SHA256:PncHwUfU6KVzrJQY/o4k9S8PBk2ygvTqQ4lOsdmUhEA
 
-   inst 'nixos-install --no-root-passwd --flake /tmp/homelab-iac#docker-01 && poweroff'
+   inst 'mkdir -p /mnt/tmp && TMPDIR=/mnt/tmp nixos-install --no-root-passwd --flake /tmp/homelab-iac#docker-01 && poweroff'
    ```
 4. Detach the ISO and enable the guest agent (tofu starts the VM again):
    ```bash
@@ -139,7 +143,7 @@ The suite uses only throwaway containers, networks and volumes, and cleans up af
 Optional 1Password Connect smoke test, run after the repo is pre-seeded in 1C. Connect is stateless toward 1Password.com, so running a second instance briefly is fine:
 ```bash
 ssh root@192.168.99.49 'cd /root/homelab-docker && docker compose -f 1password/docker-compose.yaml up -d \
-  && sleep 5 && bash -lc "op vault list" && docker compose -f 1password/docker-compose.yaml down'
+  && sleep 5 && bash -lc "op run --env-file=/root/homelab-docker/backup/.env.tpl -- sh -c '\''test -n \"\$RESTIC_PASSWORD\" && echo op-run-ok'\''" && docker compose -f 1password/docker-compose.yaml down'
 ```
 
 ### 1C. Pre-seed data and images (online, repeatable)
@@ -156,11 +160,19 @@ ssh root@192.168.99.49 'cd /root/homelab-docker && docker compose -f 1password/d
    #!/usr/bin/env bash
    # Pull docker01 (Ubuntu, 192.168.99.41) state onto docker-01. Safe to re-run;
    # only the run with stacks stopped (Phase 2) yields consistent databases.
+   # Pass ALLOW_VANISHED=1 for online pre-seeds so live WAL/temp churn (rsync exit 24)
+   # does not abort the script; Phase 2 leaves it 0 to verify quiescence.
    set -euo pipefail
    RSH="ssh -i /root/migration_ed25519 -o StrictHostKeyChecking=accept-new"
    UB=root@192.168.99.41
-   rsync -aHAX --numeric-ids --delete --info=stats1 -e "$RSH" $UB:/docker-data/ /docker-data/
-   rsync -aHAX --numeric-ids --delete -e "$RSH" \
+   run_rsync() {
+     local rc=0
+     rsync "$@" || rc=$?
+     [[ $rc -eq 24 && "${ALLOW_VANISHED:-0}" == "1" ]] && return 0
+     return "$rc"
+   }
+   run_rsync -aHAX --numeric-ids --delete --info=stats1 -e "$RSH" $UB:/docker-data/ /docker-data/
+   run_rsync -aHAX --numeric-ids --delete -e "$RSH" \
      --exclude=/1password/1password-credentials.json --exclude=/jobtracker/ \
      $UB:/root/homelab-docker/ /root/homelab-docker/
    for spec in monitoring/prometheus-data monitoring/loki-data immich/model-cache 1password/data; do
@@ -170,22 +182,32 @@ ssh root@192.168.99.49 'cd /root/homelab-docker && docker compose -f 1password/d
    done
    docker volume inspect portainer_data >/dev/null 2>&1 || docker volume create portainer_data >/dev/null
    for v in monitoring_prometheus-data monitoring_loki-data immich_model-cache 1password_data portainer_data; do
-     rsync -aHAX --numeric-ids --delete -e "$RSH" $UB:/var/lib/docker/volumes/$v/_data/ /var/lib/docker/volumes/$v/_data/
+     run_rsync -aHAX --numeric-ids --delete -e "$RSH" $UB:/var/lib/docker/volumes/$v/_data/ /var/lib/docker/volumes/$v/_data/
    done
    SH
-   ssh root@192.168.99.49 'chmod 700 /root/sync-from-docker01.sh && /root/sync-from-docker01.sh'
+   ssh root@192.168.99.49 'chmod 700 /root/sync-from-docker01.sh && ALLOW_VANISHED=1 /root/sync-from-docker01.sh'
    ```
 3. Pre-pull every image Ubuntu runs and pre-build the four local images, so the cutover doesn't wait on roughly 32 GiB of downloads:
    ```bash
    ssh root@192.168.99.49 'set -e
      ssh -i /root/migration_ed25519 root@192.168.99.41 "docker ps --format {{.Image}}" | sort -u | grep -v jobtracker \
-       | while read -r img; do docker pull -q "$img" >/dev/null || echo "local build: $img"; done
-     for s in paperless backup adguard-sync github-runner; do
+       | while read -r img; do docker pull -q "$img" >/dev/null || echo "local build or archived: $img"; done
+     # MinIO removed older community tags from quay.io; carry the image directly from Ubuntu
+     ssh -i /root/migration_ed25519 root@192.168.99.41 "docker save quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z" | docker load
+     for s in backup adguard-sync github-runner; do
        docker compose -f /root/homelab-docker/$s/docker-compose.yaml build -q
      done'
    ```
 
 ### 1D. Optional GPU rehearsal (~10 minutes of docker01 downtime)
+
+**Result of the 2026-12-13 run (13:31–13:40).** The run was interrupted after VM 106 booted with the GPU, because the agent's model connection (cliproxyapi) went down with docker01; docker01 was restored by hand at 13:39 and VM 106 reverted to staging by OpenTofu at 13:43. VM 106's persistent journal (`journalctl -k -b -1` for that boot) still proves the kernel side:
+- the A310 came up as a PCIe endpoint behind q35 (`0000:01:00.0`) and i915 bound it ("Found dg2/g11 (device ID 56a6)", DRM minor 1)
+- firmware: DMC 2.8, GuC **70.83.0** (submission, SLPC and RC enabled), HuC 7.10.16 "authenticated for all workloads". Ubuntu runs GuC 70.36.0 and logs it as older than recommended.
+- 256 MiB BAR ("Failed to resize BAR2 to 4096M"): identical on Ubuntu today, so not a regression
+- render GID 993, no failed units
+
+Not yet run: `vainfo`, OpenVINO device enumeration and the uid-1000/GID-993 open test inside containers. They are user-space only (the images bring their own drivers) and `make test-docker-01` covers them right after cutover, with fast rollback behind it. To run them beforehand, use an unattended script (see the caution in section 1).
 
 This proves the q35/PCIe passthrough, i915 firmware and OpenVINO before cutover day. Ubuntu's containers restart by themselves when VM 102 boots again. **Do this before 1E.** Once the production generation is the default boot entry, every VM 106 restart lands on 192.168.99.41.
 ```bash
@@ -204,14 +226,16 @@ ssh pve01 'qm start 102'
 
 ### 1E. Pre-build the production generation
 
-1. Set `isStaging = false;` in `nix/hosts/docker-01/default.nix` and run `make eval-docker-01`.
+**The cutover script does this itself** (its prepare step, no downtime), verifies the build (address `.41`, UPS armed, hostname) and puts staging back as the next boot if it stops before the downtime. The steps below are only for a manual cutover.
+
+1. The production config is the `docker-01` flake output (`docker-01-staging` is the same host with `homelab.docker01.staging = true`). Check both with `make eval-docker-01`.
 2. Install it as the **next boot** entry. Use `boot`, not `switch`, so the VM stays on `.49` until the cutover reboot:
    ```bash
    rsync -avz --delete --exclude='.terraform' --exclude='.git' --exclude='tofu/terraform.tfstate*' \
      ./ root@192.168.99.49:/etc/nixos-flake/
    ssh root@192.168.99.49 'nixos-rebuild boot --flake /etc/nixos-flake#docker-01'
    ```
-   > After this step, do **not** run `make deploy-docker-01-staging`. It would `switch` the running staging VM onto 192.168.99.41 while Ubuntu still owns that address.
+   > After this step, any restart of VM 106 lands on 192.168.99.41 while Ubuntu still owns it. To undo it, switch to the newest staging generation (section 6E, step 2). Not `nixos-rebuild boot --rollback`: that picks the numerically previous generation, which is an older production build once prepare has run twice.
 
 ---
 
@@ -219,6 +243,39 @@ ssh pve01 'qm start 102'
 
 > [!WARNING]
 > Pick a quiet window: not during Backrest (03:00 daily), vzdump (21:00), active Plex streams, or a large download or import. Run `/root/sync-from-docker01.sh` once more shortly beforehand to shrink the delta.
+
+### Run it with the script
+
+`scripts/docker-01-cutover.sh` runs this whole phase unattended, with gates and an automatic rollback. Start it from a plain terminal on the workstation (or tmux), **not from a Claude session**: cliproxyapi goes down with docker01. It uses file keys only (`~/.ssh/pve01`, `~/.ssh/truenas`, the sops age key), so there are no 1Password prompts. It runs under `caffeinate`.
+
+```bash
+make docker-01-preflight                        # read-only go/no-go checks
+make docker-01-cutover DRY_RUN=1                # full rehearsal: real checks and remote scripts, no changes
+make docker-01-cutover                          # the real thing; type 'cutover' when it asks
+make docker-01-status                           # where things stand (read-only)
+make docker-01-rollback                         # production back on VM 102 from any state; type 'rollback'
+make docker-01-cutover ARGS=--allow-busy        # extra flags: --allow-busy, --force-window, --yes
+```
+
+- **Preflight** refuses to start:
+  - inside the vzdump/Backrest windows or within 90 minutes of docker-01's weekly `docker system prune --all`, which would delete the pre-pulled images on an idle host. Override with `--force-window`.
+  - while Plex is streaming or Backrest is running. Override with `--allow-busy`.
+  - if a homelab-docker workflow is running, the OpenTofu state has drifted, or the cutover plan is anything other than one in-place update of VM 106.
+- **Prepare** has no downtime:
+  - installs a LAN rollback key on Ubuntu, so rollback doesn't depend on Tailscale.
+  - syncs online and checks that every image is present.
+  - installs and verifies the production generation as docker-01's next boot. If anything here fails, or you don't confirm, staging goes back as the next boot.
+- **Cutover**: steps 1–6 below.
+  - Every hard gate that fails rolls production back to VM 102 automatically: Ubuntu quiesced, a strict final sync, the plan re-checked before VM 102 goes off, docker-01 up on `.41` with the GPU, and the critical services healthy within 10 minutes.
+  - Soft failures become warnings: a non-zero exit from deploy.sh, the runner, Tailscale, stragglers, NFS mounts, the verify suite. The hard gate covers only what you need to operate and fix the rest: 1Password Connect, Traefik/HTTPS, the tunnel, cliproxyapi, Pocket-ID.
+- **Exit codes:** 0 done · 3 done with warnings · 1 stopped before any downtime · 4 failed during the downtime and rolled back · 5 needs attention · 130 interrupted. An interrupt rolls nothing back: run `status`, then `rollback`.
+- **Logs** go to `~/docker01-cutover/<run>/output.log`, with plan and apply files next to them. Containers that were running on Ubuntu are recorded in `~/docker01-cutover/ubuntu-running.txt`.
+- It reaches pve01 at `192.168.99.210`. From this workstation, `192.168.10.10` is reached across the UDM-Pro, whose IPS blocked a burst of SSH logins on 2026-12-13. Use `.210` for manual steps too.
+- Tests:
+  - `tests/cutover_sim.sh` drives the script through 46 fault-injection scenarios against a simulated pve01 and both hosts.
+  - `tests/cutover_live.sh` runs its real functions and remote scripts against the real hosts without downtime. It reads production, and evaluates the downtime gates against production as it runs today. `--prepare` runs the real prepare steps on staging and reverts the boot entry. `--vm-cycle` power-cycles staging VM 106 and checks the OpenTofu plans in that state.
+
+The manual sequence below is what the script does, kept as reference and for finishing by hand.
 
 1. **Stop production on Ubuntu** (from docker-01 over the LAN, so stopping Ubuntu's `tailscaled` doesn't cut you off). Containers stopped by hand stay stopped if VM 102 ever boots again:
    ```bash
@@ -253,13 +310,22 @@ ssh pve01 'qm start 102'
    ssh root@192.168.99.41 'bash -l -c "cd /root/homelab-docker/github-runner && op run --env-file=.env.tpl -- docker compose up -d --build"'
    ```
 5. **Verify:** run `make test-docker-01`, then work through the per-service checks in section 7. Keep VM 102 stopped (not deleted) for 1–2 weeks of burn-in.
-6. **Same day:** move vzdump from the stopped VM 102 (250 GiB nightly for nothing) to docker-01: `ssh pve01 'pvesh set /cluster/backup/backup-c2a1f609-f386 --exclude 101,102'`.
+6. **Same day:**
+   - Move vzdump from the stopped VM 102 (250 GiB nightly for nothing) to docker-01: `ssh pve01 'pvesh set /cluster/backup/backup-c2a1f609-f386 --exclude 101,102'` *(done automatically by `docker-01-cutover.sh`)*.
+   - Update `tofu/variables.tf` defaults for `docker-01` to match live production (`enable_docker_01 = true`, `docker_01_attach_iso = false`, `docker_01_attach_gpu = true`, `docker_01_agent_enabled = true`) and verify `make tofu-plan` reports `No changes` — matching `nas-home` so a bare `tofu apply` or `make tofu-apply-test` can never propose destroying VM 106. Merge `feat/docker-01` to `main` ahead of any other branch touching OpenTofu state.
 
 ---
 
 ## 6. Rollback
 
 Rollback is cheap because VM 102's disk is never modified. Containers were stopped by hand, `tailscaled` was only stopped (not disabled), and the GPU is released as soon as VM 106 powers off.
+
+**Use `make docker-01-rollback` first** (`DRY_RUN=1` to preview). It reads the live state instead of trusting a log, so it's safe from any point and safe to repeat. It does steps B.1–B.4, then:
+- switches docker-01's next boot to the newest staging generation
+- moves docker01's Tailscale state aside as `/var/lib/tailscale.parked-*`
+- restores the vzdump exclusions
+
+If it can't reach docker-01 (stopped mid-promotion, or hung), it parks VM 106 (off, onboot 0) and points you to 6E. The manual steps below do the same.
 
 ### A. During Phase 1 (zero impact)
 Ubuntu is untouched. Destroy VM 106: `tofu ... apply -var=enable_docker_01=false`.
@@ -288,6 +354,23 @@ After step B, restore from that snapshot on Ubuntu for the stacks whose changes 
 ### D. docker-01 won't boot or respond
 `ssh pve01 'qm stop 106 && qm set 106 --onboot 0 && qm set 102 --onboot 1 && qm start 102'`, then steps B.3–B.4.
 
+### E. Un-park VM 106 after a rollback that couldn't reach it
+The rollback warns when VM 106 is off but may still boot the production generation (`192.168.99.41`) with docker01's Tailscale identity. Don't start it with its network up while Ubuntu runs. Fix it through the guest agent, with the NIC unplugged:
+```bash
+PVE="ssh -i ~/.ssh/pve01 root@192.168.99.210"
+# 1. boot with the link down: no 192.168.99.41, no Tailscale
+$PVE 'qm set 106 --net0 "$(qm config 106 | sed -n "s/^net0: //p"),link_down=1" && qm start 106'
+sleep 60
+# 2. newest staging generation as next boot; park the Tailscale state (tested 2026-12-13 on the staging VM, scan only)
+$PVE "qm guest exec 106 --timeout 300 -- /run/current-system/sw/bin/bash -c 'export PATH=/run/current-system/sw/bin
+  n=\$(for g in /nix/var/nix/profiles/system-*-link; do grep -q ^Address=192.168.99.49/ \$g/etc/systemd/network/10-vlan99.network && basename \$g | cut -d- -f2; done | sort -n | tail -1)
+  nix-env -p /nix/var/nix/profiles/system --switch-generation \$n && /nix/var/nix/profiles/system/bin/switch-to-configuration boot
+  systemctl stop tailscaled; mv /var/lib/tailscale /var/lib/tailscale.parked-manual; echo next-boot=\$n'"
+# 3. shut down, plug the link back in, start as staging (192.168.99.49)
+$PVE 'qm shutdown 106 && qm set 106 --net0 "$(qm config 106 | sed -n "s/^net0: //p" | sed "s/,link_down=1//")" && qm start 106'
+```
+Before retrying the cutover, apply the staging variables (`-var=enable_docker_01=true -var=docker_01_attach_iso=false -var=docker_01_agent_enabled=true`). The rollback left OpenTofu with VM 106 parked (`docker_01_started=false`), and preflight requires the staging plan to show no changes.
+
 ---
 
 ## 7. Per-service test and backout matrix
@@ -311,7 +394,7 @@ After step B, restore from that snapshot on Ubuntu for the stacks whose changes 
 
 | Stack (containers) | Depends on | Post-cutover check | Backout notes |
 | :--- | :--- | :--- | :--- |
-| **1password** (`onepassword-connect-api`, `-sync`) | Host network `:7070/:7071`; sops credentials (`0444` symlink); `OP_CONNECT_*` in root login shells | `curl localhost:7070/heartbeat`; `bash -lc 'op vault list'`; `:7070` unreachable from pve-01 (test suite) | None (Ubuntu keeps its own credential file). If it fails, every `op run` deploy fails, but running containers are unaffected |
+| **1password** (`onepassword-connect-api`, `-sync`) | Host network `:7070/:7071`; sops credentials (`0444` symlink); `OP_CONNECT_*` in root login shells | `curl localhost:7070/heartbeat`; `/v1/vaults` + `op run` check; `:7070` unreachable from pve-01 (test suite) | None (Ubuntu keeps its own credential file). If it fails, every `op run` deploy fails, but running containers are unaffected |
 | **traefik** | `80/443`; `proxy` = `172.19.0.0/16`; `acme.json` (copied, `0600`); CF DNS token | Every route answers with a valid `*.calzone.zone` certificate (test suite); logs show no new ACME order; dashboard asks for Pocket-ID login | None; certificates are also still in Ubuntu's `acme.json` |
 | **infra** (`cf-tunnel`) | Outbound only; owns `mcp-servers` `172.30.100.0/24` | `docker logs cf-tunnel` shows 4× "Registered tunnel connection"; Cloudflare Zero Trust lists one connector; a tunnel hostname (e.g. `requests`) loads off-LAN | **Singleton.** Stop docker-01's connector before Ubuntu's starts |
 | **monitoring** (prometheus, grafana, loki, alloy, cadvisor, alertmanager, alertmanager-discord, blackbox_exporter) | Volumes `prometheus-data`, `loki-data` (copied); `/docker-data/grafana` (uid 472); native `node_exporter` via host-gateway | Test suite: all targets up, `node_uname_info{nodename="docker-01"}`, no failing probes, Loki has docker-01 journal + container logs and nas-home syslog. Manually: Grafana shows history from before the cutover; send a test alert to Discord (`amtool alert add test severity=warning` in `alertmanager`); `container_*` metrics exist (cadvisor works on NixOS cgroups) | Metrics and logs written on docker-01 are lost on fast rollback; Ubuntu's volumes are untouched |
