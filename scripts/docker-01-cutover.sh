@@ -484,7 +484,7 @@ cmd_preflight() {
     pf_check "$([[ $(kv docker "$f") == active && $(kv datadir "$f") == /docker-data ]] && echo 0 || echo 1)" "Docker active and /docker-data mounted on docker-01"
     pf_check "$((($(num "$(kv root_free_g "$f")") >= 15 && $(num "$(kv data_free_g "$f")") >= 30) ? 0 : 1))" "docker-01 free space: / $(kv root_free_g "$f")G, /docker-data $(kv data_free_g "$f")G"
     pf_check "$([[ $(kv migration "$f") == "$OLD_HOST" ]] && echo 0 || echo 1)" "docker-01 reaches Ubuntu with the migration key ($(kv migration "$f"))"
-    pf_check "$([[ $(kv nfs_port "$f") == open ]] && echo 0 || echo 1)" "docker-01 reaches nas-home NFS (2049)"
+    pf_check "$([[ $(kv nfs_port "$f") == open ]] && echo 0 || echo 1)" "docker-01 reaches nas NFS (2049)"
     local pm
     pm=$(kv prune_in_min "$f")
     if [[ $pm =~ ^-?[0-9]+$ ]] && ((pm < 90)); then

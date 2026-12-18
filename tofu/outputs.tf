@@ -1,6 +1,6 @@
-output "nas_home_vm_id" {
-  description = "Production nas-home VMID (null when disabled)."
-  value       = var.enable_nas_home ? module.nas_home[0].vm_id : null
+output "nas_vm_id" {
+  description = "Production nas VMID (null when disabled)."
+  value       = var.enable_nas ? module.nas[0].vm_id : null
 }
 
 output "nas_test_vm_id" {
