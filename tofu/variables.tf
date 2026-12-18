@@ -92,6 +92,30 @@ variable "docker_01_started" {
   default     = true
 }
 
+variable "enable_tailscale_home" {
+  description = "Manage the Tailscale subnet router / exit node VM (tailscale-home, VMID 107). Setting this to false DESTROYS VM 107."
+  type        = bool
+  default     = true
+}
+
+variable "tailscale_home_prod" {
+  description = "Production mode for tailscale-home (enables on_boot, startup order 1, and prod tag). false = staging while Debian VM 103 is active."
+  type        = bool
+  default     = true
+}
+
+variable "tailscale_home_attach_iso" {
+  description = "Attach the NixOS minimal ISO to tailscale-home (only for initial install or reinstall)."
+  type        = bool
+  default     = false
+}
+
+variable "tailscale_home_agent_enabled" {
+  description = "Enable QEMU guest agent polling on tailscale-home (set true after NixOS is installed)."
+  type        = bool
+  default     = true
+}
+
 variable "enable_adguard" {
   description = "Manage the AdGuard Home DNS VM (adguard, VMID 108). Setting this to false DESTROYS VM 108."
   type        = bool
