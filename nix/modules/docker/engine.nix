@@ -24,9 +24,10 @@ in
       example = [ 9100 ];
       description = ''
         Host TCP ports that containers on Docker bridge networks may reach
-        through `host-gateway` (e.g. Prometheus scraping the native
-        node_exporter). Published container ports do not need this: Docker
-        DNATs them in PREROUTING, so they never traverse the host INPUT chain.
+        (e.g. Prometheus scraping the native node_exporter via `host-gateway`,
+        or same-bridge hairpin to published ports like 80/443/32400, where
+        Docker's PREROUTING DNAT skips traffic arriving on the container's own
+        bridge and delivers it to `docker-proxy` via the host INPUT chain).
       '';
     };
   };
