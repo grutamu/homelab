@@ -245,14 +245,18 @@ t_tailscale() {
 }
 
 t_gpu_host() {
-  lspci -nnk -d 8086:56a6 | grep -q 'Kernel driver in use: i915'
+  local pci dm va
+  pci=$(lspci -nnk -d 8086:56a6)
+  grep -q 'Kernel driver in use: i915' <<< "$pci"
   [[ "$(stat -c %g /dev/dri/renderD128)" == 993 && "$(getent group render | cut -d: -f3)" == 993 ]]
-  dmesg | grep -q 'GuC firmware'
-  if dmesg | grep -i i915 | grep -qiE 'wedged|failed to load|initialization failed'; then
-    dmesg | grep -i i915 | grep -iE 'wedged|failed to load|initialization failed' >&2
+  dm=$(dmesg)
+  grep -q 'GuC firmware' <<< "$dm"
+  if grep -i i915 <<< "$dm" | grep -qiE 'wedged|failed to load|initialization failed'; then
+    grep -i i915 <<< "$dm" | grep -iE 'wedged|failed to load|initialization failed' >&2
     return 1
   fi
-  vainfo --display drm --device /dev/dri/renderD128 2>&1 | grep -q VAProfileHEVCMain
+  va=$(vainfo --display drm --device /dev/dri/renderD128 2>&1)
+  grep -q VAProfileHEVCMain <<< "$va"
 }
 
 t_gpu_containers() {
