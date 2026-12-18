@@ -5,6 +5,9 @@ keys:
   # Derived (ssh-to-age) from Ubuntu docker01's /etc/ssh/ssh_host_ed25519_key,
   # which is copied onto the NixOS host at install time.
   - &docker_01 age1apdj27udcryr6h905wy236nq9xtm5gz2cel9kgcr3rtg3yz6eqhqr893sr
+  # Derived (ssh-to-age) from Alpine adguard (LXC 100)'s /etc/ssh/ssh_host_ed25519_key,
+  # which is copied onto the NixOS host at install time.
+  - &adguard age17ksyvfvpp7nkxn8lc7vdpvpndhjmq8swu5j0y9kn973zt290te8slctzhp
 creation_rules:
   - path_regex: secrets/tofu\.yaml$
     key_groups:
@@ -25,3 +28,8 @@ creation_rules:
       - age:
           - *admin_workstation
           - *docker_01
+  - path_regex: secrets/adguard\.yaml$
+    key_groups:
+      - age:
+          - *admin_workstation
+          - *adguard
