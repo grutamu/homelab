@@ -42,7 +42,7 @@ groups:
       description: "/dev/{{ $labels.device }} on {{ $labels.host }} is at {{ $value }}C (> 55C)."
 
   - alert: NasExporterDown
-    expr: up{job=~"nas-home-(node|zfs|smartctl)"} == 0
+    expr: up{job=~"nas-(node|zfs|smartctl)"} == 0
     for: 5m
     labels:
       severity: warning
