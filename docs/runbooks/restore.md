@@ -38,7 +38,7 @@ Restore the specific `.sql` file from a snapshot to `/tmp/` on docker-01.
 ### Step 2 — Load the dump into the running container
 
 ```bash
-ssh root@docker01
+ssh root@docker-01
 
 # Stop the app (not the database) to avoid conflicts
 docker compose -f /root/homelab-docker/[stack]/docker-compose.yaml stop [app-service]
@@ -63,11 +63,11 @@ docker compose -f /root/homelab-docker/[stack]/docker-compose.yaml start [app-se
 Use when docker-01 itself needs to be recovered. This restores the entire VM to a known-good state.
 
 1. In Proxmox: **Storage (truenas) → Backups**
-2. Find the `vzdump-qemu-102-*.vma.zst` backup to restore from
+2. Find the `vzdump-qemu-106-*.vma.zst` backup to restore from
 3. Click **Restore** → select target node → **Restore**
 4. Once booted, redeploy any stacks that were updated after the backup timestamp:
    ```bash
-   ssh root@docker01 'bash -l -c "cd /root/homelab-docker && git pull && ./deploy.sh [stack]"'
+   ssh root@docker-01 'bash -l -c "cd /root/homelab-docker && git pull && ./deploy.sh [stack]"'
    ```
 
 > The Proxmox backup captures everything on docker-01's disk including `/docker-data/`, Docker itself, and all configs. A full restore brings the VM back to its exact state at backup time.
@@ -80,42 +80,32 @@ Use only if the Proxmox backup is also unavailable (e.g., both local and B2 copi
 
 ### Step 1 — Restore VM backup from Backblaze B2
 
-TrueNAS syncs Proxmox backups to B2. Download the latest `vzdump-qemu-102-*.vma.zst` from B2, copy to TrueNAS, then restore via Proxmox as above.
+TrueNAS syncs Proxmox backups to B2. Download the latest `vzdump-qemu-106-*.vma.zst` from B2, copy to the NAS, then restore via Proxmox as above.
 
-### Step 2 — If VM backup is unrecoverable, rebuild manually
+### Step 2 — If VM backup is unrecoverable, rebuild from IaC (`grutamu/homelab-iac`)
+
+`docker-01` (VM 106) is declaratively defined in `grutamu/homelab-iac` (OpenTofu + NixOS + `disko` + `sops-nix`). Provisioning the VM and installing NixOS automatically restores Docker Engine, the Arc A310 drivers/render GID 993, `1password-cli`, the GitHub deploy key, `1password-credentials.json`, and `OP_CONNECT_*` in root login shells (see `docs/docker-01-cutover-plan.md` Phase 1A in `homelab-iac`).
+
+Once the rebuilt NixOS host is booted:
 
 ```bash
-# On a fresh Ubuntu host
-
-# Install Docker
-curl -fsSL https://get.docker.com | sh
-
-# Install 1Password CLI
-curl -sS https://downloads.1password.com/linux/keys/1password.asc | gpg --dearmor -o /usr/share/keyrings/1password-archive-keyring.gpg
-echo "deb [arch=amd64 signed-by=/usr/share/keyrings/1password-archive-keyring.gpg] https://downloads.1password.com/linux/debian/amd64 stable main" > /etc/apt/sources.list.d/1password.list
-apt update && apt install -y 1password-cli restic
-
 # Clone repo
-git clone https://github.com/grutamu/homelab-docker.git /root/homelab-docker
+git clone git@github.com:grutamu/homelab-docker.git /root/homelab-docker
 
-# Restore 1Password Connect (copy 1password-credentials.json from local machine)
-scp ~/path/to/1password-credentials.json root@docker01:/root/homelab-docker/1password/
+# Start 1Password Connect (credentials already placed by sops-nix)
 docker compose -f /root/homelab-docker/1password/docker-compose.yaml up -d
 
-# Set Connect credentials
-cat >> /etc/profile.d/1password.sh << 'EOF'
-export OP_CONNECT_HOST=http://localhost:7070
-export OP_CONNECT_TOKEN=<token from 1password.com → Integrations>
-EOF
-chmod +x /etc/profile.d/1password.sh && source /etc/profile.d/1password.sh
+# Recreate proxy network with the subnet trusted by cliproxyapi
+docker network create --subnet 172.19.0.0/16 proxy
 
-# Create proxy network
-docker network create proxy
+# Create Traefik ACME store
+touch /root/homelab-docker/traefik/config/acme.json
+chmod 600 /root/homelab-docker/traefik/config/acme.json
 
-# Restore /docker-data from Backrest repo on TrueNAS
+# Restore /docker-data from Backrest repo on the NAS
 mkdir -p /mnt/restore
 mount -t nfs truenas.calzone.zone:/mnt/hdd-pool/backups/docker01 /mnt/restore
-RESTIC_PASSWORD=$(op read op://docker/backrest/RESTIC_PASSWORD) restic -r /mnt/restore restore latest --target / --include /docker-data
+bash -l -c 'RESTIC_PASSWORD=$(op read op://docker/backrest/RESTIC_PASSWORD) nix run nixpkgs#restic -- -r /mnt/restore restore latest --target / --include /docker-data'
 umount /mnt/restore
 
 # Restore databases from dumps
@@ -128,8 +118,9 @@ docker exec -i netbox-postgres psql -U netbox netbox < /docker-data/db-dumps/net
 bash -l -c "/root/homelab-docker/deploy.sh paperless"
 docker exec -i paperless-db-1 psql -U paperless paperless < /docker-data/db-dumps/paperless.sql
 
-# Deploy everything
+# Deploy everything + GitHub Actions runner
 bash -l -c "/root/homelab-docker/deploy.sh"
+bash -l -c "cd /root/homelab-docker/github-runner && op run --env-file=.env.tpl -- docker compose up -d --build"
 ```
 
 ---
@@ -138,7 +129,7 @@ bash -l -c "/root/homelab-docker/deploy.sh"
 
 | What | Where |
 |------|-------|
-| Proxmox backups | Proxmox UI → Storage (truenas) → Backups → VM 102 (docker-01) |
+| Proxmox backups | Proxmox UI → Storage (truenas) → Backups → VM 106 (docker-01) |
 | Backrest UI | `backrest.calzone.zone` |
 | Restic repo | `truenas.calzone.zone:/mnt/hdd-pool/backups/docker01` |
 | Restic password | `op://docker/backrest/RESTIC_PASSWORD` |
