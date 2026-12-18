@@ -6,7 +6,7 @@ via OpenVINO; the cameras themselves are pulled from the UDM through go2rtc.
 ## Deploying
 
 ```bash
-ssh root@docker01 'bash -l -c "/root/homelab-docker/deploy.sh frigate"'
+ssh root@docker-01 'bash -l -c "/root/homelab-docker/deploy.sh frigate"'
 ```
 
 `deploy.sh` resolves `config/config.yml.tpl` into `config/config.yml` with
@@ -72,7 +72,7 @@ changed nothing. A directory bind resolves each lookup at access time.
 `device: GPU`, not `AUTO`. `AUTO` silently falls back to the CPU when the
 OpenVINO GPU plugin can't initialise — detection keeps working, so the only
 symptom is CPU load. Pinning it makes a broken Level Zero / compute-runtime
-stack fail loudly, which matters when the host moves to NixOS.
+stack fail loudly on NixOS rather than silently degrading to CPU.
 
 The model is the SSDLite MobileNet v2 bundled in the image at
 `/openvino-model/`. `labelmap_path` is set explicitly; without it the bundled

@@ -27,7 +27,7 @@ Docker Compose configurations for a self-hosted homelab. Each service is organiz
 | [Grafana](https://grafana.com) | Metrics visualization |
 | [AlertManager](https://prometheus.io/docs/alerting/latest/alertmanager/) | Alerting |
 | [cAdvisor](https://github.com/google/cadvisor) | Container resource metrics |
-| [Node Exporter](https://github.com/prometheus/node_exporter) | Host system metrics |
+| [Node Exporter](https://github.com/prometheus/node_exporter) | Host system metrics (native NixOS service on `:9100`, scraped via `host-gateway`) |
 | [Blackbox Exporter](https://github.com/prometheus/blackbox_exporter) | HTTP/TCP/ICMP probes for service reachability and TLS cert expiry |
 | [Loki](https://grafana.com/oss/loki/) | Log aggregation — 30-day retention, queryable from Grafana |
 | [Alloy](https://grafana.com/oss/alloy-opentelemetry-collector/) | Ships container logs, host journald, and network syslog (port 1514) to Loki — see [docs/logging.md](./docs/logging.md) |
@@ -78,7 +78,7 @@ Docker Compose configurations for a self-hosted homelab. Each service is organiz
 
 ## Secret Management
 
-Secrets are stored in 1Password and never committed to this repository. The [1Password Connect](https://developer.1password.com/docs/connect) server runs locally on `docker01` (`http://localhost:7070`) and serves as the secrets API — no interactive sign-in required at deploy time.
+Secrets are stored in 1Password and never committed to this repository. The [1Password Connect](https://developer.1password.com/docs/connect) server runs locally on `docker-01` (`http://localhost:7070`) and serves as the secrets API — no interactive sign-in required at deploy time.
 
 Template files (`.env.tpl`, `config.yml.tpl`) contain `op://` references in place of secret values:
 
@@ -101,22 +101,22 @@ When adding a new stack, prefer the `environment:` passthrough pattern (see `bac
 
 ## Deployment
 
-The Docker host is `docker01` (`100.79.25.97`), accessible via Tailscale SSH:
+The Docker host is `docker-01` (`100.79.25.97`, NixOS VM 106 managed by `grutamu/homelab-iac`), accessible via Tailscale SSH:
 
 ```bash
-ssh root@docker01
+ssh root@docker-01
 ```
 
 ### Deploying a change
 
-Commit and push locally, then run `deploy.sh` on docker01. It handles `git pull`, secret injection, and `docker compose up` in one step:
+Commit and push locally, then run `deploy.sh` on `docker-01`. It handles `git pull`, secret injection, and `docker compose up` in one step:
 
 ```bash
 # Deploy a single stack
-ssh root@docker01 'bash -l -c "/root/homelab-docker/deploy.sh [stack]"'
+ssh root@docker-01 'bash -l -c "/root/homelab-docker/deploy.sh [stack]"'
 
 # Deploy all stacks
-ssh root@docker01 'bash -l -c "/root/homelab-docker/deploy.sh"'
+ssh root@docker-01 'bash -l -c "/root/homelab-docker/deploy.sh"'
 ```
 
 ### DNS
@@ -126,7 +126,7 @@ All services are accessed at `[service].calzone.zone` over HTTPS. DNS rewrites a
 ### Viewing logs
 
 ```bash
-ssh root@docker01 'docker compose -f /root/homelab-docker/[stack]/docker-compose.yaml logs -f [service]'
+ssh root@docker-01 'docker compose -f /root/homelab-docker/[stack]/docker-compose.yaml logs -f [service]'
 ```
 
 ### Bootstrapping a new host
@@ -143,7 +143,7 @@ git clone https://github.com/grutamu/homelab-docker /root/homelab-docker
 # 2. Place the Connect credentials. 0644 is deliberate: Connect runs as a
 #    non-root user inside the container and has to be able to read the
 #    bind-mounted file.
-#    (Under NixOS this is placed by sops-nix; see grutamu/nix-config.)
+#    (Under NixOS this is placed by sops-nix; see grutamu/homelab-iac.)
 install -m 0644 1password-credentials.json /root/homelab-docker/1password/
 
 # 3. Create the Let's Encrypt store. Traefik will not write certs into a

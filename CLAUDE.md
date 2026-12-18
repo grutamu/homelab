@@ -8,17 +8,17 @@ This is a homelab Docker Compose configuration repository managing self-hosted s
 
 ## Docker Host
 
-- Hostname: `docker01` (Tailscale IP: `100.79.25.97`)
-- SSH: `ssh root@docker01`
+- Hostname: `docker-01` (NixOS VM 106 managed by `grutamu/homelab-iac`; Tailscale IP: `100.79.25.97`)
+- SSH: `ssh root@docker-01`
 - Repo location on host: `/root/homelab-docker/`
 
 ## Secret Management
 
-Secrets are **never committed** — they live in 1Password and are injected at deploy time via the [1Password CLI](https://developer.1password.com/docs/cli) and a local [1Password Connect](https://developer.1password.com/docs/connect) server running on `docker01` at `http://localhost:7070`.
+Secrets are **never committed** — they live in 1Password and are injected at deploy time via the [1Password CLI](https://developer.1password.com/docs/cli) and a local [1Password Connect](https://developer.1password.com/docs/connect) server running on `docker-01` at `http://localhost:7070`.
 
 Templates use `op://vault/item/field` syntax. The `docker` vault in 1Password holds all homelab credentials.
 
-**Connect server credentials** are stored on `docker01` in `/etc/profile.d/1password.sh` (`OP_CONNECT_HOST`, `OP_CONNECT_TOKEN`). No interactive sign-in is required.
+**Connect server credentials** are rendered by `sops-nix` (via `grutamu/homelab-iac`) to `/run/secrets/rendered/op-connect.env` (`OP_CONNECT_HOST`, `OP_CONNECT_TOKEN`) and sourced automatically in root login shells. No interactive sign-in is required.
 
 ### Secret injection methods
 
@@ -35,17 +35,17 @@ Use `deploy.sh` — it handles `git pull`, secret injection, and `docker compose
 
 ```bash
 # Deploy a single stack
-ssh root@docker01 'bash -l -c "/root/homelab-docker/deploy.sh [stack]"'
+ssh root@docker-01 'bash -l -c "/root/homelab-docker/deploy.sh [stack]"'
 
 # Deploy all stacks
-ssh root@docker01 'bash -l -c "/root/homelab-docker/deploy.sh"'
+ssh root@docker-01 'bash -l -c "/root/homelab-docker/deploy.sh"'
 ```
 
-The `bash -l` is required so `/etc/profile.d/1password.sh` is sourced (loads `OP_CONNECT_*` vars).
+The `bash -l` is required so the root login shell sources `/run/secrets/rendered/op-connect.env` (loads `OP_CONNECT_*` vars).
 
 **Traefik first-time setup** (required before other stacks):
 ```bash
-ssh root@docker01 'touch /root/homelab-docker/traefik/config/acme.json && chmod 600 /root/homelab-docker/traefik/config/acme.json'
+ssh root@docker-01 'touch /root/homelab-docker/traefik/config/acme.json && chmod 600 /root/homelab-docker/traefik/config/acme.json'
 ```
 
 ## Architecture
@@ -73,7 +73,7 @@ Application data is backed up to TrueNAS (`/mnt/hdd-pool/backups/docker01`) via 
 
 ## Agentic Development & Git Policy
 
-This repository is **public** and merges to `main` **auto-deploy** to `docker01` via GitHub Actions. Follow these guardrails in every session:
+This repository is **public** and merges to `main` **auto-deploy** to `docker-01` via GitHub Actions. Follow these guardrails in every session:
 
 - **Branch + PR only**: Always work on a feature branch (e.g., `feat/...`, `fix/...`, `chore/...`, `perf/...`). Never push directly to `main`, force-push `main`, or bypass branch protection.
 - **No self-merging or unsolicited deploys**: Open a PR and wait for CI (`validate` and `lint`) to pass, then hand back to the user for review and merge. Do **not** run `gh pr merge` or execute `deploy.sh` / mutating `docker compose` commands over SSH unless the user explicitly asks you to deploy or merge.
