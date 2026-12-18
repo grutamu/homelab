@@ -1,6 +1,6 @@
 ---
 # Unit tests for rules/node_alerts.yml, focused on ZFS ARC compensation so
-# nas-home (where OpenZFS intentionally fills RAM with reclaimable ARC) stays
+# nas (where OpenZFS intentionally fills RAM with reclaimable ARC) stays
 # quiet while non-ZFS hosts and genuine non-ARC memory pressure still page.
 
 evaluation_interval: 1m
@@ -13,11 +13,11 @@ tests:
     name: ZFS host with large ARC stays quiet under HighMemoryLoad
     input_series:
       # 16 GiB total, 1 GiB MemAvailable, 14 GiB ZFS ARC -> 6.25% non-ARC usage
-      - series: 'node_memory_MemTotal_bytes{instance="192.168.99.10:9100",job="nas-home-node",host="nas-home"}'
+      - series: 'node_memory_MemTotal_bytes{instance="192.168.99.10:9100",job="nas-node",host="nas"}'
         values: '16000000000+0x15'
-      - series: 'node_memory_MemAvailable_bytes{instance="192.168.99.10:9100",job="nas-home-node",host="nas-home"}'
+      - series: 'node_memory_MemAvailable_bytes{instance="192.168.99.10:9100",job="nas-node",host="nas"}'
         values: '1000000000+0x15'
-      - series: 'node_zfs_arc_size{instance="192.168.99.10:9100",job="nas-home-node",host="nas-home"}'
+      - series: 'node_zfs_arc_size{instance="192.168.99.10:9100",job="nas-node",host="nas"}'
         values: '14000000000+0x15'
     alert_rule_test:
       - eval_time: 10m
@@ -28,11 +28,11 @@ tests:
     name: ZFS host with real non-ARC memory exhaustion still fires HighMemoryLoad
     input_series:
       # 16 GiB total, 1 GiB MemAvailable, 1 GiB ZFS ARC -> 87.5% non-ARC usage
-      - series: 'node_memory_MemTotal_bytes{instance="192.168.99.10:9100",job="nas-home-node",host="nas-home"}'
+      - series: 'node_memory_MemTotal_bytes{instance="192.168.99.10:9100",job="nas-node",host="nas"}'
         values: '16000000000+0x15'
-      - series: 'node_memory_MemAvailable_bytes{instance="192.168.99.10:9100",job="nas-home-node",host="nas-home"}'
+      - series: 'node_memory_MemAvailable_bytes{instance="192.168.99.10:9100",job="nas-node",host="nas"}'
         values: '1000000000+0x15'
-      - series: 'node_zfs_arc_size{instance="192.168.99.10:9100",job="nas-home-node",host="nas-home"}'
+      - series: 'node_zfs_arc_size{instance="192.168.99.10:9100",job="nas-node",host="nas"}'
         values: '1000000000+0x15'
     alert_rule_test:
       - eval_time: 10m
@@ -41,11 +41,11 @@ tests:
           - exp_labels:
               severity: warning
               instance: 192.168.99.10:9100
-              job: nas-home-node
-              host: nas-home
+              job: nas-node
+              host: nas
             exp_annotations:
               summary: "High memory load (instance 192.168.99.10:9100)"
-              description: "Memory load is > 80%\n  VALUE = 87.5%\n  LABELS: map[host:nas-home instance:192.168.99.10:9100 job:nas-home-node]"
+              description: "Memory load is > 80%\n  VALUE = 87.5%\n  LABELS: map[host:nas instance:192.168.99.10:9100 job:nas-node]"
 
   - interval: 1m
     name: non-ZFS host without node_zfs_arc_size still fires HighMemoryLoad
@@ -71,9 +71,9 @@ tests:
     name: ZFS ARC warm-up stays quiet under UnusualMemoryGrowth
     input_series:
       # MemAvailable drops 1.2 GB/min (20 MB/s) while ARC grows 1.2 GB/min
-      - series: 'node_memory_MemAvailable_bytes{instance="192.168.99.10:9100",job="nas-home-node",host="nas-home"}'
+      - series: 'node_memory_MemAvailable_bytes{instance="192.168.99.10:9100",job="nas-node",host="nas"}'
         values: '15000000000-1200000000x12 600000000+0x40'
-      - series: 'node_zfs_arc_size{instance="192.168.99.10:9100",job="nas-home-node",host="nas-home"}'
+      - series: 'node_zfs_arc_size{instance="192.168.99.10:9100",job="nas-node",host="nas"}'
         values: '500000000+1200000000x12 14900000000+0x40'
     alert_rule_test:
       - eval_time: 20m
@@ -84,9 +84,9 @@ tests:
     name: real non-ARC memory leak on ZFS host still fires UnusualMemoryGrowth
     input_series:
       # MemAvailable drops 1.2 GB/min (20 MB/s) while ARC stays flat
-      - series: 'node_memory_MemAvailable_bytes{instance="192.168.99.10:9100",job="nas-home-node",host="nas-home"}'
+      - series: 'node_memory_MemAvailable_bytes{instance="192.168.99.10:9100",job="nas-node",host="nas"}'
         values: '60000000000-1200000000x45'
-      - series: 'node_zfs_arc_size{instance="192.168.99.10:9100",job="nas-home-node",host="nas-home"}'
+      - series: 'node_zfs_arc_size{instance="192.168.99.10:9100",job="nas-node",host="nas"}'
         values: '1000000000+0x45'
     alert_rule_test:
       - eval_time: 40m
@@ -95,8 +95,8 @@ tests:
           - exp_labels:
               severity: warning
               instance: 192.168.99.10:9100
-              job: nas-home-node
-              host: nas-home
+              job: nas-node
+              host: nas
             exp_annotations:
               summary: "Unusual memory consumption rate (instance 192.168.99.10:9100)"
               description: "Memory is being consumed at a rate of more than 10MB/min\n  VALUE = -20MB/s"

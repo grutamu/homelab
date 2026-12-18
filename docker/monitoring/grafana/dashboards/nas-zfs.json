@@ -1,9 +1,9 @@
 {
-  "uid": "nas-home-zfs",
-  "title": "nas-home · ZFS & Capacity",
-  "description": "Pool capacity and its trend, where the space is going by dataset, per-dataset I/O, ARC behaviour and the write path for nas-home's hdd-pool and ssd-pool. Pool and dataset properties come from zfs_exporter; ARC, per-dataset I/O and transaction stats come from node_exporter's zfs collector.",
+  "uid": "nas-zfs",
+  "title": "nas · ZFS & Capacity",
+  "description": "Pool capacity and its trend, where the space is going by dataset, per-dataset I/O, ARC behaviour and the write path for the nas VM's hdd-pool and ssd-pool. Pool and dataset properties come from zfs_exporter; ARC, per-dataset I/O and transaction stats come from node_exporter's zfs collector.",
   "tags": [
-    "nas-home",
+    "nas",
     "storage",
     "zfs"
   ],
@@ -20,10 +20,10 @@
   "version": 1,
   "links": [
     {
-      "title": "nas-home",
+      "title": "nas",
       "type": "dashboards",
       "tags": [
-        "nas-home"
+        "nas"
       ],
       "asDropdown": false,
       "includeVars": false,
@@ -57,7 +57,7 @@
         "hide": false,
         "iconColor": "blue",
         "name": "Sync & scrub runs",
-        "expr": "{job=\"syslog\", host=\"nas-home\", app=\"systemd\"} |~ `^((Starting|Started|Finished|Failed to start) ((Daily|Weekly) rclone sync|ZFS pools scrubbing)|zfs-scrub[.]service: (Deactivated successfully|Failed with result))`",
+        "expr": "{job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^((Starting|Started|Finished|Failed to start) ((Daily|Weekly) rclone sync|ZFS pools scrubbing)|zfs-scrub[.]service: (Deactivated successfully|Failed with result))`",
         "instant": false,
         "titleFormat": "",
         "textFormat": "",
@@ -72,7 +72,7 @@
         "hide": false,
         "iconColor": "orange",
         "name": "ZFS events",
-        "expr": "{job=\"syslog\", host=\"nas-home\", app=\"zed\"} != `class=history_event`",
+        "expr": "{job=\"syslog\", host=\"nas\", app=\"zed\"} != `class=history_event`",
         "instant": false,
         "titleFormat": "",
         "textFormat": "",
@@ -90,8 +90,8 @@
           "type": "prometheus",
           "uid": "PBFA97CFB590B2093"
         },
-        "query": "label_values(zfs_pool_health{job=\"nas-home-zfs\"}, pool)",
-        "definition": "label_values(zfs_pool_health{job=\"nas-home-zfs\"}, pool)",
+        "query": "label_values(zfs_pool_health{job=\"nas-zfs\"}, pool)",
+        "definition": "label_values(zfs_pool_health{job=\"nas-zfs\"}, pool)",
         "refresh": 1,
         "regex": "",
         "sort": 1,
@@ -518,7 +518,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (pool) (zfs_pool_health{job=\"nas-home-zfs\", pool=~\"$pool\"})",
+          "expr": "max by (pool) (zfs_pool_health{job=\"nas-zfs\", pool=~\"$pool\"})",
           "range": false,
           "instant": true,
           "format": "table",
@@ -529,7 +529,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (pool) (zfs_pool_size_bytes{job=\"nas-home-zfs\", pool=~\"$pool\"})",
+          "expr": "max by (pool) (zfs_pool_size_bytes{job=\"nas-zfs\", pool=~\"$pool\"})",
           "range": false,
           "instant": true,
           "format": "table",
@@ -540,7 +540,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (pool) (zfs_pool_allocated_bytes{job=\"nas-home-zfs\", pool=~\"$pool\"})",
+          "expr": "max by (pool) (zfs_pool_allocated_bytes{job=\"nas-zfs\", pool=~\"$pool\"})",
           "range": false,
           "instant": true,
           "format": "table",
@@ -551,7 +551,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (pool) (zfs_pool_free_bytes{job=\"nas-home-zfs\", pool=~\"$pool\"})",
+          "expr": "max by (pool) (zfs_pool_free_bytes{job=\"nas-zfs\", pool=~\"$pool\"})",
           "range": false,
           "instant": true,
           "format": "table",
@@ -562,7 +562,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (pool) (zfs_pool_allocated_bytes{job=\"nas-home-zfs\", pool=~\"$pool\"} / zfs_pool_size_bytes{job=\"nas-home-zfs\", pool=~\"$pool\"})",
+          "expr": "max by (pool) (zfs_pool_allocated_bytes{job=\"nas-zfs\", pool=~\"$pool\"} / zfs_pool_size_bytes{job=\"nas-zfs\", pool=~\"$pool\"})",
           "range": false,
           "instant": true,
           "format": "table",
@@ -573,7 +573,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (pool) (zfs_dataset_used_bytes{job=\"nas-home-zfs\", name=~\"$pool\"})",
+          "expr": "max by (pool) (zfs_dataset_used_bytes{job=\"nas-zfs\", name=~\"$pool\"})",
           "range": false,
           "instant": true,
           "format": "table",
@@ -584,7 +584,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (pool) (zfs_dataset_available_bytes{job=\"nas-home-zfs\", name=~\"$pool\"})",
+          "expr": "max by (pool) (zfs_dataset_available_bytes{job=\"nas-zfs\", name=~\"$pool\"})",
           "range": false,
           "instant": true,
           "format": "table",
@@ -595,7 +595,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (pool) (zfs_pool_fragmentation_ratio{job=\"nas-home-zfs\", pool=~\"$pool\"})",
+          "expr": "max by (pool) (zfs_pool_fragmentation_ratio{job=\"nas-zfs\", pool=~\"$pool\"})",
           "range": false,
           "instant": true,
           "format": "table",
@@ -606,7 +606,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (pool) (1 / zfs_pool_deduplication_ratio{job=\"nas-home-zfs\", pool=~\"$pool\"})",
+          "expr": "max by (pool) (1 / zfs_pool_deduplication_ratio{job=\"nas-zfs\", pool=~\"$pool\"})",
           "range": false,
           "instant": true,
           "format": "table",
@@ -617,7 +617,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (pool) (zfs_pool_freeing_bytes{job=\"nas-home-zfs\", pool=~\"$pool\"})",
+          "expr": "max by (pool) (zfs_pool_freeing_bytes{job=\"nas-zfs\", pool=~\"$pool\"})",
           "range": false,
           "instant": true,
           "format": "table",
@@ -628,7 +628,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (pool) (zfs_pool_readonly{job=\"nas-home-zfs\", pool=~\"$pool\"})",
+          "expr": "max by (pool) (zfs_pool_readonly{job=\"nas-zfs\", pool=~\"$pool\"})",
           "range": false,
           "instant": true,
           "format": "table",
@@ -761,7 +761,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "zfs_pool_allocated_bytes{job=\"nas-home-zfs\", pool=~\"$pool\"} / zfs_pool_size_bytes{job=\"nas-home-zfs\", pool=~\"$pool\"}",
+          "expr": "zfs_pool_allocated_bytes{job=\"nas-zfs\", pool=~\"$pool\"} / zfs_pool_size_bytes{job=\"nas-zfs\", pool=~\"$pool\"}",
           "range": true,
           "instant": false,
           "legendFormat": "{{pool}}",
@@ -837,7 +837,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "zfs_pool_free_bytes{job=\"nas-home-zfs\", pool=~\"$pool\"}",
+          "expr": "zfs_pool_free_bytes{job=\"nas-zfs\", pool=~\"$pool\"}",
           "range": true,
           "instant": false,
           "legendFormat": "{{pool}} free (raw)",
@@ -848,7 +848,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (pool) (zfs_dataset_available_bytes{job=\"nas-home-zfs\", name=~\"$pool\"})",
+          "expr": "max by (pool) (zfs_dataset_available_bytes{job=\"nas-zfs\", name=~\"$pool\"})",
           "range": true,
           "instant": false,
           "legendFormat": "{{pool}} available (zfs list)",
@@ -860,7 +860,7 @@
       "id": 5,
       "type": "stat",
       "title": "Time until 85%",
-      "description": "Straight-line projection of the last 7 days of raw allocation growth to the 85% alert line. 'Not growing' means the 7-day trend is flat or shrinking. Noisy until nas-home has a week of history.",
+      "description": "Straight-line projection of the last 7 days of raw allocation growth to the 85% alert line. 'Not growing' means the 7-day trend is flat or shrinking. Noisy until nas has a week of history.",
       "gridPos": {
         "h": 8,
         "w": 4,
@@ -937,7 +937,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "clamp_min(zfs_pool_size_bytes{job=\"nas-home-zfs\", pool=~\"$pool\"} * 0.85 - zfs_pool_allocated_bytes{job=\"nas-home-zfs\", pool=~\"$pool\"}, 0) / (deriv(zfs_pool_allocated_bytes{job=\"nas-home-zfs\", pool=~\"$pool\"}[7d]) > 0) or (zfs_pool_size_bytes{job=\"nas-home-zfs\", pool=~\"$pool\"} * 0 - 1)",
+          "expr": "clamp_min(zfs_pool_size_bytes{job=\"nas-zfs\", pool=~\"$pool\"} * 0.85 - zfs_pool_allocated_bytes{job=\"nas-zfs\", pool=~\"$pool\"}, 0) / (deriv(zfs_pool_allocated_bytes{job=\"nas-zfs\", pool=~\"$pool\"}[7d]) > 0) or (zfs_pool_size_bytes{job=\"nas-zfs\", pool=~\"$pool\"} * 0 - 1)",
           "range": false,
           "instant": true,
           "legendFormat": "{{pool}}",
@@ -1011,7 +1011,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "zfs_pool_fragmentation_ratio{job=\"nas-home-zfs\", pool=~\"$pool\"}",
+          "expr": "zfs_pool_fragmentation_ratio{job=\"nas-zfs\", pool=~\"$pool\"}",
           "range": true,
           "instant": false,
           "legendFormat": "{{pool}}",
@@ -1274,7 +1274,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (name, pool) (zfs_dataset_used_bytes{job=\"nas-home-zfs\", pool=~\"$pool\", name!~\"$ix\"})",
+          "expr": "max by (name, pool) (zfs_dataset_used_bytes{job=\"nas-zfs\", pool=~\"$pool\", name!~\"$ix\"})",
           "range": false,
           "instant": true,
           "format": "table",
@@ -1285,7 +1285,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (name, pool) (zfs_dataset_used_by_dataset_bytes{job=\"nas-home-zfs\", pool=~\"$pool\", name!~\"$ix\"})",
+          "expr": "max by (name, pool) (zfs_dataset_used_by_dataset_bytes{job=\"nas-zfs\", pool=~\"$pool\", name!~\"$ix\"})",
           "range": false,
           "instant": true,
           "format": "table",
@@ -1296,7 +1296,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (name, pool) (zfs_dataset_used_bytes{job=\"nas-home-zfs\", pool=~\"$pool\", name!~\"$ix\"} - zfs_dataset_used_by_dataset_bytes{job=\"nas-home-zfs\", pool=~\"$pool\", name!~\"$ix\"})",
+          "expr": "max by (name, pool) (zfs_dataset_used_bytes{job=\"nas-zfs\", pool=~\"$pool\", name!~\"$ix\"} - zfs_dataset_used_by_dataset_bytes{job=\"nas-zfs\", pool=~\"$pool\", name!~\"$ix\"})",
           "range": false,
           "instant": true,
           "format": "table",
@@ -1307,7 +1307,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (name, pool) (zfs_dataset_available_bytes{job=\"nas-home-zfs\", pool=~\"$pool\", name!~\"$ix\"})",
+          "expr": "max by (name, pool) (zfs_dataset_available_bytes{job=\"nas-zfs\", pool=~\"$pool\", name!~\"$ix\"})",
           "range": false,
           "instant": true,
           "format": "table",
@@ -1318,7 +1318,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (name, pool) (zfs_dataset_logical_used_bytes{job=\"nas-home-zfs\", pool=~\"$pool\", name!~\"$ix\"} / zfs_dataset_used_bytes{job=\"nas-home-zfs\", pool=~\"$pool\", name!~\"$ix\"})",
+          "expr": "max by (name, pool) (zfs_dataset_logical_used_bytes{job=\"nas-zfs\", pool=~\"$pool\", name!~\"$ix\"} / zfs_dataset_used_bytes{job=\"nas-zfs\", pool=~\"$pool\", name!~\"$ix\"})",
           "range": false,
           "instant": true,
           "format": "table",
@@ -1329,7 +1329,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (name, pool) (zfs_dataset_written_bytes{job=\"nas-home-zfs\", pool=~\"$pool\", name!~\"$ix\"})",
+          "expr": "max by (name, pool) (zfs_dataset_written_bytes{job=\"nas-zfs\", pool=~\"$pool\", name!~\"$ix\"})",
           "range": false,
           "instant": true,
           "format": "table",
@@ -1340,7 +1340,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (name, pool) (zfs_dataset_quota_bytes{job=\"nas-home-zfs\", pool=~\"$pool\", name!~\"$ix\"})",
+          "expr": "max by (name, pool) (zfs_dataset_quota_bytes{job=\"nas-zfs\", pool=~\"$pool\", name!~\"$ix\"})",
           "range": false,
           "instant": true,
           "format": "table",
@@ -1478,7 +1478,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "topk(10, max by (name) (delta(zfs_dataset_used_by_dataset_bytes{job=\"nas-home-zfs\", pool=~\"$pool\", name!~\"$ix\"}[$__range]) > 0))",
+          "expr": "topk(10, max by (name) (delta(zfs_dataset_used_by_dataset_bytes{job=\"nas-zfs\", pool=~\"$pool\", name!~\"$ix\"}[$__range]) > 0))",
           "range": false,
           "instant": true,
           "format": "table",
@@ -1602,7 +1602,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "topk(10, max by (name) ((delta(zfs_dataset_used_bytes{job=\"nas-home-zfs\", pool=~\"$pool\", name!~\"$ix\", name=~\".+/.+\"}[$__range]) - delta(zfs_dataset_used_by_dataset_bytes{job=\"nas-home-zfs\", pool=~\"$pool\", name!~\"$ix\", name=~\".+/.+\"}[$__range])) > 0))",
+          "expr": "topk(10, max by (name) ((delta(zfs_dataset_used_bytes{job=\"nas-zfs\", pool=~\"$pool\", name!~\"$ix\", name=~\".+/.+\"}[$__range]) - delta(zfs_dataset_used_by_dataset_bytes{job=\"nas-zfs\", pool=~\"$pool\", name!~\"$ix\", name=~\".+/.+\"}[$__range])) > 0))",
           "range": false,
           "instant": true,
           "format": "table",
@@ -1701,7 +1701,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "zfs_dataset_used_by_dataset_bytes{job=\"nas-home-zfs\", pool=~\"$pool\", name!~\"$ix\"} > 10737418240",
+          "expr": "zfs_dataset_used_by_dataset_bytes{job=\"nas-zfs\", pool=~\"$pool\", name!~\"$ix\"} > 10737418240",
           "range": true,
           "instant": false,
           "legendFormat": "{{name}}",
@@ -1786,7 +1786,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "sum by (dataset) (rate(node_zfs_zpool_dataset_nread{job=\"nas-home-node\", zpool=~\"$pool\", dataset!~\"$ix\"}[$__rate_interval])) > 0",
+          "expr": "sum by (dataset) (rate(node_zfs_zpool_dataset_nread{job=\"nas-node\", zpool=~\"$pool\", dataset!~\"$ix\"}[$__rate_interval])) > 0",
           "range": true,
           "instant": false,
           "legendFormat": "{{dataset}}",
@@ -1858,7 +1858,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "sum by (dataset) (rate(node_zfs_zpool_dataset_nwritten{job=\"nas-home-node\", zpool=~\"$pool\", dataset!~\"$ix\"}[$__rate_interval])) > 0",
+          "expr": "sum by (dataset) (rate(node_zfs_zpool_dataset_nwritten{job=\"nas-node\", zpool=~\"$pool\", dataset!~\"$ix\"}[$__rate_interval])) > 0",
           "range": true,
           "instant": false,
           "legendFormat": "{{dataset}}",
@@ -1930,7 +1930,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "sum by (dataset) (rate(node_zfs_zpool_dataset_reads{job=\"nas-home-node\", zpool=~\"$pool\", dataset!~\"$ix\"}[$__rate_interval]) + rate(node_zfs_zpool_dataset_writes{job=\"nas-home-node\", zpool=~\"$pool\", dataset!~\"$ix\"}[$__rate_interval])) > 0",
+          "expr": "sum by (dataset) (rate(node_zfs_zpool_dataset_reads{job=\"nas-node\", zpool=~\"$pool\", dataset!~\"$ix\"}[$__rate_interval]) + rate(node_zfs_zpool_dataset_writes{job=\"nas-node\", zpool=~\"$pool\", dataset!~\"$ix\"}[$__rate_interval])) > 0",
           "range": true,
           "instant": false,
           "legendFormat": "{{dataset}}",
@@ -2065,7 +2065,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "node_zfs_arc_size{job=\"nas-home-node\"}",
+          "expr": "node_zfs_arc_size{job=\"nas-node\"}",
           "range": true,
           "instant": false,
           "legendFormat": "size",
@@ -2076,7 +2076,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "node_zfs_arc_c{job=\"nas-home-node\"}",
+          "expr": "node_zfs_arc_c{job=\"nas-node\"}",
           "range": true,
           "instant": false,
           "legendFormat": "target",
@@ -2087,7 +2087,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "node_zfs_arc_c_max{job=\"nas-home-node\"}",
+          "expr": "node_zfs_arc_c_max{job=\"nas-node\"}",
           "range": true,
           "instant": false,
           "legendFormat": "max",
@@ -2098,7 +2098,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "node_memory_MemTotal_bytes{job=\"nas-home-node\"}",
+          "expr": "node_memory_MemTotal_bytes{job=\"nas-node\"}",
           "range": true,
           "instant": false,
           "legendFormat": "RAM",
@@ -2175,7 +2175,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "rate(node_zfs_arc_hits{job=\"nas-home-node\"}[$__rate_interval]) / (rate(node_zfs_arc_hits{job=\"nas-home-node\"}[$__rate_interval]) + rate(node_zfs_arc_misses{job=\"nas-home-node\"}[$__rate_interval]))",
+          "expr": "rate(node_zfs_arc_hits{job=\"nas-node\"}[$__rate_interval]) / (rate(node_zfs_arc_hits{job=\"nas-node\"}[$__rate_interval]) + rate(node_zfs_arc_misses{job=\"nas-node\"}[$__rate_interval]))",
           "range": true,
           "instant": false,
           "legendFormat": "all reads",
@@ -2186,7 +2186,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "rate(node_zfs_arc_demand_data_hits{job=\"nas-home-node\"}[$__rate_interval]) / (rate(node_zfs_arc_demand_data_hits{job=\"nas-home-node\"}[$__rate_interval]) + rate(node_zfs_arc_demand_data_misses{job=\"nas-home-node\"}[$__rate_interval]))",
+          "expr": "rate(node_zfs_arc_demand_data_hits{job=\"nas-node\"}[$__rate_interval]) / (rate(node_zfs_arc_demand_data_hits{job=\"nas-node\"}[$__rate_interval]) + rate(node_zfs_arc_demand_data_misses{job=\"nas-node\"}[$__rate_interval]))",
           "range": true,
           "instant": false,
           "legendFormat": "demand data",
@@ -2197,7 +2197,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "rate(node_zfs_arc_demand_metadata_hits{job=\"nas-home-node\"}[$__rate_interval]) / (rate(node_zfs_arc_demand_metadata_hits{job=\"nas-home-node\"}[$__rate_interval]) + rate(node_zfs_arc_demand_metadata_misses{job=\"nas-home-node\"}[$__rate_interval]))",
+          "expr": "rate(node_zfs_arc_demand_metadata_hits{job=\"nas-node\"}[$__rate_interval]) / (rate(node_zfs_arc_demand_metadata_hits{job=\"nas-node\"}[$__rate_interval]) + rate(node_zfs_arc_demand_metadata_misses{job=\"nas-node\"}[$__rate_interval]))",
           "range": true,
           "instant": false,
           "legendFormat": "demand metadata",
@@ -2208,7 +2208,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "rate(node_zfs_arc_prefetch_data_hits{job=\"nas-home-node\"}[$__rate_interval]) / (rate(node_zfs_arc_prefetch_data_hits{job=\"nas-home-node\"}[$__rate_interval]) + rate(node_zfs_arc_prefetch_data_misses{job=\"nas-home-node\"}[$__rate_interval]))",
+          "expr": "rate(node_zfs_arc_prefetch_data_hits{job=\"nas-node\"}[$__rate_interval]) / (rate(node_zfs_arc_prefetch_data_hits{job=\"nas-node\"}[$__rate_interval]) + rate(node_zfs_arc_prefetch_data_misses{job=\"nas-node\"}[$__rate_interval]))",
           "range": true,
           "instant": false,
           "legendFormat": "prefetch data",
@@ -2281,7 +2281,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "node_zfs_arc_data_size{job=\"nas-home-node\"}",
+          "expr": "node_zfs_arc_data_size{job=\"nas-node\"}",
           "range": true,
           "instant": false,
           "legendFormat": "data",
@@ -2292,7 +2292,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "node_zfs_arc_metadata_size{job=\"nas-home-node\"}",
+          "expr": "node_zfs_arc_metadata_size{job=\"nas-node\"}",
           "range": true,
           "instant": false,
           "legendFormat": "metadata",
@@ -2303,7 +2303,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "node_zfs_arc_dbuf_size{job=\"nas-home-node\"} + node_zfs_arc_dnode_size{job=\"nas-home-node\"} + node_zfs_arc_bonus_size{job=\"nas-home-node\"}",
+          "expr": "node_zfs_arc_dbuf_size{job=\"nas-node\"} + node_zfs_arc_dnode_size{job=\"nas-node\"} + node_zfs_arc_bonus_size{job=\"nas-node\"}",
           "range": true,
           "instant": false,
           "legendFormat": "dbuf / dnode / bonus",
@@ -2314,7 +2314,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "node_zfs_arc_hdr_size{job=\"nas-home-node\"}",
+          "expr": "node_zfs_arc_hdr_size{job=\"nas-node\"}",
           "range": true,
           "instant": false,
           "legendFormat": "headers",
@@ -2404,7 +2404,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "rate(node_zfs_dmu_tx_dmu_tx_dirty_delay{job=\"nas-home-node\"}[$__rate_interval])",
+          "expr": "rate(node_zfs_dmu_tx_dmu_tx_dirty_delay{job=\"nas-node\"}[$__rate_interval])",
           "range": true,
           "instant": false,
           "legendFormat": "dirty data delay",
@@ -2415,7 +2415,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "rate(node_zfs_dmu_tx_dmu_tx_dirty_throttle{job=\"nas-home-node\"}[$__rate_interval])",
+          "expr": "rate(node_zfs_dmu_tx_dmu_tx_dirty_throttle{job=\"nas-node\"}[$__rate_interval])",
           "range": true,
           "instant": false,
           "legendFormat": "dirty data throttle",
@@ -2426,7 +2426,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "rate(node_zfs_dmu_tx_dmu_tx_dirty_over_max{job=\"nas-home-node\"}[$__rate_interval])",
+          "expr": "rate(node_zfs_dmu_tx_dmu_tx_dirty_over_max{job=\"nas-node\"}[$__rate_interval])",
           "range": true,
           "instant": false,
           "legendFormat": "dirty data over max",
@@ -2437,7 +2437,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "rate(node_zfs_dmu_tx_dmu_tx_wrlog_delay{job=\"nas-home-node\"}[$__rate_interval])",
+          "expr": "rate(node_zfs_dmu_tx_dmu_tx_wrlog_delay{job=\"nas-node\"}[$__rate_interval])",
           "range": true,
           "instant": false,
           "legendFormat": "write log delay",
@@ -2448,7 +2448,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "rate(node_zfs_dmu_tx_dmu_tx_memory_reserve{job=\"nas-home-node\"}[$__rate_interval])",
+          "expr": "rate(node_zfs_dmu_tx_dmu_tx_memory_reserve{job=\"nas-node\"}[$__rate_interval])",
           "range": true,
           "instant": false,
           "legendFormat": "memory reserve",
@@ -2459,7 +2459,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "rate(node_zfs_dmu_tx_dmu_tx_suspended{job=\"nas-home-node\"}[$__rate_interval])",
+          "expr": "rate(node_zfs_dmu_tx_dmu_tx_suspended{job=\"nas-node\"}[$__rate_interval])",
           "range": true,
           "instant": false,
           "legendFormat": "pool suspended",
@@ -2471,7 +2471,7 @@
       "id": 22,
       "type": "timeseries",
       "title": "Sync writes by dataset",
-      "description": "ZIL commits: fsync-style writes that must reach stable storage before returning. The NFS exports use sync, so NFS client writes land here. nas-home has no separate log device (the SLOG counters are zero), so these commits are written to the pool's own vdevs.",
+      "description": "ZIL commits: fsync-style writes that must reach stable storage before returning. The NFS exports use sync, so NFS client writes land here. nas has no separate log device (the SLOG counters are zero), so these commits are written to the pool's own vdevs.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -2531,7 +2531,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "sum by (dataset) (rate(node_zfs_zpool_dataset_zil_commit_count{job=\"nas-home-node\", zpool=~\"$pool\", dataset!~\"$ix\"}[$__rate_interval])) > 0",
+          "expr": "sum by (dataset) (rate(node_zfs_zpool_dataset_zil_commit_count{job=\"nas-node\", zpool=~\"$pool\", dataset!~\"$ix\"}[$__rate_interval])) > 0",
           "range": true,
           "instant": false,
           "legendFormat": "{{dataset}}",
