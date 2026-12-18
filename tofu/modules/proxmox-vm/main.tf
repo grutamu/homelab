@@ -28,7 +28,7 @@ resource "proxmox_virtual_environment_vm" "this" {
 
   memory {
     dedicated = var.memory_mb
-    floating  = 0
+    floating  = var.floating_memory_mb
   }
 
   # Disable pre-enrolled Secure Boot keys so NixOS kernels boot cleanly under OVMF.

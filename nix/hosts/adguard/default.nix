@@ -238,8 +238,16 @@ in
       dnsutils
     ];
 
-    # Compressed RAM swap gives 2 GiB steady-state headroom during nixos-rebuild.
+    # Compressed RAM swap (priority 5) + 2 GiB disk swapfile overflow (priority 1)
+    # so 1 GiB steady-state RAM stays fast while nixos-rebuild never OOMs.
     zramSwap.enable = true;
+    swapDevices = [
+      {
+        device = "/var/lib/swapfile";
+        size = 2048;
+        priority = 1;
+      }
+    ];
 
     # Encrypted host secrets (managed via `sops secrets/adguard.yaml`).
     sops = {

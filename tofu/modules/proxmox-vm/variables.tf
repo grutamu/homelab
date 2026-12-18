@@ -49,8 +49,14 @@ variable "cpu_type" {
 }
 
 variable "memory_mb" {
-  description = "Dedicated RAM in MiB (ballooning disabled for ZFS/predictable workloads)."
+  description = "Dedicated/maximum RAM in MiB."
   type        = number
+}
+
+variable "floating_memory_mb" {
+  description = "Minimum RAM in MiB for virtio-ballooning (0 disables ballooning, recommended for ZFS/PCI passthrough VMs)."
+  type        = number
+  default     = 0
 }
 
 variable "datastore_id" {
