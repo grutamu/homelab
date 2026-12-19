@@ -23,9 +23,8 @@ services:
       - /etc/localtime:/etc/localtime:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./config/traefik.yml:/traefik.yml:ro
-      # - ./config/acme.json:/acme.json
       - type: bind
-        source: ./config/acme.json
+        source: /docker-data/traefik/acme.json
         target: /acme.json
       - ./config/config.yml:/config.yml:ro
     labels:

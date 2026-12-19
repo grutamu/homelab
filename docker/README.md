@@ -80,7 +80,7 @@ Docker Compose configurations for a self-hosted homelab. Each service is organiz
 
 Secrets are stored in 1Password and never committed to this repository. The [1Password Connect](https://developer.1password.com/docs/connect) server runs locally on `docker-01` (`http://localhost:7070`) and serves as the secrets API — no interactive sign-in required at deploy time.
 
-Template files (`.env.tpl`, `config.yml.tpl`) contain `op://` references in place of secret values:
+Template files (`.env.tpl`) contain `op://` references in place of secret values:
 
 ```
 DB_PASSWORD=op://docker/immich/DB_PASSWORD
@@ -88,14 +88,7 @@ DB_PASSWORD=op://docker/immich/DB_PASSWORD
 
 ### How secrets are injected
 
-There are two injection methods depending on how each stack is structured:
-
-| Method | When used | How |
-|--------|-----------|-----|
-| `op run` | Stack uses `environment:` passthrough — secrets stay in memory only | `op run --env-file=.env.tpl -- docker compose up -d` |
-| `op inject` | Stack uses `env_file:` — Docker needs a file on disk to inject into containers | `op inject -i .env.tpl -o .env -f` |
-
-When adding a new stack, prefer the `environment:` passthrough pattern (see `backup/docker-compose.yaml`) so secrets are never written to disk.
+Every stack that needs secrets uses `op run --env-file=.env.tpl -- docker compose up -d` with `environment:` passthrough so secrets stay in memory and are never written to disk. Apps whose config files need credentials (Frigate via `"{FRIGATE_*}"`, Recyclarr via `!env_var`) resolve those environment variables natively at runtime.
 
 ---
 
@@ -133,23 +126,25 @@ ssh root@docker-01 'docker compose -f /root/homelab-docker/[stack]/docker-compos
 
 Deploying onto a host that has never run these stacks is different from deploying a change, because several things the running host takes for granted do not exist yet.
 
-Two of the files below are gitignored, so a fresh clone does not have them. Both are bind-mounted, which means that if they are absent Docker silently creates a **directory** in their place and the container fails to start. Create them before the first deploy, not after.
+Two host files outside the repo are bind-mounted into containers; if either is absent Docker either fails to start or silently creates a **directory** in its place. Ensure both exist before the first deploy.
 
 ```bash
 # 1. Clone. Public repo, so HTTPS needs no credentials -- and deploy.sh
 #    runs `git pull`, so the remote must be reachable unauthenticated.
 git clone https://github.com/grutamu/homelab-docker /root/homelab-docker
 
-# 2. Place the Connect credentials. 0644 is deliberate: Connect runs as a
+# 2. Place the Connect credentials. 0444/0644 is deliberate: Connect runs as a
 #    non-root user inside the container and has to be able to read the
 #    bind-mounted file.
-#    (Under NixOS this is placed by sops-nix; see grutamu/homelab-iac.)
-install -m 0644 1password-credentials.json /root/homelab-docker/1password/
+#    (Under NixOS this is already rendered by sops-nix; see grutamu/homelab-iac.)
+install -d -m 0755 /run/secrets
+install -m 0444 1password-credentials.json /run/secrets/onepassword_credentials_json
 
 # 3. Create the Let's Encrypt store. Traefik will not write certs into a
 #    directory, and refuses the file outright if it is group/world readable.
-touch /root/homelab-docker/traefik/config/acme.json
-chmod 600 /root/homelab-docker/traefik/config/acme.json
+install -d -m 0755 /docker-data/traefik
+touch /docker-data/traefik/acme.json
+chmod 600 /docker-data/traefik/acme.json
 
 # 4. Export the Connect env, then deploy.
 export OP_CONNECT_HOST=http://localhost:7070

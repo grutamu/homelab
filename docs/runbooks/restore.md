@@ -98,9 +98,10 @@ docker compose -f /root/homelab-docker/1password/docker-compose.yaml up -d
 # Recreate proxy network with the subnet trusted by cliproxyapi
 docker network create --subnet 172.19.0.0/16 proxy
 
-# Create Traefik ACME store
-touch /root/homelab-docker/traefik/config/acme.json
-chmod 600 /root/homelab-docker/traefik/config/acme.json
+# Create Traefik ACME store (if not already restored under /docker-data)
+install -d -m 0755 /docker-data/traefik
+touch /docker-data/traefik/acme.json
+chmod 600 /docker-data/traefik/acme.json
 
 # Restore /docker-data from Backrest repo on the NAS
 mkdir -p /mnt/restore

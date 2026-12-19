@@ -9,24 +9,23 @@ via OpenVINO; the cameras themselves are pulled from the UDM through go2rtc.
 ssh root@docker-01 'bash -l -c "/root/homelab-docker/deploy.sh frigate"'
 ```
 
-`deploy.sh` resolves `config/config.yml.tpl` into `config/config.yml` with
-`op inject`, then brings the stack up. It restarts the container when the
-resolved config changed, because Frigate reads its config once at startup and
-has no reload endpoint. Nothing else picks up a config edit — editing the file
-by hand does nothing until something restarts the container.
+`deploy.sh` injects `FRIGATE_MQTT_*` from 1Password in memory via `op run`
+(`frigate/.env.tpl`), hashes `config/frigate.yml` into the `homelab.config-sha`
+label, and runs `docker compose up -d`. Frigate resolves `"{FRIGATE_*}"`
+placeholders natively at startup and has no reload endpoint, so changing
+`config/frigate.yml` changes the label and makes Compose recreate the container
+automatically — while unchanged deploys leave Frigate running untouched.
 
-`config/config.yml` is gitignored: it holds the resolved MQTT password. Never
-commit it, and edit the `.tpl` instead — the resolved file is overwritten on
-every deploy.
+No secrets live in `config/frigate.yml`; edit it directly and commit.
 
 ## Upgrading
 
-The image tag and the `version:` at the bottom of the template **must move in
+The image tag and the `version:` at the bottom of `config/frigate.yml` **must move in
 the same commit**.
 
 Frigate migrates a config it considers older than the running release, and the
 config models are `extra="forbid"`, so a schema change that isn't reflected in
-the template is a hard startup failure. Keeping `version:` current means no
+`config/frigate.yml` is a hard startup failure. Keeping `version:` current means no
 migration runs at all — which is the point, but it has a consequence:
 
 > **Migrations supply defaults. A version-pinned config gets none of them, so
@@ -42,9 +41,12 @@ Before bumping, read the release notes for removed keys, then verify against
 the real image rather than guessing:
 
 ```bash
-# validate the resolved config against the new version
+# validate the config against the new version (dummy env vars satisfy EnvString)
 docker run --rm --entrypoint python3 \
-  -e CONFIG_FILE=/config-src/config.yml \
+  -e CONFIG_FILE=/config-src/frigate.yml \
+  -e FRIGATE_MQTT_HOST=mqtt.example.local \
+  -e FRIGATE_MQTT_USER=test \
+  -e FRIGATE_MQTT_PASSWORD=test \
   -v /root/homelab-docker/frigate/config:/config-src:ro \
   ghcr.io/blakeblackshear/frigate:<tag> -u -m frigate --validate-config
 ```
@@ -55,14 +57,14 @@ semver *minor*, so the global "never automerge major" rule does not catch it.
 ## Why the config is mounted as a directory
 
 `compose` binds `./config` (the directory) to `/config-src`, and `CONFIG_FILE`
-points Frigate at it. It is deliberately not a single-file bind of
-`config.yml`.
+points Frigate at `/config-src/frigate.yml`. It is deliberately not a single-file
+bind of `frigate.yml`.
 
-Docker resolves a single-file bind to an inode once, at container creation.
-`op inject -f` *replaces* the file rather than rewriting it in place, so the
-container goes on reading the old, unlinked inode — and a restart does not
-rebind it, only a full recreate does. Every config-only deploy went green and
-changed nothing. A directory bind resolves each lookup at access time.
+Docker resolves a single-file bind to an inode once, at container creation, so
+an atomic replace (such as `git pull` rewriting a modified file) leaves the
+container reading the old, unlinked inode until a full recreate. Frigate also
+writes `.runtime_state.json.lock` beside `CONFIG_FILE`, which requires the
+directory itself to be writable. A directory bind solves both.
 
 `/config` can't hold the config instead: that's the data dir bind
 (`frigate.db`, `model_cache`, jwt secret).

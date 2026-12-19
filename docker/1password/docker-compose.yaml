@@ -7,7 +7,8 @@ services:
     network_mode: host
     restart: unless-stopped
     volumes:
-      - "./1password-credentials.json:/home/opuser/.op/1password-credentials.json"
+      # Rendered by sops-nix on docker-01 (grutamu/homelab-iac) with mode 0444.
+      - "/run/secrets/onepassword_credentials_json:/home/opuser/.op/1password-credentials.json:ro"
       - "data:/home/opuser/.op/data"
   onepassword-connect-sync:
     container_name: onepassword-connect-sync
@@ -17,7 +18,7 @@ services:
     network_mode: host
     restart: unless-stopped
     volumes:
-      - "./1password-credentials.json:/home/opuser/.op/1password-credentials.json"
+      - "/run/secrets/onepassword_credentials_json:/home/opuser/.op/1password-credentials.json:ro"
       - "data:/home/opuser/.op/data"
 volumes:
   data:
