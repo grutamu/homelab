@@ -7,6 +7,25 @@
 let
   cfg = config.homelab.storage.backups;
 
+  # Helper to render one rclone sync invocation.
+  mkRcloneCmd =
+    {
+      sourcePath,
+      destination,
+      extraArgs ? [ ],
+    }:
+    ''
+      ${pkgs.rclone}/bin/rclone sync \
+        --config "${cfg.rcloneConfigFile}" \
+        --transfers 16 \
+        --stats 60s \
+        --stats-one-line \
+        --log-level INFO \
+        ${lib.escapeShellArgs extraArgs} \
+        "${sourcePath}" \
+        "${destination}"
+    '';
+
   # Helper to build an rclone sync systemd service + timer with failure alerting.
   mkSyncJob =
     {
@@ -16,7 +35,15 @@ let
       sourcePath,
       destination,
       extraArgs ? [ ],
+      extraSyncs ? [ ],
     }:
+    let
+      syncs = [
+        {
+          inherit sourcePath destination extraArgs;
+        }
+      ] ++ extraSyncs;
+    in
     {
       service = {
         inherit description;
@@ -34,15 +61,7 @@ let
         };
         script = ''
           set -euo pipefail
-          exec ${pkgs.rclone}/bin/rclone sync \
-            --config "${cfg.rcloneConfigFile}" \
-            --transfers 16 \
-            --stats 60s \
-            --stats-one-line \
-            --log-level INFO \
-            ${lib.escapeShellArgs extraArgs} \
-            "${sourcePath}" \
-            "${destination}"
+          ${lib.concatMapStringsSep "\n" mkRcloneCmd syncs}
         '';
       };
 
@@ -71,6 +90,17 @@ let
     "/backups/**"
     "--include"
     "/apps/**"
+    "--include"
+    "/media/media/mvd-family-videos/**"
+    "--include"
+    "/media/media/wedding/**"
+  ];
+
+  hddPersonalVideoIncludeArgs = [
+    "--include"
+    "/mvd-family-videos/**"
+    "--include"
+    "/wedding/**"
   ];
 
   b2Args = [
@@ -91,10 +121,17 @@ let
 
     "rclone-sync-hdd-chame" = mkSyncJob {
       name = "rclone-sync-hdd-chame";
-      description = "Daily rclone sync of hdd-pool/backups to offsite nas-01 (ChaMe NAS S3)";
+      description = "Daily rclone sync of hdd-pool backups & personal videos to offsite nas-01 (ChaMe NAS S3)";
       schedule = "*-*-* 02:00:00";
       sourcePath = "/mnt/hdd-pool/backups";
       destination = cfg.targets.hddChame;
+      extraSyncs = [
+        {
+          sourcePath = "/mnt/hdd-pool/media/media";
+          destination = cfg.targets.hddMediaChame;
+          extraArgs = hddPersonalVideoIncludeArgs;
+        }
+      ];
     };
 
     "rclone-sync-ssd-b2" = mkSyncJob {
@@ -108,7 +145,7 @@ let
 
     "rclone-sync-hdd-b2" = mkSyncJob {
       name = "rclone-sync-hdd-b2";
-      description = "Weekly rclone sync of hdd-pool backups & apps to Backblaze B2";
+      description = "Weekly rclone sync of hdd-pool backups, apps & personal videos to Backblaze B2";
       schedule = "Sun *-*-* 03:00:00";
       sourcePath = "/mnt/hdd-pool";
       destination = cfg.targets.hddB2;
@@ -133,6 +170,10 @@ in
       hddChame = lib.mkOption {
         type = lib.types.str;
         default = "chame:truenas/hdd-pool";
+      };
+      hddMediaChame = lib.mkOption {
+        type = lib.types.str;
+        default = "chame:truenas/hdd-pool-media";
       };
       ssdB2 = lib.mkOption {
         type = lib.types.str;

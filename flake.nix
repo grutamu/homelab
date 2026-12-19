@@ -1,5 +1,5 @@
 {
-  description = "Homelab IaC: Proxmox VMs (OpenTofu) + NixOS Flakes (storage & Docker hosts)";
+  description = "Homelab IaC: Proxmox VMs (OpenTofu) + NixOS Flakes";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
@@ -26,8 +26,8 @@
     let
       system = "x86_64-linux";
 
-      mkHostWith =
-        hostPath: extraModules:
+      mkHost =
+        hostPath:
         nixpkgs.lib.nixosSystem {
           inherit system;
           specialArgs = { inherit inputs self; };
@@ -39,47 +39,22 @@
             ./nix/modules/common/monitoring.nix
             ./nix/modules/common/ups.nix
             hostPath
-          ]
-          ++ extraModules;
+          ];
         };
-
-      mkHost = hostPath: mkHostWith hostPath [ ];
     in
     {
       nixosConfigurations = {
-        # Production ZFS storage VM (TrueNAS replacement; formerly nas-home).
-        # Not to be confused with the offsite nas-01 Tailscale peer at 100.126.242.19.
+        # ZFS storage host (192.168.99.10). Distinct from offsite Tailscale peer nas-01 (100.126.242.19).
         nas = mkHost ./nix/hosts/nas;
 
-        # Lightweight throwaway VM with virtual ZFS disks for end-to-end testing
-        nas-test = mkHost ./nix/hosts/nas-test;
-
-        # Docker host for the homelab-docker Compose stacks (replaces Ubuntu
-        # docker01, VM 102); see docs/docker-01-cutover-plan.md
+        # Docker host for the homelab-docker Compose stacks (192.168.99.41).
         docker-01 = mkHost ./nix/hosts/docker-01;
 
-        # Same host at 192.168.99.49 with UPS shutdown in dry-run, built next to
-        # the live Ubuntu VM before cutover. Deploy with `make deploy-docker-01-staging`.
-        docker-01-staging = mkHostWith ./nix/hosts/docker-01 [ { homelab.docker01.staging = true; } ];
-
-        # Tailscale subnet router (192.168.10.0/24, 192.168.99.0/24) and exit node
-        # at 192.168.99.20 / 100.83.201.23 (replaces Debian VM 103).
+        # Tailscale subnet router (192.168.10.0/24, 192.168.99.0/24) and exit node (192.168.99.20).
         tailscale-home = mkHost ./nix/hosts/tailscale-home;
 
-        # Same host at 192.168.99.29 with UPS dry-run and no Tailscale routing flags,
-        # built next to Debian VM 103 before cutover.
-        tailscale-home-staging = mkHostWith ./nix/hosts/tailscale-home [
-          { homelab.tailscaleHome.staging = true; }
-        ];
-
-        # AdGuard Home DNS server at 192.168.99.5 / 100.95.31.52 (replaces Alpine LXC 100).
+        # AdGuard Home DNS server (192.168.99.5 / 100.95.31.52).
         adguard = mkHost ./nix/hosts/adguard;
-
-        # Same host at 192.168.99.59 with UPS dry-run and no Tailscale set flags,
-        # built next to Alpine LXC 100 before cutover.
-        adguard-staging = mkHostWith ./nix/hosts/adguard [
-          { homelab.adguard.staging = true; }
-        ];
       };
     };
 }

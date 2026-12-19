@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Give root on a freshly booted NixOS installer ISO an SSH key, with no console
-# and no password. This is how nas and nas-test were installed.
+# and no password.
 #
 # The installer auto-logs in as `nixos` on tty1 but accepts no SSH logins until
 # someone sets a password or adds a key. Through pve-01's QMP socket this types

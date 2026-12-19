@@ -2,35 +2,20 @@
 # shellcheck disable=SC2016 # Remote SSH payloads intentionally expand on the target host.
 set -euo pipefail
 
-# Verification suite for the NixOS Docker host (docker-01).
+# Verification suite for the production NixOS Docker host (docker-01).
+# Checks host plumbing, Intel Arc A310 GPU passthrough, Tailscale identity,
+# and every deployed homelab-docker stack, endpoint, scrape target, and log stream.
 #
-#   MODE=staging     The staged VM (192.168.99.49) while Ubuntu docker01 still
-#                    runs production. Checks host plumbing with throwaway
-#                    containers, networks and volumes, removes them afterwards,
-#                    and never starts a homelab-docker stack.
-#   MODE=production  After cutover (192.168.99.41): the same plumbing checks
-#                    plus the GPU, the migrated Tailscale identity, and every
-#                    deployed stack, endpoint, scrape target and log stream.
-#
-# Usage: make test-docker-01-staging | make test-docker-01
-# Uses file keys only (no 1Password agent): ~/.ssh/truenas is the
-# claude-truenas key authorized for root in nix/modules/common/base.nix.
+# Usage: make test-docker-01
+# Uses file keys only (no 1Password agent): ~/.ssh/truenas is authorized for root in base.nix.
 
-MODE="${MODE:-staging}"
-case "$MODE" in
-  staging) DEFAULT_IP=192.168.99.49 ;;
-  production) DEFAULT_IP=192.168.99.41 ;;
-  *) echo "MODE must be staging or production" >&2; exit 2 ;;
-esac
-DOCKER_HOST_IP="${DOCKER_HOST_IP:-$DEFAULT_IP}"
+DOCKER_HOST_IP="${DOCKER_HOST_IP:-192.168.99.41}"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/truenas}"
 PVE_HOST="${PVE_HOST:-192.168.99.210}"
 PVE_KEY="${PVE_KEY:-$HOME/.ssh/pve01}"
 TAILSCALE_IP="${TAILSCALE_IP:-100.79.25.97}"
 TEST_IMAGE="${TEST_IMAGE:-alpine:3.21}"
-# Ubuntu docker01's ed25519 host key, carried over at install time.
 EXPECTED_HOSTKEY_FP="${EXPECTED_HOSTKEY_FP:-SHA256:PncHwUfU6KVzrJQY/o4k9S8PBk2ygvTqQ4lOsdmUhEA}"
-# Identities that must survive the move (baseline in ~/docker01-before.txt, 2026-12-13).
 EXPECTED_PLEX_ID="${EXPECTED_PLEX_ID:-ab89139b5031c29fa8676e95e53d77faae7d0014}"
 EXPECTED_SYNCTHING_ID="${EXPECTED_SYNCTHING_ID:-VRBCD3V-CMVEJG5-I2DTPVG-ECMBTU3-IRVDPO5-2C4JTPD-67TD3WD-CISBRQ2}"
 
@@ -187,7 +172,6 @@ t_bridges() {
 t_nfs_volume() {
   docker rm -f verify-nfs >/dev/null 2>&1 || true
   docker volume rm -f verify-nfs >/dev/null 2>&1 || true
-  # Same driver_opts as the stacks, plus ro.
   docker volume create --driver local --opt type=nfs \
     --opt o=addr=truenas.calzone.zone,nolock,soft,nfsvers=4.2,nconnect=4,noatime,ro \
     --opt device=:/mnt/hdd-pool/media verify-nfs >/dev/null
@@ -197,48 +181,25 @@ t_nfs_volume() {
   opts=$(findmnt -no OPTIONS "$mp")
   [[ "$opts" == *vers=4.2* && "$opts" == *nconnect=4* ]] || { echo "NFS options: $opts" >&2; return 1; }
   [[ -n "$(docker exec verify-nfs ls /media)" ]]
-  # node_exporter must statfs() it through /var/lib/docker (0710): series present, no error.
   sleep 1
   curl -s localhost:9100/metrics | grep '^node_filesystem_device_error' | grep -F "mountpoint=\"$mp\"" | grep -q ' 0$'
-}
-
-t_hostnet_listener_start() {
-  docker rm -f verify-hostnet >/dev/null 2>&1 || true
-  docker run -d --name verify-hostnet --network host "$TEST_IMAGE" \
-    sh -c 'apk add -q --no-cache busybox-extras >/dev/null && exec httpd -f -p 17070' >/dev/null
-  for _ in $(seq 1 30); do
-    curl -s -o /dev/null http://127.0.0.1:17070/ && return 0
-    sleep 1
-  done
-  return 1
-}
-
-t_hostnet_listener_stop() {
-  docker rm -f verify-hostnet >/dev/null 2>&1 || true
 }
 
 t_ups() {
   upsc rack-ups@192.168.99.204:3493 ups.status 2>/dev/null | grep -qE 'OL|OB'
   systemctl is-active --quiet upsmon.service
-  if [[ "$MODE" == staging ]]; then
-    grep -q DRY-RUN /etc/nut/upsmon.conf
-  elif grep -q DRY-RUN /etc/nut/upsmon.conf; then
-    echo "upsmon is still in dry-run (isStaging = true?)" >&2
-    return 1
-  fi
 }
 
 t_alerts() {
   command -v homelab-notify >/dev/null
   [[ "$(systemctl show docker.service -p OnFailure --value)" == *homelab-notify-failure@* ]]
   if [[ "${SEND_TEST_ALERT:-0}" == 1 ]]; then
-    homelab-notify info "docker-01 verification" "Test alert from tests/verify_docker.sh (MODE=$MODE)"
+    homelab-notify info "docker-01 verification" "Test alert from tests/verify_docker.sh"
   fi
 }
 
 t_tailscale() {
   systemctl is-active --quiet tailscaled.service
-  [[ "$MODE" == production ]] || return 0
   st=$(tailscale status --json)
   jq -e --arg ip "$TAILSCALE_IP" '.Self.TailscaleIPs | index($ip)' <<< "$st" >/dev/null
   [[ "$(jq -r .Self.HostName <<< "$st")" == docker-01 ]]
@@ -365,8 +326,8 @@ EOF
 
 remote() {
   local prelude
-  prelude=$(printf 'MODE=%q\nEXPECT_IP=%q\nTAILSCALE_IP=%q\nTEST_IMAGE=%q\nSEND_TEST_ALERT=%q\nEXPECTED_PLEX_ID=%q\nEXPECTED_SYNCTHING_ID=%q\n' \
-    "$MODE" "$DOCKER_HOST_IP" "$TAILSCALE_IP" "$TEST_IMAGE" "${SEND_TEST_ALERT:-0}" "$EXPECTED_PLEX_ID" "$EXPECTED_SYNCTHING_ID")
+  prelude=$(printf 'EXPECT_IP=%q\nTAILSCALE_IP=%q\nTEST_IMAGE=%q\nSEND_TEST_ALERT=%q\nEXPECTED_PLEX_ID=%q\nEXPECTED_SYNCTHING_ID=%q\n' \
+    "$DOCKER_HOST_IP" "$TAILSCALE_IP" "$TEST_IMAGE" "${SEND_TEST_ALERT:-0}" "$EXPECTED_PLEX_ID" "$EXPECTED_SYNCTHING_ID")
   "${SSH_D[@]}" "${prelude}"$'\n'"${LIB}"$'\n'"$1"
 }
 
@@ -380,10 +341,10 @@ host_key_matches() {
   [[ "$fp" == "$EXPECTED_HOSTKEY_FP" ]] || { echo "host key $fp, expected $EXPECTED_HOSTKEY_FP" >&2; return 1; }
 }
 
-echo "=== docker-01 verification (MODE=$MODE, host $DOCKER_HOST_IP) ==="
+echo "=== docker-01 verification (host $DOCKER_HOST_IP) ==="
 
 echo "=== 1. Host identity, disks, units ==="
-run_test "SSH host key is Ubuntu docker01's (carried over)" host_key_matches
+run_test "SSH ed25519 host key matches expected fingerprint" host_key_matches
 run_test "Hostname docker-01, NixOS 26.11, $DOCKER_HOST_IP on the en* NIC only" remote t_identity
 run_test "No failed systemd units" remote t_units
 run_test "Split disks: / and /docker-data on separate ext4 devices; docker requires the mount; zram + swapfile" remote t_disks
@@ -397,44 +358,36 @@ echo "=== 3. Docker Engine, networking and firewall ==="
 run_test "Docker: overlay2 (no containerd snapshotter), json-file logs, systemd cgroups, live-restore, compose + buildx, weekly prune" remote t_docker_engine
 run_test "networkd leaves veths unmanaged; bridge container reaches node_exporter via host-gateway:9100" remote t_bridges
 run_test "node_exporter :9100 reachable from VLAN 99 (pve-01)" on_pve 'curl -sf -m 5 "http://$TARGET:9100/metrics" | grep -q ^node_uname_info'
-if [[ "$MODE" == staging ]]; then
-  run_test "Host-network listener starts (stand-in for 1Password Connect)" remote t_hostnet_listener_start
-  run_test "Host-network ports are firewalled from the LAN (pve-01 cannot reach :17070)" on_pve '! curl -s -m 3 -o /dev/null "http://$TARGET:17070/"'
-  remote t_hostnet_listener_stop || true
-else
-  run_test "1Password Connect :7070 is firewalled from the LAN" on_pve '! curl -s -m 3 -o /dev/null "http://$TARGET:7070/heartbeat"'
-fi
+run_test "1Password Connect :7070 is firewalled from the LAN" on_pve '! curl -s -m 3 -o /dev/null "http://$TARGET:7070/heartbeat"'
 
 echo "=== 4. NFSv4.2 Docker volumes ==="
 run_test "local-driver NFS volume from nas mounts with vers=4.2,nconnect=4 and node_exporter can statfs it" remote t_nfs_volume
 
 echo "=== 5. UPS, alerts, Tailscale ==="
-run_test "NUT reads rack-ups; upsmon $([[ $MODE == staging ]] && echo 'in dry-run' || echo 'armed')" remote t_ups
+run_test "NUT reads rack-ups; upsmon armed" remote t_ups
 run_test "homelab-notify present and wired to docker.service OnFailure" remote t_alerts
-run_test "tailscaled running$([[ $MODE == production ]] && echo ", node is docker-01 at $TAILSCALE_IP with Tailscale SSH")" remote t_tailscale
+run_test "tailscaled running, node is docker-01 at $TAILSCALE_IP with Tailscale SSH" remote t_tailscale
 
-if [[ "$MODE" == production ]]; then
-  echo "=== 6. Intel Arc A310 ==="
-  run_test "Arc A310 on i915 with GuC firmware, render GID 993, VA-API HEVC" remote t_gpu_host
-  run_test "immich (uid 1000 + group 993), plex and frigate (OpenVINO detector) can use the GPU" remote t_gpu_containers
+echo "=== 6. Intel Arc A310 ==="
+run_test "Arc A310 on i915 with GuC firmware, render GID 993, VA-API HEVC" remote t_gpu_host
+run_test "immich (uid 1000 + group 993), plex and frigate (OpenVINO detector) can use the GPU" remote t_gpu_containers
 
-  echo "=== 7. Stacks ==="
-  run_test "1Password Connect heartbeat and op vault list" remote t_connect
-  run_test "Every deploy.sh stack (and github-runner) has running containers" remote t_stacks
-  run_test "No restarting, unhealthy or non-zero-exited containers" remote t_container_health
-  run_test "proxy is 172.19.0.0/16 (cliproxyapi trusts it) and mcp-servers is 172.30.100.0/24" remote t_networks
-  run_test "All 10 NFS volume mounts are NFSv4.2 and healthy in node_exporter" remote t_nfs_mounts
-  run_test "Every Traefik route answers with a valid certificate; Plex :32400 answers" remote t_endpoints
-  run_test "Plex server identity and Syncthing device ID unchanged from the Ubuntu baseline" remote t_identities
-  run_test "Prometheus: all targets up (except flapping gpu-host-llama/qengine), node_exporter is docker-01, no failing probes" remote t_prometheus
-  run_test "Loki receiving docker-01 journal + container logs and nas syslog" remote t_loki
-  run_test "GitHub runner listening and able to fetch the repo" remote t_runner
-  run_test "Tailscale SSH reaches docker-01 at $TAILSCALE_IP" \
-    ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none "root@$TAILSCALE_IP" '[ "$(hostname)" = docker-01 ]'
-fi
+echo "=== 7. Stacks ==="
+run_test "1Password Connect heartbeat and op vault list" remote t_connect
+run_test "Every deploy.sh stack (and github-runner) has running containers" remote t_stacks
+run_test "No restarting, unhealthy or non-zero-exited containers" remote t_container_health
+run_test "proxy is 172.19.0.0/16 (cliproxyapi trusts it) and mcp-servers is 172.30.100.0/24" remote t_networks
+run_test "All 10 NFS volume mounts are NFSv4.2 and healthy in node_exporter" remote t_nfs_mounts
+run_test "Every Traefik route answers with a valid certificate; Plex :32400 answers" remote t_endpoints
+run_test "Plex server identity and Syncthing device ID match expected values" remote t_identities
+run_test "Prometheus: all targets up (except flapping gpu-host-llama/qengine), node_exporter is docker-01, no failing probes" remote t_prometheus
+run_test "Loki receiving docker-01 journal + container logs and nas syslog" remote t_loki
+run_test "GitHub runner listening and able to fetch the repo" remote t_runner
+run_test "Tailscale SSH reaches docker-01 at $TAILSCALE_IP" \
+  ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none "root@$TAILSCALE_IP" '[ "$(hostname)" = docker-01 ]'
 
 echo ""
 echo "========================================"
-echo "Verification complete (MODE=$MODE): ${PASS_COUNT} passed, ${FAIL_COUNT} failed."
+echo "Verification complete: ${PASS_COUNT} passed, ${FAIL_COUNT} failed."
 echo "========================================"
 (( FAIL_COUNT == 0 ))

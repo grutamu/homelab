@@ -1,15 +1,8 @@
 keys:
   - &admin_workstation age18eq03zl3v2wcxmk8ugypcluj4eu8hv2vjgt97kqtf694c38gd9vs02y2tj
   - &nas age1ggcag4x6svqclsjd7lkjnft7j4jca6dch4h6emmr85ehqn4cmq8qgkry2m
-  - &nas_test age1fpgt6y4c85n8x30t7fl922rure4ugj74lxjyglm650fwut74fq5s87l88k
-  # Derived (ssh-to-age) from Ubuntu docker01's /etc/ssh/ssh_host_ed25519_key,
-  # which is copied onto the NixOS host at install time.
   - &docker_01 age1apdj27udcryr6h905wy236nq9xtm5gz2cel9kgcr3rtg3yz6eqhqr893sr
-  # Derived (ssh-to-age) from Debian tailscale-home (VM 103)'s /etc/ssh/ssh_host_ed25519_key,
-  # which is copied onto the NixOS host at install time.
   - &tailscale_home age10f7e8sn8vuhtuq4lypvvehdq33q7zp54g786seqj30eusw7vlp3scccgvy
-  # Derived (ssh-to-age) from Alpine adguard (LXC 100)'s /etc/ssh/ssh_host_ed25519_key,
-  # which is copied onto the NixOS host at install time.
   - &adguard age17ksyvfvpp7nkxn8lc7vdpvpndhjmq8swu5j0y9kn973zt290te8slctzhp
 creation_rules:
   - path_regex: secrets/tofu\.yaml$
@@ -21,11 +14,6 @@ creation_rules:
       - age:
           - *admin_workstation
           - *nas
-  - path_regex: secrets/nas-test\.yaml$
-    key_groups:
-      - age:
-          - *admin_workstation
-          - *nas_test
   - path_regex: secrets/docker-01\.yaml$
     key_groups:
       - age:

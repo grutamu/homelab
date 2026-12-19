@@ -2,18 +2,22 @@
 # shellcheck disable=SC2016 # Remote SSH payloads intentionally expand on the target host.
 set -euo pipefail
 
-# End-to-end integration test suite for the NixOS storage host (nas-test).
-# Verifies ZFS pools & features, sops-nix secrets, SMB auth & ownership,
-# NFSv4 mounts & export hardening, Sanoid snapshots, all 4 rclone jobs,
-# Discord webhook alerts, NUT UPS reachability, and Prometheus exporters.
+# Read-only verification suite for the production NixOS storage host (nas).
+# Verifies OS/network identity, ZFS pools & features, sops-nix secrets, SMB/NFS
+# configuration, Sanoid snapshot policy, rclone/Scrutiny timers, NUT UPS,
+# Tailscale, and Prometheus exporters without mutating production data.
+#
+# Usage: make test-nas
 
-NAS_HOST="${NAS_HOST:-192.168.99.19}"
+NAS_HOST="${NAS_HOST:-192.168.99.10}"
 PVE_HOST="${PVE_HOST:-192.168.99.210}"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/truenas}"
 PVE_KEY="${PVE_KEY:-$HOME/.ssh/pve01}"
 
-SSH_NAS=(ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i "$SSH_KEY" "root@${NAS_HOST}")
-SSH_PVE=(ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i "$PVE_KEY" "root@${PVE_HOST}")
+SSH_NAS=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none -o IdentitiesOnly=yes
+  -o StrictHostKeyChecking=accept-new -i "$SSH_KEY" "root@${NAS_HOST}")
+SSH_PVE=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none -o IdentitiesOnly=yes
+  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i "$PVE_KEY" "root@${PVE_HOST}")
 
 PASS_COUNT=0
 FAIL_COUNT=0
@@ -38,39 +42,64 @@ run_test() {
   fi
 }
 
-echo "=== 1. ZFS Version, Pool Import & Mountpoints ==="
-run_test "OpenZFS version is >= 2.3 (supports feature@fast_dedup)" "${SSH_NAS[@]}" '
-  ver=$(zfs --version | head -n1 | grep -oE "[0-9]+\.[0-9]+")
+on_nas() {
+  "${SSH_NAS[@]}" "set -euo pipefail"$'\n'"$1"
+}
+
+on_pve() {
+  "${SSH_PVE[@]}" "set -euo pipefail"$'\n'"$1"
+}
+
+echo "=== nas verification (host ${NAS_HOST}) ==="
+
+echo "=== 1. OS, Network & Systemd ==="
+run_test "Hostname nas.calzone.zone, static IP ${NAS_HOST}, default route" on_nas "
+  [[ \$(hostname) == nas ]]
+  [[ \$(hostname -f) == nas.calzone.zone ]]
+  addrs=\$(ip -4 -o addr show)
+  grep -q ' ${NAS_HOST}/24 ' <<< \"\$addrs\"
+  routes=\$(ip -4 route show default)
+  grep -q 'via 192.168.99.1 ' <<< \"\$routes\"
+"
+
+run_test "Zero failed systemd units" on_nas '
+  failed=$(systemctl list-units --state=failed --no-legend --no-pager)
+  [[ -z "$failed" ]] || { echo "$failed" >&2; exit 1; }
+'
+
+echo "=== 2. ZFS Version, Pool Health & Mountpoints ==="
+run_test "OpenZFS version >= 2.3 and feature@fast_dedup enabled/active on both pools" on_nas '
+  ver_line=$(zfs --version | head -n1)
+  ver=$(grep -oE "[0-9]+\.[0-9]+" <<< "$ver_line" | head -n1)
   major=${ver%%.*}; minor=${ver#*.}
   (( major > 2 || (major == 2 && minor >= 3) ))
-'
-
-run_test "hdd-pool and ssd-pool imported automatically and ONLINE" "${SSH_NAS[@]}" '
-  [[ "$(zpool list -H -o health hdd-pool)" == "ONLINE" ]]
-  [[ "$(zpool list -H -o health ssd-pool)" == "ONLINE" ]]
-'
-
-run_test "Pools have feature@fast_dedup enabled/active and /mnt/* mountpoints" "${SSH_NAS[@]}" '
   for p in hdd-pool ssd-pool; do
     state=$(zpool get -H -o value feature@fast_dedup "$p")
-    [[ "$state" == "enabled" || "$state" == "active" ]]
-    [[ "$(zfs get -H -o value mountpoint "$p")" == "/mnt/$p" ]]
+    [[ "$state" == "enabled" || "$state" == "active" ]] || { echo "$p feature@fast_dedup=$state" >&2; exit 1; }
   done
 '
 
-echo "=== 2. sops-nix Secrets & Rendered Templates ==="
-run_test "sops-nix decrypted all secrets and rendered 0400 rclone.conf" "${SSH_NAS[@]}" '
-  for s in discord_webhook_url smb_veeam_password smb_zbardwell_password nut_observer_password test_rclone_token; do
-    [[ -s "/run/secrets/$s" ]]
+run_test "hdd-pool and ssd-pool are ONLINE with /mnt/* mountpoints" on_nas '
+  for p in hdd-pool ssd-pool; do
+    health=$(zpool list -H -o health "$p")
+    [[ "$health" == "ONLINE" ]] || { echo "$p health=$health" >&2; exit 1; }
+    mp=$(zfs get -H -o value mountpoint "$p")
+    [[ "$mp" == "/mnt/$p" ]] || { echo "$p mountpoint=$mp" >&2; exit 1; }
+  done
+'
+
+echo "=== 3. sops-nix Secrets & Rendered Templates ==="
+run_test "sops-nix decrypted all secrets and rendered 0400 rclone.conf" on_nas '
+  for s in discord_webhook_url smb_passdb_hashes nut_observer_password chame_s3_access_key chame_s3_secret_key b2_account b2_key; do
+    [[ -s "/run/secrets/$s" ]] || { echo "missing secret: $s" >&2; exit 1; }
   done
   rconf="/run/secrets/rendered/rclone.conf"
   [[ -s "$rconf" ]]
   [[ "$(stat -c %a "$rconf")" == "400" ]]
-  grep -q "sops-template-verified-ok" "$rconf"
 '
 
-echo "=== 3. Core Services & Timers ==="
-run_test "Core services active (smbd, wsdd, avahi, nfs, zed, tailscale, guest-agent, exporters)" "${SSH_NAS[@]}" '
+echo "=== 4. Core Services, Timers & Snapshot Policy ==="
+run_test "Core services active (smbd, wsdd, avahi, nfs, zed, smartd, tailscale, syslog, upsmon, guest-agent, exporters)" on_nas '
   for svc in \
     samba-smbd.service \
     samba-sync-passwords.service \
@@ -78,16 +107,20 @@ run_test "Core services active (smbd, wsdd, avahi, nfs, zed, tailscale, guest-ag
     avahi-daemon.service \
     nfs-server.service \
     zfs-zed.service \
+    smartd.service \
     tailscaled.service \
+    syslog.service \
+    upsmon.service \
     qemu-guest-agent.service \
     prometheus-node-exporter.service \
-    prometheus-zfs-exporter.service
+    prometheus-zfs-exporter.service \
+    prometheus-smartctl-exporter.service
   do
     systemctl is-active --quiet "$svc" || { echo "inactive: $svc" >&2; exit 1; }
   done
 '
 
-run_test "Timers active (sanoid, zfs-scrub, zfs-trim, scrutiny-collector, 4x rclone)" "${SSH_NAS[@]}" '
+run_test "Timers active (sanoid, zfs-scrub, zfs-trim, scrutiny-collector, 4x rclone)" on_nas '
   for t in \
     sanoid.timer \
     zfs-scrub.timer \
@@ -102,94 +135,7 @@ run_test "Timers active (sanoid, zfs-scrub, zfs-trim, scrutiny-collector, 4x rcl
   done
 '
 
-echo "=== 4. SMB Authentication, Isolation & Disk Ownership ==="
-run_test "testparm validates smb.conf cleanly" "${SSH_NAS[@]}" 'testparm -s >/dev/null 2>&1'
-
-run_test "SMB zbardwell read/write on nas-data (3001:3001) & consume (1000:1000), denied on veeam" "${SSH_NAS[@]}" '
-  pass=$(tr -d "\r\n" < /run/secrets/smb_zbardwell_password)
-  tmpf=$(mktemp)
-  echo "smb-test-payload" > "$tmpf"
-  trap "rm -f $tmpf" EXIT
-
-  # Allowed: nas-data -> owned by 3001:3001
-  smbclient //127.0.0.1/nas-data -U "zbardwell%$pass" -c "put $tmpf .verify_nas_data" >/dev/null
-  [[ "$(stat -c %u:%g /mnt/ssd-pool/nas-data/.verify_nas_data)" == "3001:3001" ]]
-  smbclient //127.0.0.1/nas-data -U "zbardwell%$pass" -c "del .verify_nas_data" >/dev/null
-
-  # Allowed: consume -> forced to 1000:1000 for Paperless compatibility
-  smbclient //127.0.0.1/consume -U "zbardwell%$pass" -c "put $tmpf .verify_consume" >/dev/null
-  [[ "$(stat -c %u:%g /mnt/ssd-pool/apps/paperless/consume/.verify_consume)" == "1000:1000" ]]
-  smbclient //127.0.0.1/consume -U "zbardwell%$pass" -c "del .verify_consume" >/dev/null
-
-  # Denied: veeam
-  if smbclient //127.0.0.1/veeam -U "zbardwell%$pass" -c "ls" >/dev/null 2>&1; then
-    echo "zbardwell unexpectedly accessed veeam" >&2
-    exit 1
-  fi
-'
-
-run_test "SMB veeam read/write on veeam (3000:3000), denied on nas-data & consume" "${SSH_NAS[@]}" '
-  pass=$(tr -d "\r\n" < /run/secrets/smb_veeam_password)
-  tmpf=$(mktemp)
-  echo "veeam-test-payload" > "$tmpf"
-  trap "rm -f $tmpf" EXIT
-
-  smbclient //127.0.0.1/veeam -U "veeam%$pass" -c "put $tmpf .verify_veeam" >/dev/null
-  [[ "$(stat -c %u:%g /mnt/hdd-pool/backups/veeam/.verify_veeam)" == "3000:3000" ]]
-  smbclient //127.0.0.1/veeam -U "veeam%$pass" -c "del .verify_veeam" >/dev/null
-
-  if smbclient //127.0.0.1/nas-data -U "veeam%$pass" -c "ls" >/dev/null 2>&1; then
-    echo "veeam unexpectedly accessed nas-data" >&2
-    exit 1
-  fi
-'
-
-run_test "SMB rejects anonymous/guest access on all shares" "${SSH_NAS[@]}" '
-  for share in nas-data consume veeam; do
-    if smbclient "//127.0.0.1/$share" -N -c "ls" >/dev/null 2>&1; then
-      echo "anonymous unexpectedly accessed $share" >&2
-      exit 1
-    fi
-  done
-'
-
-echo "=== 5. NFS Exports Hardening & Live NFSv4 Mount from Proxmox ==="
-run_test "All 9 NFS exports present with zero wildcard (*) entries" "${SSH_NAS[@]}" '
-  out=$(exportfs -v)
-  for p in \
-    /mnt/hdd-pool/media \
-    /mnt/hdd-pool/backups/proxmox \
-    /mnt/hdd-pool/backups/docker01 \
-    /mnt/hdd-pool/apps/minio \
-    /mnt/hdd-pool/backups/homeassistant \
-    /mnt/ssd-pool/frigate \
-    /mnt/ssd-pool/apps/paperless \
-    /mnt/ssd-pool/apps/paperless/consume \
-    /mnt/ssd-pool/photos
-  do
-    grep -qE "^${p}([[:space:]]|$)" <<< "$out" || { echo "missing export: $p" >&2; exit 1; }
-  done
-  if grep -qE "[[:space:]]\*\(" <<< "$out"; then
-    echo "found wildcard NFS export" >&2
-    exit 1
-  fi
-'
-
-run_test "Live NFSv4 mount + read/write from pve-01 (192.168.99.210)" "${SSH_PVE[@]}" "
-  set -euo pipefail
-  mnt=/tmp/verify-nas-test-nfs
-  mkdir -p \"\$mnt\"
-  trap 'umount \"\$mnt\" 2>/dev/null || true; rmdir \"\$mnt\" 2>/dev/null || true' EXIT
-  mount -t nfs4 -o soft,timeo=30,retrans=2 ${NAS_HOST}:/mnt/hdd-pool/backups/proxmox \"\$mnt\"
-  echo 'pve-nfs-ok' > \"\$mnt/.pve_verify\"
-  [[ \"\$(cat \"\$mnt/.pve_verify\")\" == 'pve-nfs-ok' ]]
-  rm -f \"\$mnt/.pve_verify\"
-"
-
-echo "=== 6. Sanoid Automated Snapshots & Exclusions ==="
-run_test "Sanoid snapshots protected datasets and excludes frigate & media" "${SSH_NAS[@]}" '
-  systemctl start sanoid.service
-  while systemctl is-active --quiet sanoid.service; do sleep 0.2; done
+run_test "Sanoid snapshots present on protected datasets and absent on frigate & media" on_nas '
   snaps=$(zfs list -H -t snapshot -o name)
   for inc in ssd-pool/nas-data ssd-pool/photos ssd-pool/apps/paperless hdd-pool/backups/proxmox hdd-pool/backups/veeam; do
     grep -q "^${inc}@autosnap_" <<< "$snaps" || { echo "missing snapshot on $inc" >&2; exit 1; }
@@ -202,90 +148,57 @@ run_test "Sanoid snapshots protected datasets and excludes frigate & media" "${S
   done
 '
 
-echo "=== 7. All 4 rclone Backup Services & Include/Exclude Filters ==="
-run_test "All 4 rclone systemd services sync included data and exclude frigate & media" "${SSH_NAS[@]}" '
-  rm -rf /var/tmp/rclone-test
-  mkdir -p /var/tmp/rclone-test/{chame-ssd,chame-hdd,b2-ssd,b2-hdd}
-  echo "keep-nas"    > /mnt/ssd-pool/nas-data/verify.txt
-  echo "keep-photo"  > /mnt/ssd-pool/photos/verify.txt
-  echo "keep-app"    > /mnt/ssd-pool/apps/paperless/verify.txt
-  echo "skip-frig"   > /mnt/ssd-pool/frigate/excluded.txt
-  echo "keep-backup" > /mnt/hdd-pool/backups/proxmox/verify.txt
-  echo "keep-minio"  > /mnt/hdd-pool/apps/minio/verify.txt
-  echo "skip-media"  > /mnt/hdd-pool/media/excluded.txt
-
-  for job in rclone-sync-ssd-chame rclone-sync-hdd-chame rclone-sync-ssd-b2 rclone-sync-hdd-b2; do
-    systemctl start "${job}.service"
+echo "=== 5. SMB & NFS Exports ==="
+run_test "testparm validates smb.conf cleanly and anonymous access is rejected" on_nas '
+  testparm -s >/dev/null 2>&1
+  for share in nas-data consume veeam; do
+    if smbclient "//127.0.0.1/$share" -N -c "ls" >/dev/null 2>&1; then
+      echo "anonymous unexpectedly accessed $share" >&2
+      exit 1
+    fi
   done
-
-  # Verify included files arrived
-  [[ -f /var/tmp/rclone-test/chame-ssd/nas-data/verify.txt ]]
-  [[ -f /var/tmp/rclone-test/chame-ssd/photos/verify.txt ]]
-  [[ -f /var/tmp/rclone-test/chame-ssd/apps/paperless/verify.txt ]]
-  [[ -f /var/tmp/rclone-test/chame-hdd/proxmox/verify.txt ]]
-  [[ -f /var/tmp/rclone-test/b2-ssd/nas-data/verify.txt ]]
-  [[ -f /var/tmp/rclone-test/b2-hdd/backups/proxmox/verify.txt ]]
-  [[ -f /var/tmp/rclone-test/b2-hdd/apps/minio/verify.txt ]]
-
-  # Verify excluded datasets were NOT copied
-  [[ ! -e /var/tmp/rclone-test/chame-ssd/frigate ]]
-  [[ ! -e /var/tmp/rclone-test/b2-ssd/frigate ]]
-  [[ ! -e /var/tmp/rclone-test/b2-hdd/media ]]
 '
 
-echo "=== 8. Discord Alert Pipeline (homelab-notify + systemd OnFailure + ZED hook) ==="
-run_test "Alert webhook receives valid Discord embed JSON for direct, OnFailure, and ZED events" "${SSH_NAS[@]}" '
-  cat > /tmp/webhook_receiver.py << "PY"
-import http.server, json, sys
-received = []
-class H(http.server.BaseHTTPRequestHandler):
-    def do_POST(self):
-        length = int(self.headers.get("Content-Length", 0))
-        body = json.loads(self.rfile.read(length))
-        received.append(body)
-        with open("/tmp/webhook_received.json", "w") as f:
-            json.dump(received, f)
-        self.send_response(204)
-        self.end_headers()
-    def log_message(self, *args): pass
-http.server.HTTPServer(("127.0.0.1", 18080), H).serve_forever()
-PY
-  rm -f /tmp/webhook_received.json
-  python3 /tmp/webhook_receiver.py &
-  srv_pid=$!
-  trap "kill $srv_pid 2>/dev/null || true; rm -f /tmp/webhook_receiver.py /tmp/webhook_received.json" EXIT
-  sleep 0.5
-
-  # 1) Direct homelab-notify call
-  homelab-notify "warning" "Direct Test" "Verify direct webhook delivery"
-
-  # 2) Simulated systemd OnFailure handler
-  systemctl start "homelab-notify-failure@rclone-sync-ssd-b2.service"
-
-  # 3) Simulated ZED alert script invocation
-  zed_prog=$(grep "^ZED_EMAIL_PROG=" /etc/zfs/zed.d/zed.rc | cut -d= -f2- | tr -d "\"")
-  printf "pool: hdd-pool\nstate: DEGRADED\n" | "$zed_prog" -s "ZFS scrub_finish on hdd-pool" root
-
-  sleep 0.5
-  python3 - << "PY"
-import json
-data = json.load(open("/tmp/webhook_received.json"))
-assert len(data) == 3, f"expected 3 webhook payloads, got {len(data)}"
-titles = [d["embeds"][0]["title"] for d in data]
-assert any("Direct Test" in t for t in titles), titles
-assert any("Systemd unit failed" in t for t in titles), titles
-assert any("ZFS: ZFS scrub_finish" in t for t in titles), titles
-PY
+run_test "All 10 NFS exports present with zero wildcard (*) entries" on_nas '
+  out=$(exportfs -v)
+  for p in \
+    /mnt/hdd-pool/media \
+    /mnt/hdd-pool/backups/proxmox \
+    /mnt/hdd-pool/backups/docker01 \
+    /mnt/hdd-pool/apps/minio \
+    /mnt/hdd-pool/backups/homeassistant \
+    /mnt/ssd-pool/frigate \
+    /mnt/ssd-pool/apps/paperless \
+    /mnt/ssd-pool/apps/paperless/consume \
+    /mnt/ssd-pool/apps/syncthing \
+    /mnt/ssd-pool/photos
+  do
+    grep -qE "^${p}([[:space:]]|$)" <<< "$out" || { echo "missing export: $p" >&2; exit 1; }
+  done
+  if grep -qE "[[:space:]]\*\(" <<< "$out"; then
+    echo "found wildcard NFS export" >&2
+    exit 1
+  fi
 '
 
-echo "=== 9. NUT UPS Reachability & Prometheus Exporters ==="
-run_test "NUT client reads live status from rack-ups@192.168.99.204:3493" "${SSH_NAS[@]}" '
-  upsc rack-ups@192.168.99.204:3493 ups.status | grep -qE "OL|OB"
+echo "=== 6. Tailscale, NUT UPS, Alerts & Prometheus Exporters ==="
+run_test "Tailscale connected" on_nas '
+  [[ "$(tailscale status --json | jq -r .BackendState)" == "Running" ]]
 '
 
-run_test "Prometheus node (9100) and ZFS (9134) exporters serve metrics on VLAN 99" "${SSH_PVE[@]}" "
-  curl -sf http://${NAS_HOST}:9100/metrics | grep -q '^node_uname_info'
-  curl -sf http://${NAS_HOST}:9134/metrics | grep -q 'zfs_pool_health'
+run_test "NUT client reads live status from rack-ups and homelab-notify is present" on_nas '
+  ups_status=$(upsc rack-ups@192.168.99.204:3493 ups.status)
+  grep -qE "OL|OB" <<< "$ups_status"
+  command -v homelab-notify >/dev/null
+'
+
+run_test "Prometheus node (9100), ZFS (9134), and smartctl (9633) exporters serve metrics on VLAN 99" on_pve "
+  m9100=\$(curl -sf -m 10 http://${NAS_HOST}:9100/metrics)
+  grep -q '^node_uname_info' <<< \"\$m9100\"
+  m9134=\$(curl -sf -m 10 http://${NAS_HOST}:9134/metrics)
+  grep -q 'zfs_pool_health' <<< \"\$m9134\"
+  m9633=\$(curl -sf -m 20 http://${NAS_HOST}:9633/metrics)
+  grep -q '^smartctl_device' <<< \"\$m9633\"
 "
 
 echo ""

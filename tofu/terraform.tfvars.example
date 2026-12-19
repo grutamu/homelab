@@ -1,9 +1,8 @@
 # Example non-secret variable overrides for OpenTofu.
-# Copy to tofu/terraform.tfvars (gitignored) when changing toggles.
-#
-# nas and docker-01 defaults in variables.tf already describe the live
-# production VMs; do not set enable_nas = false or enable_docker_01 = false
-# (that destroys VM 105 or VM 106).
+# Copy to tofu/terraform.tfvars (gitignored) when overriding defaults,
+# e.g. attaching the NixOS installer ISO for disaster-recovery reinstalls.
 
-# Lightweight throwaway NixOS VM (VMID 950) with virtual ZFS test disks.
-enable_nas_test = false
+# nas_attach_iso            = false
+# docker_01_attach_iso      = false
+# tailscale_home_attach_iso = false
+# adguard_attach_iso        = false
