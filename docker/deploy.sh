@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Deploy one or all stacks with secrets injected from 1Password Connect.
 #
-# Secrets are injected at runtime via op run (no files written to disk).
-# Frigate is the only exception: its config.yml must be written to disk
-# because Frigate reads it directly as a file (not as environment variables).
+# All secrets are injected at runtime via `op run` (no secret files written to
+# disk). Every stack with secrets uses a `.env.tpl` file and `environment:`
+# passthrough.
 #
 # Usage:
 #   ./deploy.sh                         # pull latest and deploy all stacks
@@ -89,59 +89,8 @@ reload_prometheus() {
         wget -q -O- --post-data='' http://localhost:9090/-/reload >/dev/null
 }
 
-# The same class of problem as prometheus, one layer deeper. Frigate's config is
-# a bind mount, so editing it changes no part of the container spec, `compose
-# up -d` leaves the running container alone, and frigate reads the file once at
-# startup with no reload endpoint or signal. A config-only change deploys green
-# and does nothing.
-#
-# Until 2026-09-16 it was worse than inert. The config was bound as a single
-# *file*, which docker resolves to an inode at container creation, and the
-# `op inject -f` below replaces the file rather than rewriting it in place. The
-# container went on reading the old, unlinked inode, so a config change could
-# not take effect even across a restart — only a full recreate rebound it. The
-# compose file now binds the directory, which fixes visibility; this is the
-# other half, making a visible change actually take effect.
-#
-# Restart rather than reload because there is nothing to reload — there is no
-# POST /-/reload. That also sidesteps the SIGHUP race described above: a restart
-# stops and starts the container cleanly rather than signalling a process that
-# may still be coming up.
-#
-# Conditional on the content actually changing, so a full `deploy.sh` with no
-# arguments does not bounce frigate every run, and skipped when compose already
-# recreated the container — the same StartedAt test reload_prometheus uses.
-frigate_started_at() {
-    docker inspect -f '{{if .State.Running}}{{.State.StartedAt}}{{end}}' \
-        frigate 2>/dev/null || true
-}
-
-restart_frigate_if_config_changed() {
-    local before_sum=$1 after_sum=$2 before_start=$3 after_start
-
-    if [ "$before_sum" = "$after_sum" ]; then
-        echo "    frigate config unchanged — no restart needed"
-        return
-    fi
-
-    after_start=$(frigate_started_at)
-
-    if [ -z "$after_start" ]; then
-        echo "    frigate is not running — skipping restart"
-        return
-    fi
-
-    if [ "$before_start" != "$after_start" ]; then
-        echo "    frigate was recreated — new config already loaded"
-        return
-    fi
-
-    echo "    frigate config changed — restarting to apply it"
-    docker restart frigate >/dev/null
-}
-
 # Block until 1Password Connect is answering. Starting the container is not the
-# same as it being ready, and every `op run`/`op inject` below depends on it --
+# same as it being ready, and every `op run` below depends on it --
 # without this, a cold boot races and each subsequent stack fails one by one.
 # On a host where Connect is already up this returns on the first attempt.
 wait_for_connect() {
@@ -301,49 +250,27 @@ deploy() {
         build_flag=(--build)
     fi
 
+    # Frigate reads config/frigate.yml from a bind mount once at startup and
+    # has no reload endpoint, so a config-only edit changes no part of the
+    # container spec unless we fold its digest into a container label
+    # (`homelab.config-sha` in frigate/docker-compose.yaml). Compose then
+    # recreates frigate if and only if frigate.yml actually changed — no bounce
+    # on unchanged deploys and no separate restart race.
+    if [ "$stack" = "frigate" ]; then
+        FRIGATE_CONFIG_SHA=$(sha256sum "$REPO/frigate/config/frigate.yml" | cut -d' ' -f1)
+        export FRIGATE_CONFIG_SHA
+    fi
+
     # The stack's `up`, with `op run` prepended below where it needs secrets.
     # Kept as an array so refresh_changed_nfs_volumes can repeat it exactly.
     local up=(docker compose -f "$compose" up -d "${build_flag[@]}")
 
     if [ "$stack" = "1password" ]; then
         # Deployed with no secrets available -- Connect reads its credentials
-        # from the bind-mounted 1password-credentials.json, not from op. That
-        # is what makes it a valid first stack on a cold host.
+        # from the bind-mounted /run/secrets/onepassword_credentials_json, not
+        # from op. That is what makes it a valid first stack on a cold host.
         "${up[@]}"
         wait_for_connect
-    elif [ "$stack" = "frigate" ]; then
-        local cfg="$REPO/frigate/config/config.yml"
-        local cfg_before="" cfg_after frigate_before
-        if [ -f "$cfg" ]; then
-            cfg_before=$(sha256sum "$cfg" | cut -d' ' -f1)
-        fi
-        op inject -i "$REPO/frigate/config/config.yml.tpl" -o "$cfg" -f
-        cfg_after=$(sha256sum "$cfg" | cut -d' ' -f1)
-        frigate_before=$(frigate_started_at)
-        "${up[@]}"
-        restart_frigate_if_config_changed "$cfg_before" "$cfg_after" "$frigate_before"
-    elif [ "$stack" = "mediaserver" ]; then
-        # Stays inside $REPO. This script runs in the github-runner container
-        # during a CI deploy, and /root/homelab-docker is the only host path
-        # mounted into it — writing to /docker-data works over ssh but fails
-        # under CI with "No such file or directory". The compose file binds
-        # this directory (not the file) into recyclarr as /config/configs,
-        # which is where the inode problem is actually solved; see the comment
-        # there.
-        #
-        # No restart needed afterwards, unlike frigate: recyclarr v9 runs as a
-        # server with its own scheduler and re-reads configs/*.yml every
-        # minute, so a change is picked up without recreating the container.
-        local rc_cfg="$REPO/mediaserver/recyclarr/recyclarr.yml"
-        op inject -i "$REPO/mediaserver/recyclarr/recyclarr.yml.tpl" \
-                  -o "$rc_cfg" -f
-        # recyclarr runs as uid 1000; op inject writes 0600 root, so hand
-        # the resolved config to the container user (still not world-readable)
-        chown 1000:1000 "$rc_cfg"
-        # .env.tpl carries RECYCLARR_API_KEY: v9's server refuses to start
-        # without it.
-        up=(op run --env-file="$env_tpl" -- "${up[@]}")
-        "${up[@]}"
     elif [ -f "$env_tpl" ]; then
         up=(op run --env-file="$env_tpl" -- "${up[@]}")
         "${up[@]}"

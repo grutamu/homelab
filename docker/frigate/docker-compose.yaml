@@ -2,7 +2,7 @@ services:
   frigate:
     container_name: frigate
     restart: unless-stopped
-    # Pinned, not `:stable` — bump this and the template's `version:` together.
+    # Pinned, not `:stable` — bump this and config/frigate.yml's `version:` together.
     # See readme.md.
     image: ghcr.io/blakeblackshear/frigate:0.18.4
     shm_size: "200mb"
@@ -12,7 +12,7 @@ services:
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - /docker-data/frigate:/config
-      # The directory, not config.yml itself — see readme.md.
+      # The directory, not frigate.yml itself — see readme.md.
       - ./config:/config-src
       - nfs-frigate:/media/frigate
       - type: tmpfs # reduces SSD wear
@@ -20,7 +20,12 @@ services:
         tmpfs:
           size: 1000000000
     environment:
-      CONFIG_FILE: /config-src/config.yml
+      CONFIG_FILE: /config-src/frigate.yml
+      # Injected from 1Password via op run (frigate/.env.tpl); Frigate
+      # substitutes "{FRIGATE_*}" placeholders in config/frigate.yml at startup.
+      FRIGATE_MQTT_HOST:
+      FRIGATE_MQTT_USER:
+      FRIGATE_MQTT_PASSWORD:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.frigate.rule=Host(`frigate.calzone.zone`)"
@@ -28,6 +33,9 @@ services:
       - "traefik.http.routers.frigate.tls=true"
       - "traefik.http.routers.frigate.middlewares=pocket-id-auth@file"
       - "traefik.http.services.frigate.loadbalancer.server.port=5000"
+      # Set by deploy.sh from config/frigate.yml so config-only edits trigger
+      # a compose recreate without bouncing Frigate on unchanged deploys.
+      - "homelab.config-sha=${FRIGATE_CONFIG_SHA:-}"
     networks:
       - proxy
 

@@ -4,5 +4,6 @@ eval $(op signin)
 op run --env-file=.env -- docker compose up -d
 
 ## first time setup
-touch ./config/acme.json
-chmod 600 ./config/acme.json
+install -d -m 0755 /docker-data/traefik
+touch /docker-data/traefik/acme.json
+chmod 600 /docker-data/traefik/acme.json

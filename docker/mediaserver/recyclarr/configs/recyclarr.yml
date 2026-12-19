@@ -1,14 +1,14 @@
 # yaml-language-server: $schema=https://schemas.recyclarr.dev/v8/config-schema.json
 ################################################################################
 ## TRaSH-Guides v8 template format.
-## API keys are injected from 1Password at deploy time (op inject); the
-## resolved recyclarr.yml is gitignored. See deploy.sh.
+## API keys are injected from 1Password into the container environment via
+## op run (mediaserver/.env.tpl) and read natively with !env_var.
 ################################################################################
 
 sonarr:
   web-1080p-v4:
     base_url: http://sonarr:8989
-    api_key: op://docker/recyclarr/SONARR_API_KEY
+    api_key: !env_var SONARR_API_KEY
 
     quality_definition:
       type: series
@@ -51,7 +51,7 @@ sonarr:
 radarr:
   sqp-1-1080p:
     base_url: http://radarr:7878
-    api_key: op://docker/recyclarr/RADARR_API_KEY
+    api_key: !env_var RADARR_API_KEY
 
     quality_definition:
       type: sqp-streaming
@@ -72,7 +72,7 @@ radarr:
 
   sqp-1-2160p:
     base_url: http://radarr-4k:7878
-    api_key: op://docker/recyclarr/RADARR_4K_API_KEY
+    api_key: !env_var RADARR_4K_API_KEY
 
     quality_definition:
       type: sqp-streaming

@@ -20,14 +20,9 @@ Templates use `op://vault/item/field` syntax. The `docker` vault in 1Password ho
 
 **Connect server credentials** are rendered by `sops-nix` (via `grutamu/homelab-iac`) to `/run/secrets/rendered/op-connect.env` (`OP_CONNECT_HOST`, `OP_CONNECT_TOKEN`) and sourced automatically in root login shells. No interactive sign-in is required.
 
-### Secret injection methods
+### Secret injection
 
-| Method | Command | When to use |
-|--------|---------|-------------|
-| `op run` | `op run --env-file=.env.tpl -- docker compose up -d` | Stack uses `environment:` passthrough — secrets never touch disk |
-| `op inject` | `op inject -i .env.tpl -o .env -f` | Stack uses `env_file:` — Docker needs a file on disk |
-
-When creating new stacks, use the `environment:` passthrough pattern (see `backup/docker-compose.yaml`) so secrets stay in memory only.
+All stacks with secrets use `op run --env-file=.env.tpl -- docker compose up -d` with `environment:` passthrough so secrets stay in memory and never touch disk (see `backup/docker-compose.yaml`). Apps whose config files need credentials (Frigate via `"{FRIGATE_*}"`, Recyclarr via `!env_var`) resolve those env vars natively at runtime.
 
 ## Deploying / Managing Services
 
@@ -45,7 +40,7 @@ The `bash -l` is required so the root login shell sources `/run/secrets/rendered
 
 **Traefik first-time setup** (required before other stacks):
 ```bash
-ssh root@docker-01 'touch /root/homelab-docker/traefik/config/acme.json && chmod 600 /root/homelab-docker/traefik/config/acme.json'
+ssh root@docker-01 'install -d -m 0755 /docker-data/traefik && touch /docker-data/traefik/acme.json && chmod 600 /docker-data/traefik/acme.json'
 ```
 
 ## Architecture

@@ -161,26 +161,21 @@ services:
       # picks it up from the same env. Syncs run on v9's built-in schedule,
       # daily at 00:00 by default.
       RECYCLARR_API_KEY:
+      # Referenced via `!env_var` in recyclarr/configs/recyclarr.yml
+      SONARR_API_KEY:
+      RADARR_API_KEY:
+      RADARR_4K_API_KEY:
       # v9's scheduler reads TZ, not the /etc/localtime mount; unset, the
       # 00:00 sync runs at midnight UTC.
       TZ: America/Chicago
     volumes:
       - /docker-data/recyclarr:/config
-      # The repo's recyclarr *directory*, not the resolved file itself, mounted
-      # where recyclarr auto-loads extra config (/config/configs/*.yml, non
-      # recursive — recyclarr.yml.tpl is ignored, it does not match the glob).
-      #
-      # A single-file bind of the resolved config is what this replaces. Docker
-      # pins a single-file bind to an inode at container creation, and deploy.sh
-      # regenerates the file with `op inject -f`, which replaces it rather than
-      # rewriting in place — so the container read the old unlinked inode
-      # forever, and not even a restart rebound it. Measured before the change:
-      # host inode=12846567 (mtime 09-12) vs container inode=12846452 (09-04).
-      # A directory bind resolves each lookup at access time.
-      #
-      # /config cannot hold the resolved config instead: deploy.sh runs inside
-      # the github-runner container during a CI deploy and cannot write to
-      # /docker-data from there.
+      # Bind the directory (not the file) where recyclarr auto-loads configs
+      # (/config/configs/*.yml, non-recursive). A single-file bind pins an
+      # inode at container creation, so an atomic replace (like `git pull`)
+      # leaves the container reading the old unlinked inode until recreate.
+      # Using the `configs/` subdir also avoids colliding with any legacy
+      # untracked recyclarr/recyclarr.yml left over from the old op inject flow.
       #
       # NOTE: /docker-data/recyclarr/recyclarr.yml must not exist. recyclarr
       # loads the config-dir root *and* configs/ together, and with the same
@@ -188,7 +183,7 @@ services:
       # config files with 0 Radarr and 0 Sonarr instances", no error. It was
       # deleted when this landed; nothing recreates it (RECYCLARR_CREATE_CONFIG
       # is false).
-      - ./recyclarr:/config/configs
+      - ./recyclarr/configs:/config/configs:ro
       - /etc/localtime:/etc/localtime:ro
     networks:
       - proxy
