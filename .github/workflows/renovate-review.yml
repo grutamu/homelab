@@ -1,0 +1,71 @@
+name: Renovate AI Review
+
+# Runs a read-only risk triage on non-automerged Renovate PRs using the local
+# gpu-host inference server (zero cloud API cost, zero subscription risk).
+#
+# Security posture:
+# - Strictly gated to same-repo PRs opened by renovate[bot] (never runs on forks).
+# - Always checks out `main` (trusted default branch), never the PR head, so no
+#   PR branch can modify the reviewer script running on the self-hosted runner.
+# - Comment + label only by default (contents: read). To later enable guarded
+#   patch auto-merge, set repo variable RENOVATE_AI_AUTOMERGE=true and grant
+#   contents: write on this workflow.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "PR number to review (e.g. 393, 395, 398)"
+        required: true
+        type: string
+      dry_run:
+        description: "Dry run (write to job summary only, no PR comment or labels)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: renovate-ai-review-${{ github.event.pull_request.number || inputs.pr_number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login == 'renovate[bot]'
+      )
+    runs-on: [self-hosted, docker01]
+    timeout-minutes: 5
+    steps:
+      - name: Checkout trusted main branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Run Renovate AI review
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          LLM_BASE_URL: ${{ vars.GPU_HOST_LLM_URL || 'http://100.123.167.70:8090' }}
+          RENOVATE_AI_AUTOMERGE: ${{ vars.RENOVATE_AI_AUTOMERGE || 'false' }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+          IS_DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          ARGS=(--pr "$PR_NUMBER")
+          if [ "$IS_DISPATCH" = "true" ]; then
+            ARGS+=(--force)
+            if [ "$DRY_RUN" = "true" ]; then
+              ARGS+=(--dry-run)
+            fi
+          fi
+          python3 .github/scripts/review-renovate-pr.py "${ARGS[@]}"
