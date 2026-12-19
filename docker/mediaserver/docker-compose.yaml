@@ -151,7 +151,7 @@ services:
       - proxy
 
   recyclarr:
-    image: ghcr.io/recyclarr/recyclarr:9.1.0
+    image: ghcr.io/recyclarr/recyclarr:9.2.0
     container_name: recyclarr
     restart: unless-stopped
     environment:
