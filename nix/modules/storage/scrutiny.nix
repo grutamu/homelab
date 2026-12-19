@@ -13,7 +13,7 @@ in
     apiEndpoint = lib.mkOption {
       type = lib.types.str;
       default = "http://192.168.99.41:8080";
-      description = "Scrutiny web/API endpoint on docker-01 (update once scrutiny-web is deployed).";
+      description = "Scrutiny web/API endpoint on docker-01.";
     };
 
     schedule = lib.mkOption {

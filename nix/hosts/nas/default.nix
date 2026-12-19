@@ -1,12 +1,4 @@
 { config, ... }:
-let
-  # Phase 1 zero-downtime staging toggle:
-  #   true  -> temporary IP 192.168.99.19, no HBA pools imported, shares/backups/snapshots paused
-  #            so TrueNAS VM 101 remains 100% online while nas is built & verified.
-  #   false -> production cutover mode: takes over 192.168.99.10, imports hdd-pool & ssd-pool,
-  #            and enables SMB/NFS shares, Sanoid, rclone syncs, SMART, and Scrutiny.
-  isStaging = false;
-in
 {
   imports = [
     ./disko.nix
@@ -27,7 +19,7 @@ in
     enable = true;
     networks."10-vlan99" = {
       matchConfig.Type = "ether";
-      address = [ (if isStaging then "192.168.99.19/24" else "192.168.99.10/24") ];
+      address = [ "192.168.99.10/24" ];
       routes = [ { Gateway = "192.168.99.1"; } ];
       dns = [ "192.168.99.5" ];
       domains = [ "calzone.zone" ];
@@ -74,7 +66,7 @@ in
   homelab.monitoring = {
     enable = true;
     enableZfsExporter = true;
-    enableSmartctlExporter = !isStaging;
+    enableSmartctlExporter = true;
     enableSyslogForwarding = true;
     syslogTarget = "192.168.99.41:1514";
   };
@@ -84,35 +76,36 @@ in
     monitorSystem = "rack-ups@192.168.99.204:3493";
     user = "observer";
     passwordFile = config.sops.secrets.nut_observer_password.path;
-    dryRunShutdown = isStaging;
   };
 
   homelab.storage = {
     zfs = {
       enable = true;
-      pools = if isStaging then [ ] else [ "hdd-pool" "ssd-pool" ];
+      pools = [
+        "hdd-pool"
+        "ssd-pool"
+      ];
       devNodes = "/dev/disk/by-partuuid";
-      enableSmartd = !isStaging;
+      enableSmartd = true;
     };
 
     shares = {
-      enable = !isStaging;
+      enable = true;
       netbiosName = "TRUENAS";
-      # Preserves TrueNAS Samba domain SID + exact NT hashes for veeam & zbardwell.
+      # Preserves Samba domain SID + NT hashes for veeam & zbardwell.
       serverSid = "S-1-5-21-2728744178-3158947216-3020444329";
       smbPassdbFile = config.sops.secrets.smb_passdb_hashes.path;
     };
 
-    snapshots.enable = !isStaging;
+    snapshots.enable = true;
 
     backups = {
-      enable = !isStaging;
+      enable = true;
       rcloneConfigFile = config.sops.templates."rclone.conf".path;
     };
 
     scrutiny = {
-      enable = !isStaging;
-      # Update once scrutiny-web is deployed on docker-01.
+      enable = true;
       apiEndpoint = "http://192.168.99.41:8080";
     };
   };

@@ -80,7 +80,7 @@
 
   security.sudo.wheelNeedsPassword = false;
 
-  # Native Tailscale daemon (replaces TrueNAS Docker app).
+  # Native Tailscale daemon.
   services.tailscale = {
     enable = lib.mkDefault true;
     useRoutingFeatures = lib.mkDefault "none";

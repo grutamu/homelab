@@ -1,32 +1,24 @@
-# Production NixOS storage VM replacing TrueNAS VM 101.
-# Formerly named nas-home; the offsite ChaMe NAS is the separate Tailscale peer nas-01 (100.126.242.19).
-#
-# Phase 1 (zero-downtime staging while TrueNAS VM 101 is still online):
-#   enable_nas = true, nas_attach_hba = false
-# Phase 2 (cutover after TrueNAS VM 101 is shut down):
-#   enable_nas = true, nas_attach_hba = true, nas_attach_iso = false, nas_agent_enabled = true
+# Production NixOS ZFS storage VM (VM 105).
+# Requires the Proxmox PCI resource mapping `sas3416-hba` on pve-01.
 module "nas" {
-  count  = var.enable_nas ? 1 : 0
   source = "./modules/proxmox-vm"
 
-  node_name   = var.proxmox_node
-  vm_id       = 105
-  name        = "nas"
-  description = "NixOS ZFS storage VM (replacement for TrueNAS VM 101)"
-  tags        = concat(local.common_tags, ["storage", var.nas_attach_hba ? "prod" : "staging"])
-  on_boot     = var.nas_attach_hba
-  started     = true
-  cores       = 4
-  cpu_type    = "host"
-  # Use 4 GiB during zero-downtime staging so pve-01 keeps ample headroom while TrueNAS (16 GiB) is still running;
-  # automatically scales to 16 GiB once nas_attach_hba = true after TrueNAS VM 101 is stopped.
-  memory_mb        = var.nas_attach_hba ? 16384 : 4096
+  node_name        = var.proxmox_node
+  vm_id            = 105
+  name             = "nas"
+  description      = "NixOS ZFS storage VM (replacement for TrueNAS VM 101)"
+  tags             = concat(local.common_tags, ["storage", "prod"])
+  on_boot          = true
+  started          = true
+  cores            = 4
+  cpu_type         = "host"
+  memory_mb        = 16384
   datastore_id     = var.vm_datastore
   bridge           = var.vlan99_bridge
   iso_file_id      = var.nas_attach_iso ? var.nixos_iso_file_id : null
-  agent_enabled    = var.nas_agent_enabled
-  startup_order    = var.nas_attach_hba ? 1 : null
-  startup_up_delay = var.nas_attach_hba ? 120 : null
+  agent_enabled    = !var.nas_attach_iso
+  startup_order    = 1
+  startup_up_delay = 120
 
   disks = [
     {
@@ -35,12 +27,12 @@ module "nas" {
     }
   ]
 
-  hostpci = var.nas_attach_hba ? [
+  hostpci = [
     {
       device  = "hostpci0"
       mapping = "sas3416-hba"
       pcie    = true
       rombar  = true
     }
-  ] : []
+  ]
 }
