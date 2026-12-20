@@ -61,7 +61,7 @@ Git-based Infrastructure-as-Code for `pve-01.calzone.zone` using **OpenTofu** (P
 2. Local CLI tools required: `tofu` (`brew install opentofu`), `sops`, `age`.
 3. **OpenTofu Remote State & Encryption (Cloudflare R2):**
    - State is stored remotely in Cloudflare R2 bucket `homelab-iac-tofu-state` (`proxmox/terraform.tfstate`) with native S3 lockfile (`use_lockfile = true`), independent of the homelab/NAS.
-   - OpenTofu native AES-GCM client-side state & plan encryption is enforced in `tofu/versions.tf` using `TF_VAR_state_passphrase` from `secrets/tofu.yaml`, alongside bucket-scoped R2 S3 credentials (`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`).
+   - OpenTofu native AES-GCM client-side state & plan encryption is enforced in `tofu/versions.tf` using `TF_VAR_state_passphrase` from `secrets/tofu.yaml`, alongside the bucket-scoped R2 S3 endpoint and credentials (`AWS_ENDPOINT_URL_S3` / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`).
 
 ## Common Commands
 

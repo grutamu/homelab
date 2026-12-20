@@ -177,11 +177,11 @@ in
       };
       ssdB2 = lib.mkOption {
         type = lib.types.str;
-        default = "b2:<b2-bucket>/ssd-pool";
+        default = "b2-backup:ssd-pool";
       };
       hddB2 = lib.mkOption {
         type = lib.types.str;
-        default = "b2:<b2-bucket>/hdd-pool";
+        default = "b2-backup:hdd-pool";
       };
     };
   };

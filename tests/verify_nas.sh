@@ -90,7 +90,7 @@ run_test "hdd-pool and ssd-pool are ONLINE with /mnt/* mountpoints" on_nas '
 
 echo "=== 3. sops-nix Secrets & Rendered Templates ==="
 run_test "sops-nix decrypted all secrets and rendered 0400 rclone.conf" on_nas '
-  for s in discord_webhook_url smb_passdb_hashes nut_observer_password chame_s3_access_key chame_s3_secret_key b2_account b2_key; do
+  for s in discord_webhook_url smb_passdb_hashes nut_observer_password chame_s3_access_key chame_s3_secret_key b2_account b2_key b2_bucket; do
     [[ -s "/run/secrets/$s" ]] || { echo "missing secret: $s" >&2; exit 1; }
   done
   rconf="/run/secrets/rendered/rclone.conf"
