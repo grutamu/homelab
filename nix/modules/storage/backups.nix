@@ -6,6 +6,8 @@
 }:
 let
   cfg = config.homelab.storage.backups;
+  mediaPoolEnabled = config.homelab.storage.mediaPool.enable;
+  mediaMountUnit = "mnt-hdd\\x2dpool-media.mount";
 
   # Helper to render one rclone sync invocation.
   mkRcloneCmd =
@@ -36,6 +38,8 @@ let
       destination,
       extraArgs ? [ ],
       extraSyncs ? [ ],
+      requireMounts ? [ ],
+      extraAfter ? [ ],
     }:
     let
       syncs = [
@@ -43,6 +47,12 @@ let
           inherit sourcePath destination extraArgs;
         }
       ] ++ extraSyncs;
+      mountGuards = lib.concatMapStringsSep "\n" (mp: ''
+        if ! ${pkgs.util-linux}/bin/mountpoint -q ${lib.escapeShellArg mp}; then
+          echo "ERROR: required mountpoint is not mounted: ${mp} — aborting rclone sync to protect offsite data" >&2
+          exit 1
+        fi
+      '') requireMounts;
     in
     {
       service = {
@@ -50,7 +60,7 @@ let
         after = [
           "network-online.target"
           "zfs.target"
-        ];
+        ] ++ extraAfter;
         wants = [ "network-online.target" ];
         unitConfig.OnFailure = "homelab-notify-failure@%n.service";
         serviceConfig = {
@@ -61,6 +71,7 @@ let
         };
         script = ''
           set -euo pipefail
+          ${mountGuards}
           ${lib.concatMapStringsSep "\n" mkRcloneCmd syncs}
         '';
       };
@@ -125,6 +136,8 @@ let
       schedule = "*-*-* 02:00:00";
       sourcePath = "/mnt/hdd-pool/backups";
       destination = cfg.targets.hddChame;
+      requireMounts = lib.optional mediaPoolEnabled config.homelab.storage.mediaPool.mountPoint;
+      extraAfter = lib.optional mediaPoolEnabled mediaMountUnit;
       extraSyncs = [
         {
           sourcePath = "/mnt/hdd-pool/media/media";
@@ -149,6 +162,8 @@ let
       schedule = "Sun *-*-* 03:00:00";
       sourcePath = "/mnt/hdd-pool";
       destination = cfg.targets.hddB2;
+      requireMounts = lib.optional mediaPoolEnabled config.homelab.storage.mediaPool.mountPoint;
+      extraAfter = lib.optional mediaPoolEnabled mediaMountUnit;
       extraArgs = hddB2IncludeArgs ++ b2Args;
     };
   };

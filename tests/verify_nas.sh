@@ -88,6 +88,15 @@ run_test "hdd-pool and ssd-pool are ONLINE with /mnt/* mountpoints" on_nas '
   done
 '
 
+run_test "SnapRAID + mergerfs media pool mounted cleanly with /etc/snapraid.conf" on_nas '
+  for d in parity1 data1 data2 data3; do
+    mountpoint -q "/mnt/media-disks/$d" || { echo "unmounted: /mnt/media-disks/$d" >&2; exit 1; }
+  done
+  fstype=$(findmnt -n -o FSTYPE /mnt/hdd-pool/media)
+  [[ "$fstype" == "fuse.mergerfs" ]] || { echo "unexpected fstype for /mnt/hdd-pool/media: $fstype" >&2; exit 1; }
+  [[ -s /etc/snapraid.conf ]] || { echo "missing /etc/snapraid.conf" >&2; exit 1; }
+'
+
 echo "=== 3. sops-nix Secrets & Rendered Templates ==="
 run_test "sops-nix decrypted all secrets and rendered 0400 rclone.conf" on_nas '
   for s in discord_webhook_url smb_passdb_hashes nut_observer_password chame_s3_access_key chame_s3_secret_key b2_account b2_key b2_bucket; do
@@ -120,12 +129,14 @@ run_test "Core services active (smbd, wsdd, avahi, nfs, zed, smartd, tailscale, 
   done
 '
 
-run_test "Timers active (sanoid, zfs-scrub, zfs-trim, scrutiny-collector, 4x rclone)" on_nas '
+run_test "Timers active (sanoid, zfs-scrub, zfs-trim, scrutiny-collector, snapraid, 4x rclone)" on_nas '
   for t in \
     sanoid.timer \
     zfs-scrub.timer \
     zpool-trim.timer \
     scrutiny-collector.timer \
+    homelab-snapraid-sync.timer \
+    homelab-snapraid-scrub.timer \
     rclone-sync-ssd-chame.timer \
     rclone-sync-hdd-chame.timer \
     rclone-sync-ssd-b2.timer \
