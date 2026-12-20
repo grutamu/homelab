@@ -126,6 +126,12 @@ in
     nvtopPackages.nvidia
     rsync
     zstd
+    # club-3090's scripts (settings.sh, qengine-up.sh, launch.sh, ...) shell
+    # out to python3 and import yaml / jinja2.
+    (python3.withPackages (ps: [
+      ps.pyyaml
+      ps.jinja2
+    ]))
   ];
 
   # 32 GiB RAM with a ~20 GiB model resident: compressed RAM swap first, then
