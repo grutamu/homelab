@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>404 — ENOENT :: calzone.zone</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <style>
+    .terminal {
+      background: #090c10;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.4);
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      line-height: 1.55;
+      color: #d7e3f4;
+    }
+
+    .term-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.65rem 1rem;
+      background: #131924;
+      border-bottom: 1px solid #232c3d;
+      font-size: 0.8rem;
+      color: #8b9bb4;
+    }
+
+    .term-dots {
+      display: flex;
+      gap: 0.45rem;
+    }
+
+    .term-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .term-dot.r { background: #ef4444; }
+    .term-dot.y { background: #f59e0b; }
+    .term-dot.g { background: #22c55e; }
+
+    .term-body {
+      padding: 1.25rem;
+      overflow-x: auto;
+    }
+
+    .ascii-404 {
+      margin: 0 0 1rem;
+      color: #6ee7b7;
+      font-size: clamp(0.55rem, 1.9vw, 0.86rem);
+      line-height: 1.15;
+      font-weight: 700;
+      user-select: none;
+    }
+
+    .t-line { margin: 0.18rem 0; white-space: pre-wrap; word-break: break-word; }
+    .t-prompt { color: #6ee7b7; font-weight: 700; }
+    .t-path { color: #60a5fa; }
+    .t-err { color: #f87171; }
+    .t-warn { color: #fbbf24; }
+    .t-ok { color: #6ee7b7; }
+    .t-dim { color: #6e7f99; }
+
+    .term-output {
+      margin-top: 0.85rem;
+      padding-top: 0.85rem;
+      border-top: 1px dashed #232c3d;
+    }
+
+    .term-input-row {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-top: 0.75rem;
+    }
+
+    .term-input {
+      flex: 1;
+      min-width: 120px;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #eef2f8;
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      caret-color: #6ee7b7;
+    }
+
+    .term-hints {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-top: 1rem;
+    }
+
+    .term-chip {
+      appearance: none;
+      border: 1px solid #2b364a;
+      background: #131924;
+      color: #9fb0c9;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      padding: 0.25rem 0.6rem;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .term-chip:hover {
+      border-color: #6ee7b7;
+      color: #6ee7b7;
+    }
+
+    .status-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 0.75rem;
+      margin-top: 1.25rem;
+    }
+
+    .metric {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 0.8rem 0.95rem;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+    }
+
+    .metric-label {
+      color: var(--text-muted);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      display: block;
+      margin-bottom: 0.2rem;
+    }
+
+    .metric-val {
+      color: var(--text);
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">🍕 calzone.zone</a>
+      <nav class="nav-links" aria-label="Guides">
+        <a href="/">All Guides</a>
+        <a href="/games/">Games</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="terminal" role="region" aria-label="404 diagnostic terminal">
+      <div class="term-bar">
+        <span class="term-dots" aria-hidden="true">
+          <span class="term-dot r"></span>
+          <span class="term-dot y"></span>
+          <span class="term-dot g"></span>
+        </span>
+        <span id="term-title">guest@calzone-edge: ~ (exit 404)</span>
+        <span>tty0</span>
+      </div>
+
+      <div class="term-body">
+<pre class="ascii-404" aria-hidden="true">
+  _  _    ___  _  _     _  _  ___ _____   ___ ___  _   _ _  _ ___
+ | || |  / _ \| || |   | \| |/ _ \_   _| | __/ _ \| | | | \| |   \
+ | __ |_| (_) | __ |_  | .` | (_) || |   | _| (_) | |_| | .` | |) |
+ |_||_(_)\___/|_||_(_) |_|\_|\___/ |_|   |_| \___/ \___/|_|\_|___/
+</pre>
+
+        <div class="t-line"><span class="t-prompt">guest@calzone</span>:<span class="t-path">~</span>$ curl -fsSI "https://guide.calzone.zone<span id="bad-path">/???</span>"</div>
+        <div class="t-line"><span class="t-err">HTTP/3 404 Not Found</span></div>
+        <div class="t-line"><span class="t-dim">x-calzone-fault:</span> <span class="t-warn" id="fault-code">ERR_CHUNK_NOT_GENERATED</span></div>
+        <div class="t-line"><span class="t-dim">x-dns-check:</span> <span class="t-ok">resolved (so it's NOT DNS this time... probably)</span></div>
+        <div class="t-line"><span class="t-err">[FATAL]</span> <span id="fault-msg">ENOENT: no such file, chunk, or Nix derivation at requested path</span></div>
+        <div class="t-line"><span class="t-dim">trace:</span> 0x00000404 in <code>serve_calzone()</code> at <code>oven.c:420</code> — pointer dereferenced into the Nether</div>
+
+        <div class="term-output" id="term-log">
+          <div class="t-line"><span class="t-ok">[HINT]</span> Type <code>help</code> below, click a command chip, or just use the escape hatches underneath.</div>
+        </div>
+
+        <form class="term-input-row" id="term-form" autocomplete="off">
+          <label for="term-input" class="t-prompt">guest@calzone:<span class="t-path">~</span>$</label>
+          <input id="term-input" class="term-input" type="text" placeholder="type 'help', 'ls', 'neofetch', or 'cd /games'..." spellcheck="false">
+        </form>
+
+        <div class="term-hints" aria-label="Quick terminal commands">
+          <button class="term-chip" type="button" data-cmd="help">help</button>
+          <button class="term-chip" type="button" data-cmd="ls -la /">ls -la /</button>
+          <button class="term-chip" type="button" data-cmd="neofetch">neofetch</button>
+          <button class="term-chip" type="button" data-cmd="ping games.calzone.zone">ping games.calzone.zone</button>
+          <button class="term-chip" type="button" data-cmd="sudo make me a calzone">sudo make me a calzone</button>
+          <button class="term-chip" type="button" data-cmd="cd /games">cd /games</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="status-strip">
+      <div class="metric">
+        <span class="metric-label">HTTP Status</span>
+        <span class="metric-val">404 (0x194)</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Binary</span>
+        <span class="metric-val">110010100</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Packets Lost</span>
+        <span class="metric-val">100% (Skill Issue)</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Oven Temp</span>
+        <span class="metric-val">425°F (Nominal)</span>
+      </div>
+    </div>
+
+    <div class="jump-bar" style="margin-top: 1.5rem;">
+      <a href="/">← Back to All Guides</a>
+      <a href="/games/">🎮 Games Server Guide</a>
+    </div>
+  </main>
+
+  <footer>
+    <span>calzone.zone // exit code 404</span>
+    <span><a href="/">return 0;</a></span>
+  </footer>
+
+  <script>
+    (() => {
+      const path = window.location.pathname || "/404";
+      const badPathEl = document.getElementById("bad-path");
+      const titleEl = document.getElementById("term-title");
+      const faultCodeEl = document.getElementById("fault-code");
+      const faultMsgEl = document.getElementById("fault-msg");
+      const logEl = document.getElementById("term-log");
+      const formEl = document.getElementById("term-form");
+      const inputEl = document.getElementById("term-input");
+
+      badPathEl.textContent = path;
+      titleEl.textContent = `guest@calzone-edge: ${path} (exit 404)`;
+
+      const faults = [
+        ["ERR_CHUNK_NOT_GENERATED", `Chunk (${path}) failed to load — creeper may have eaten the route.`],
+        ["E_NIX_ATTR_MISSING", `error: attribute '${path.replace(/^\//, "") || "null"}' missing in flake 'calzone-zone'.`],
+        ["BGP_ROUTE_LEAKED_TO_NETHER", `0/1 packets returned: TTL expired somewhere near Y=-64.`],
+        ["SEGFAULT_AT_0xDEADBEEF", `Memory address for '${path}' was garbage-collected by a stray enderman.`],
+        ["ERR_CALZONE_NOT_FOUND", `Checked the rack, checked the oven, checked ZFS snapshots. Nothing at '${path}'.`],
+      ];
+      const [code, msg] = faults[Math.floor(Math.random() * faults.length)];
+      faultCodeEl.textContent = code;
+      faultMsgEl.textContent = msg;
+
+      const appendLine = (html) => {
+        const div = document.createElement("div");
+        div.className = "t-line";
+        div.innerHTML = html;
+        logEl.appendChild(div);
+      };
+
+      const escapeHtml = (s) =>
+        s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+      const runCommand = (raw) => {
+        const cmd = raw.trim();
+        if (!cmd) return;
+
+        appendLine(`<span class="t-prompt">guest@calzone</span>:<span class="t-path">~</span>$ ${escapeHtml(cmd)}`);
+
+        const lower = cmd.toLowerCase();
+
+        if (lower === "clear" || lower === "cls") {
+          logEl.innerHTML = "";
+          return;
+        }
+
+        if (lower === "help" || lower === "?") {
+          appendLine(`<span class="t-ok">Available commands:</span>`);
+          appendLine(`  <code>ls</code> / <code>ls -la /</code>          list valid guide routes`);
+          appendLine(`  <code>cd /</code> | <code>cd /games</code>       teleport to a real page`);
+          appendLine(`  <code>neofetch</code>                show totally legitimate system specs`);
+          appendLine(`  <code>ping games.calzone.zone</code> check server vibes`);
+          appendLine(`  <code>whoami</code>                  existential identity check`);
+          appendLine(`  <code>sudo make me a calzone</code>  request baked goods`);
+          appendLine(`  <code>clear</code>                   wipe terminal`);
+          return;
+        }
+
+        if (lower === "ls" || lower.startsWith("ls ")) {
+          appendLine(`<span class="t-dim">drwxr-xr-x  calzone  friends  </span><a href="/">/</a>          <span class="t-dim"># All Guides hub</span>`);
+          appendLine(`<span class="t-dim">drwxr-xr-x  calzone  friends  </span><a href="/games/">/games/</a>    <span class="t-dim"># Tailscale + Minecraft + AMP admin guide</span>`);
+          appendLine(`<span class="t-dim">-rw-r--r--  calzone  friends  </span><span class="t-err">${escapeHtml(path)}</span>  <span class="t-dim"># [BROKEN SYMLINK]</span>`);
+          return;
+        }
+
+        if (lower === "cd /" || lower === "cd ~" || lower === "home") {
+          appendLine(`<span class="t-ok">Warping to / ...</span>`);
+          setTimeout(() => (window.location.href = "/"), 250);
+          return;
+        }
+
+        if (lower === "cd /games" || lower === "cd games" || lower === "games") {
+          appendLine(`<span class="t-ok">Warping to /games/ ...</span>`);
+          setTimeout(() => (window.location.href = "/games/"), 250);
+          return;
+        }
+
+        if (lower === "whoami") {
+          appendLine(`guest (groups: homies, tailscale-users, forgot-to-turn-on-vpn)`);
+          return;
+        }
+
+        if (lower === "neofetch") {
+          appendLine(`<span class="t-ok">   .---.   </span>  <strong>guest@calzone.zone</strong>`);
+          appendLine(`<span class="t-ok">  / 🍕  \\  </span>  OS: NixOS (declaratively crispy)`);
+          appendLine(`<span class="t-ok"> |  404  | </span>  Kernel: 6.12.calzone-x86_64`);
+          appendLine(`<span class="t-ok">  \\_____/  </span>  Shell: bash (baked at 425°F)`);
+          appendLine(`<span class="t-dim">           </span>  Network: Tailscale Mesh + Cloudflare Edge`);
+          appendLine(`<span class="t-dim">           </span>  Status: Page missing, vibes intact`);
+          return;
+        }
+
+        if (lower.startsWith("ping")) {
+          appendLine(`PING games.calzone.zone: 56 data bytes`);
+          appendLine(`64 bytes: icmp_seq=1 ttl=64 time=13.37 ms <span class="t-dim">(if Tailscale is ON)</span>`);
+          appendLine(`64 bytes: icmp_seq=2 ttl=64 time=42.0 ms`);
+          appendLine(`<span class="t-ok">--- 2 packets transmitted, 2 received, 0% packet loss ---</span>`);
+          return;
+        }
+
+        if (lower.startsWith("sudo")) {
+          if (lower.includes("calzone") || lower.includes("sandwich")) {
+            appendLine(`<span class="t-ok">[sudo] password accepted.</span> Preheating oven to 425°F... 🍕`);
+            appendLine(`<span class="t-dim">(Fresh mozzarella &amp; ricotta provisioned via OpenTofu.)</span>`);
+          } else {
+            appendLine(`<span class="t-warn">guest is not in the sudoers file. This incident will be reported to the group chat.</span>`);
+          }
+          return;
+        }
+
+        if (lower.startsWith("rm -rf")) {
+          appendLine(`<span class="t-err">Nice try.</span> ZFS snapshots are laughing at you right now.`);
+          return;
+        }
+
+        if (lower === "exit" || lower === "quit" || lower === ":q" || lower === ":q!") {
+          appendLine(`You escaped Vim! Redirecting to safety...`);
+          setTimeout(() => (window.location.href = "/"), 400);
+          return;
+        }
+
+        appendLine(`<span class="t-err">bash: ${escapeHtml(cmd.split(/\s+/)[0])}: command not found</span> <span class="t-dim">(try 'help')</span>`);
+      };
+
+      formEl.addEventListener("submit", (e) => {
+        e.preventDefault();
+        runCommand(inputEl.value);
+        inputEl.value = "";
+      });
+
+      document.querySelectorAll(".term-chip").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          runCommand(btn.getAttribute("data-cmd") || "");
+          inputEl.focus();
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
