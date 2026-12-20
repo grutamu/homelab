@@ -1,0 +1,70 @@
+services:
+  backrest:
+    build: .
+    container_name: backrest
+    restart: unless-stopped
+    volumes:
+      - /docker-data/backrest:/data
+      - /docker-data:/source
+      - ./scripts:/scripts:ro
+      - /etc/localtime:/etc/localtime:ro
+      - nfs-backup:/backups
+    environment:
+      - BACKREST_PORT=9898
+      - BACKREST_INSTANCE=docker01
+      # The image defaults BACKREST_CONFIG to /config/config.json, and /config
+      # is not a mount — so the config lived in the container's writable layer
+      # and was destroyed the next time the container was recreated. That is
+      # why backups silently stopped after 2026-04-10: the repo and plan
+      # vanished, backrest came back up with an empty config, and only its
+      # default "collect garbage" task was left to schedule. Point it at /data,
+      # which is bind-mounted, so config survives alongside the oplog.
+      - BACKREST_CONFIG=/data/config.json
+      - IMMICH_DB_USER
+      - IMMICH_DB_PASSWORD
+      - NETBOX_DB_PASSWORD
+      - PAPERLESS_DB_PASSWORD
+      - GRIMMORY_DB_PASSWORD
+      - RESTIC_PASSWORD
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.backrest.rule=Host(`backrest.calzone.zone`)"
+      - "traefik.http.routers.backrest.entrypoints=https"
+      - "traefik.http.routers.backrest.tls=true"
+      - "traefik.http.routers.backrest.middlewares=pocket-id-auth@file"
+      - "traefik.http.services.backrest.loadbalancer.server.port=9898"
+    networks:
+      proxy:
+        aliases:
+          # Prometheus cannot scrape this container as plain `backrest`. Its
+          # Traefik host label is backrest.calzone.zone, so adguard-sync
+          # publishes a CNAME with the same name as the container; the search
+          # domain resolves `backrest` to the host, where 9898 is not published,
+          # and the scrape is refused.
+          # This alias has no DNS record, so it resolves via Docker's embedded
+          # DNS to the proxy-network address.
+          - backrest-metrics
+      immich_immich:
+      netbox_netbox:
+      paperless_paperless:
+      grimmory_grimmory:
+
+volumes:
+  nfs-backup:
+    driver_opts:
+      type: "nfs"
+      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4.2,nconnect=4,noatime"
+      device: ":/mnt/hdd-pool/backups/docker01"
+
+networks:
+  proxy:
+    external: true
+  immich_immich:
+    external: true
+  netbox_netbox:
+    external: true
+  paperless_paperless:
+    external: true
+  grimmory_grimmory:
+    external: true

@@ -18,13 +18,34 @@ result-*
 
 # Secrets & local env
 .env
+.env.local
+*.env
+!*.env.tpl
+**/*.env.local
 *.age
 keys.txt
+*.key
+*.pem
+*.crt
+acme.json
+1password-credentials.json
+docker/frigate/config/config.yml
+docker/mediaserver/recyclarr/recyclarr.yml
 .cloudflare/
+
+# Per-host deploy state (written on docker-01)
+.deployed-sha
+
+# Claude Code local state
+.claude/
+
+# Python
+__pycache__/
 
 # OS & editor junk
 .DS_Store
 *.swp
+*.swo
 *~
 .vscode/
 .idea/

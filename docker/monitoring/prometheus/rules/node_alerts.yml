@@ -1,0 +1,52 @@
+groups:
+- name: node_alerts
+  rules:
+  - alert: HighCPULoad
+    expr: 100 - (avg by(instance) (irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: "High CPU load (instance {{ $labels.instance }})"
+      description: "CPU load is > 80%\n  VALUE = {{ $value }}%\n  LABELS: {{ $labels }}"
+      
+  # Subtract reclaimable ZFS ARC on ZFS hosts (e.g. nas) where OpenZFS
+  # intentionally fills RAM with read cache that Linux MemAvailable does not
+  # count as reclaimable. Falls back to 0 on hosts without node_zfs_arc_size.
+  - alert: HighMemoryLoad
+    expr: (node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes - (node_zfs_arc_size or (node_memory_MemTotal_bytes * 0))) / node_memory_MemTotal_bytes * 100 > 80
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: "High memory load (instance {{ $labels.instance }})"
+      description: "Memory load is > 80%\n  VALUE = {{ $value }}%\n  LABELS: {{ $labels }}"
+      
+  - alert: HighDiskUsage
+    expr: (node_filesystem_size_bytes{fstype=~"ext4|xfs"} - node_filesystem_free_bytes{fstype=~"ext4|xfs"}) / node_filesystem_size_bytes{fstype=~"ext4|xfs"} * 100 > 85
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: "High disk usage (instance {{ $labels.instance }})"
+      description: "Disk usage is > 85%\n  VALUE = {{ $value }}%\n  LABELS: {{ $labels }}"
+
+  - alert: NFSMountError
+    expr: node_filesystem_device_error{fstype=~"nfs4?",mountpoint=~"/var/lib/docker/volumes/.*",device_error!="permission denied"} == 1
+    for: 1m
+    labels:
+      severity: critical
+    annotations:
+      summary: "NFS mount error ({{ $labels.mountpoint }})"
+      description: "NFS mount {{ $labels.mountpoint }} is reporting a device error — nas may be unreachable"
+
+  # Compensate for ZFS ARC growth so normal ARC warm-up (post-boot or during
+  # rclone backups) does not page as a memory leak; non-ZFS hosts fall back to 0.
+  - alert: UnusualMemoryGrowth
+    expr: (deriv(node_memory_MemAvailable_bytes[30m]) + (deriv(node_zfs_arc_size[30m]) or (node_memory_MemAvailable_bytes * 0))) < -10 * 1024 * 1024
+    for: 10m
+    labels:
+      severity: warning
+    annotations:
+      summary: "Unusual memory consumption rate (instance {{ $labels.instance }})"
+      description: "Memory is being consumed at a rate of more than 10MB/min\n  VALUE = {{ $value | humanize }}B/s"

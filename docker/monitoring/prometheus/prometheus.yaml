@@ -1,0 +1,195 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+# Alertmanager configuration
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+          - alertmanager:9093
+
+# Load rules once and periodically evaluate them
+rule_files:
+  - "rules/*.yml"
+
+# Scrape configurations
+scrape_configs:
+  - job_name: 'node-exporter'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['node-exporter:9100']
+
+  - job_name: 'cadvisor'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['cadvisor:8080']
+
+  - job_name: 'prometheus'
+    scrape_interval: 30s
+    static_configs:
+      - targets: ['localhost:9090']
+
+  - job_name: 'traefik'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['traefik:8080']
+
+  # Backrest. Scraped via the backrest-metrics network alias, not `backrest` —
+  # the container name collides with the backrest.calzone.zone CNAME that
+  # adguard-sync publishes, which resolves to the host where 9898 isn't
+  # published. See the alias in backup/docker-compose.yaml.
+  - job_name: 'backrest'
+    static_configs:
+      - targets: ['backrest-metrics:9898']
+
+  - job_name: pikiosk
+    static_configs:
+      - targets: ['100.86.212.93:9100']
+        labels:
+          device: pikiosk
+
+  # gpu-host — the RTX 3090 box, also known as `hermes`. Scraped over
+  # Tailscale: it sits on 192.168.1.0/24 while docker01 is on 192.168.99.0/24,
+  # and the LAN path depends on inter-VLAN routing that Tailscale does not.
+  # Exporters are defined in gpu-host/docker-compose.yaml, which deploys to
+  # that host, not docker01.
+  # Labelled `host`, not `device` as the pikiosk job above does: node_network_*
+  # and node_disk_* already carry their own `device` label (the interface or
+  # block device). A target label of the same name does not merge — Prometheus
+  # renames the scraped one to `exported_device`, which quietly breaks any
+  # per-interface query. Dashboards select on `job` anyway.
+  - job_name: 'gpu-host-node'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['100.123.167.70:9100']
+        labels:
+          host: gpu-host
+
+  - job_name: 'gpu-host-gpu'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['100.123.167.70:9835']
+        labels:
+          host: gpu-host
+
+  # llama.cpp inference server on gpu-host. Its /metrics endpoint is built into
+  # llama-server but is off by default and 501s until the process is started
+  # with --metrics (or LLAMA_ARG_ENDPOINT_METRICS=1). That flag is set in the
+  # club-3090 estate repo on gpu-host, NOT here — see docs/gpu-host-llama.md.
+  #
+  # Unlike the two exporter jobs above, this target is not Tailscale-only: the
+  # estate publishes 8090 on 0.0.0.0 because the inference API itself is used
+  # from the LAN. Prometheus still reaches it over Tailscale, since docker01 is
+  # on a different subnet, but /metrics is readable from 192.168.1.0/24 too.
+  #
+  # EXPECT THIS TARGET TO FLAP. gpu-host swaps model variants via launch.sh,
+  # and each variant is its own container; the target is down between switches
+  # and whenever no model is loaded. That is normal operation, so there is no
+  # alert rule on this job — an absent llama.cpp is not a broken llama.cpp.
+  - job_name: 'gpu-host-llama'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['100.123.167.70:8090']
+        labels:
+          host: gpu-host
+
+  # QEngine inference server on gpu-host (club-3090 slug qengine/qwen4-35b-a3b-single,
+  # serving the API on :8090 since 2026-12-07). Its Prometheus endpoint is a
+  # separate listener, QE_METRICS_PORT 9393 inside the container, published on
+  # the host by an untracked overlay in the estate (mtp.metrics.local.yml) —
+  # switch.sh alone does not publish it. Metric names are qengine_*, not
+  # llamacpp:*, hence a job and dashboard row of its own.
+  #
+  # Same flapping rule as gpu-host-llama: only one of the two jobs is up at a
+  # time, depending on which engine the estate is running. No alert rule.
+  - job_name: 'gpu-host-qengine'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['100.123.167.70:9393']
+        labels:
+          host: gpu-host
+
+  # nas — NixOS ZFS storage VM (VM 105 on pve-01, replaces TrueNAS).
+  # Scraped directly over VLAN 99 LAN (192.168.99.10), where the nas VM's
+  # firewall explicitly allows 192.168.99.0/24 on 9100, 9134, and 9633.
+  # Labelled `host` (not `device`) for the same reason as gpu-host above:
+  # node_*, zfs_*, and smartctl_* metrics carry their own `device` label.
+  - job_name: 'nas-node'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['192.168.99.10:9100']
+        labels:
+          host: nas
+
+  - job_name: 'nas-zfs'
+    scrape_interval: 30s
+    static_configs:
+      - targets: ['192.168.99.10:9134']
+        labels:
+          host: nas
+
+  # smartctl_exporter rescans drives every 60s (--smartctl.interval=60s).
+  - job_name: 'nas-smartctl'
+    scrape_interval: 60s
+    static_configs:
+      - targets: ['192.168.99.10:9633']
+        labels:
+          host: nas
+
+  # Blackbox: services with unauthenticated 200 endpoints
+  - job_name: 'blackbox_http'
+    scrape_interval: 60s
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets:
+          - https://photos.calzone.zone/api/server/ping
+          - https://mealie.calzone.zone/api/app/about
+          - https://audiobookshelf.calzone.zone/healthcheck
+          - https://grafana.calzone.zone/api/health
+          - https://requests.calzone.zone/api/v1/status
+          - https://books.calzone.zone/api/v1/healthcheck
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox_exporter:9115
+
+  # Blackbox: services that return 302 (login redirect or pocket-id-auth)
+  - job_name: 'blackbox_http_redirect_ok'
+    scrape_interval: 60s
+    metrics_path: /probe
+    params:
+      module: [http_2xx_or_redirect]
+    static_configs:
+      - targets:
+          - https://paperless.calzone.zone/accounts/login/
+          - https://netbox.calzone.zone/login/
+          - https://auth.calzone.zone/
+          - https://sonarr.calzone.zone/ping
+          - https://radarr.calzone.zone/ping
+          - https://radarr-4k.calzone.zone/ping
+          - https://prowlarr.calzone.zone/ping
+          - https://bazarr.calzone.zone/ping
+          - https://sabnzbd.calzone.zone/
+          - https://bookrequests.calzone.zone/
+          - https://frigate.calzone.zone/api/version
+          - https://tautulli.calzone.zone/
+          - https://alertmanager.calzone.zone/
+          - https://portainer.calzone.zone/
+          - https://backrest.calzone.zone/
+          - https://maintainerr.calzone.zone/
+          - https://traefik-dashboard.calzone.zone/
+          - https://syncthing.calzone.zone/
+          - https://scrutiny.calzone.zone/
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox_exporter:9115

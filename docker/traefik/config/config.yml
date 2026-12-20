@@ -1,0 +1,99 @@
+http:
+ #region routers
+  routers:
+    adguard:
+      entryPoints:
+        - "https"
+      rule: "Host(`adguard.calzone.zone`)"
+      middlewares:
+        - default-headers
+        - https-redirectscheme
+      tls: {}
+      service: adguard
+    proxmox:
+      entryPoints:
+        - "https"
+      rule: "Host(`proxmox.calzone.zone`)"
+      middlewares:
+        - default-headers
+        - https-redirectscheme
+      tls: {}
+      service: proxmox
+    amp-admin:
+      entryPoints:
+        - "https"
+      rule: "Host(`amp-admin.calzone.zone`)"
+      middlewares:
+        - default-headers
+        - https-redirectscheme
+      tls: {}
+      service: amp-admin
+
+#endregion
+#region services
+  services:
+    adguard:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.99.5"
+        passHostHeader: true
+    proxmox:
+      loadBalancer:
+        serversTransport: proxmox-insecure
+        servers:
+          - url: "https://192.168.10.10:8006"
+        passHostHeader: true
+    amp-admin:
+      loadBalancer:
+        servers:
+          - url: "http://192.168.99.232:8080/"
+        passHostHeader: true
+
+#endregion
+  serversTransports:
+    proxmox-insecure:
+      insecureSkipVerify: true
+
+  middlewares:
+    https-redirectscheme:
+      redirectScheme:
+        scheme: https
+        permanent: true
+    default-headers:
+      headers:
+        frameDeny: true
+        browserXssFilter: true
+        contentTypeNosniff: true
+        forceSTSHeader: true
+        stsIncludeSubdomains: true
+        stsPreload: true
+        stsSeconds: 15552000
+        customFrameOptionsValue: SAMEORIGIN
+        customRequestHeaders:
+          X-Forwarded-Proto: https
+
+    default-whitelist:
+      ipAllowList:
+        sourceRange:
+        - "10.0.0.0/8"
+        - "192.168.0.0/16"
+        - "172.16.0.0/12"
+
+    secured:
+      chain:
+        middlewares:
+        - default-whitelist
+        - default-headers
+
+    pocket-id-auth:
+      plugin:
+        traefikoidc:
+          callbackURL: /oauth2/callback
+          clientID: {{ env "OIDC_CLIENT_ID" }}
+          clientSecret: {{ env "OIDC_CLIENT_SECRET" }}
+          providerURL: "https://auth.calzone.zone"
+          sessionEncryptionKey: {{ env "FORWARD_AUTH_SECRET" }}
+          scopes:
+            - openid
+            - profile
+            - email

@@ -1,0 +1,24 @@
+services:
+  onepassword-connect-api:
+    container_name: onepassword-connect-api
+    environment:
+      OP_HTTP_PORT: 7070
+    image: docker.io/1password/connect-api:1.8.5
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      # Rendered by sops-nix on docker-01 (nix/hosts/docker-01) with mode 0444.
+      - "/run/secrets/onepassword_credentials_json:/home/opuser/.op/1password-credentials.json:ro"
+      - "data:/home/opuser/.op/data"
+  onepassword-connect-sync:
+    container_name: onepassword-connect-sync
+    environment:
+      OP_HTTP_PORT: 7071
+    image: docker.io/1password/connect-sync:1.8.5
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - "/run/secrets/onepassword_credentials_json:/home/opuser/.op/1password-credentials.json:ro"
+      - "data:/home/opuser/.op/data"
+volumes:
+  data:

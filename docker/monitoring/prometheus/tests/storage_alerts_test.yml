@@ -1,0 +1,122 @@
+---
+# Unit tests for rules/storage_alerts.yml.
+
+evaluation_interval: 1m
+
+rule_files:
+  - ../rules/storage_alerts.yml
+
+tests:
+  - interval: 1m
+    name: healthy ZFS pools and drives stay quiet
+    input_series:
+      - series: 'zfs_pool_health{pool="hdd-pool",host="nas",job="nas-zfs",instance="192.168.99.10:9134"}'
+        values: '0+0x20'
+      - series: 'zfs_pool_allocated_bytes{pool="hdd-pool",host="nas",job="nas-zfs",instance="192.168.99.10:9134"}'
+        values: '76000000000000+0x20'
+      - series: 'zfs_pool_size_bytes{pool="hdd-pool",host="nas",job="nas-zfs",instance="192.168.99.10:9134"}'
+        values: '100000000000000+0x20'
+      - series: 'smartctl_device_smart_status{device="sdb",host="nas",job="nas-smartctl",instance="192.168.99.10:9633"}'
+        values: '1+0x20'
+      - series: 'smartctl_device_temperature{device="sdb",temperature_type="current",host="nas",job="nas-smartctl",instance="192.168.99.10:9633"}'
+        values: '34+0x20'
+      - series: 'up{job="nas-zfs",host="nas",instance="192.168.99.10:9134"}'
+        values: '1+0x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ZfsPoolUnhealthy
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ZfsPoolHighUsage
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: SmartDriveUnhealthy
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: SmartDriveHighTemp
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: NasExporterDown
+        exp_alerts: []
+
+  - interval: 1m
+    name: degraded ZFS pool and full pool fire expected alerts
+    input_series:
+      - series: 'zfs_pool_health{pool="hdd-pool",host="nas",job="nas-zfs",instance="192.168.99.10:9134"}'
+        values: '1+0x20'
+      - series: 'zfs_pool_allocated_bytes{pool="ssd-pool",host="nas",job="nas-zfs",instance="192.168.99.10:9134"}'
+        values: '900000000000+0x20'
+      - series: 'zfs_pool_size_bytes{pool="ssd-pool",host="nas",job="nas-zfs",instance="192.168.99.10:9134"}'
+        values: '1000000000000+0x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: ZfsPoolUnhealthy
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              pool: hdd-pool
+              host: nas
+              job: nas-zfs
+              instance: 192.168.99.10:9134
+            exp_annotations:
+              summary: "ZFS pool unhealthy (hdd-pool on nas)"
+              description: "ZFS pool hdd-pool on nas is reporting health code 1 (0=ONLINE). Check `zpool status` immediately."
+      - eval_time: 20m
+        alertname: ZfsPoolHighUsage
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              pool: ssd-pool
+              host: nas
+              job: nas-zfs
+              instance: 192.168.99.10:9134
+            exp_annotations:
+              summary: "ZFS pool high usage (ssd-pool on nas)"
+              description: "ZFS pool ssd-pool on nas is 90.0% full (> 85%)."
+
+  - interval: 1m
+    name: failed SMART drive, overheating drive, and down exporter fire expected alerts
+    input_series:
+      - series: 'smartctl_device_smart_status{device="sdj",host="nas",job="nas-smartctl",instance="192.168.99.10:9633"}'
+        values: '0+0x15'
+      - series: 'smartctl_device_temperature{device="sdg",temperature_type="current",host="nas",job="nas-smartctl",instance="192.168.99.10:9633"}'
+        values: '58+0x15'
+      - series: 'up{job="nas-smartctl",host="nas",instance="192.168.99.10:9633"}'
+        values: '0+0x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: SmartDriveUnhealthy
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              device: sdj
+              host: nas
+              job: nas-smartctl
+              instance: 192.168.99.10:9633
+            exp_annotations:
+              summary: "Drive SMART failure (/dev/sdj on nas)"
+              description: "SMART overall health check failed for /dev/sdj on nas. Check `smartctl -a /dev/sdj` and Scrutiny."
+      - eval_time: 15m
+        alertname: SmartDriveHighTemp
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              device: sdg
+              temperature_type: current
+              host: nas
+              job: nas-smartctl
+              instance: 192.168.99.10:9633
+            exp_annotations:
+              summary: "Drive temperature high (/dev/sdg on nas)"
+              description: "/dev/sdg on nas is at 58C (> 55C)."
+      - eval_time: 10m
+        alertname: NasExporterDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: nas-smartctl
+              host: nas
+              instance: 192.168.99.10:9633
+            exp_annotations:
+              summary: "NAS exporter unreachable (nas-smartctl)"
+              description: "Prometheus cannot scrape 192.168.99.10:9633 (nas-smartctl) for >=5m."

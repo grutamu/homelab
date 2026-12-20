@@ -1,0 +1,1629 @@
+{
+  "title": "Pi Kiosk",
+  "uid": "pikiosk",
+  "version": 13,
+  "refresh": "1m",
+  "panels": [
+    {
+      "type": "row",
+      "title": "Status & Health",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "title": "Kiosk Player Running",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 0,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Down",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Running",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "clamp_max(pikiosk_cog_running{device=\"pikiosk\"} + pikiosk_mpv_running{device=\"pikiosk\"}, 1)",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "Throttle Status",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 5,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Healthy",
+                  "color": "green"
+                }
+              }
+            },
+            {
+              "type": "range",
+              "options": {
+                "from": 1,
+                "to": 999999999,
+                "result": {
+                  "text": "Throttled",
+                  "color": "red"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_throttled_status{device=\"pikiosk\"}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "Watchdog Restarts",
+      "type": "stat",
+      "description": "cog/mpv memory-watchdog restarts within the dashboard's selected time range (not the all-time total) — change the time picker to rescope it. round(increase(...)) is used so counter resets are handled and the result stays a whole number.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 10,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 3
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "0"
+        }
+      },
+      "targets": [
+        {
+          "expr": "round(increase(pikiosk_watchdog_restarts_total{device=\"pikiosk\"}[$__range]))",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "WiFi Link",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 14,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Down",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Up",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "node_network_carrier{exported_device=\"wlan0\", instance=\"100.86.212.93:9100\"}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "Uptime",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 19,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              }
+            ]
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "time() - node_boot_time_seconds{instance=\"100.86.212.93:9100\"}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "Memory",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
+      "panels": []
+    },
+    {
+      "title": "Cog RSS Memory",
+      "type": "gauge",
+      "description": "Full cog browser stack (cog + WPEWebProcess + WPENetworkProcess). The pikiosk-metrics watchdog restarts it above 250 MB; the pikiosk-player cgroup hard-caps the tree at 300 MB (gauge max).",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "max": 314572800,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "yellow",
+                "value": 209715200
+              },
+              {
+                "color": "red",
+                "value": 262144000
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_cog_rss_bytes{device=\"pikiosk\"}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "Player RSS Memory Over Time",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 18,
+        "x": 6,
+        "y": 6
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "yellow",
+                "value": 209715200
+              },
+              {
+                "color": "red",
+                "value": 262144000
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Watchdog restart"
+            },
+            "properties": [
+              {
+                "id": "custom.drawStyle",
+                "value": "bars"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "restarts"
+              },
+              {
+                "id": "custom.axisSoftMin",
+                "value": 0
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 50
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              },
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_cog_rss_bytes{device=\"pikiosk\"}",
+          "legendFormat": "Cog (Immich)"
+        },
+        {
+          "expr": "pikiosk_mpv_rss_bytes{device=\"pikiosk\"}",
+          "legendFormat": "MPV (YouTube)"
+        },
+        {
+          "expr": "increase(pikiosk_watchdog_restarts_total{device=\"pikiosk\"}[$__interval])",
+          "legendFormat": "Watchdog restart"
+        }
+      ],
+      "description": "RSS of the cog browser stack (immich mode) and mpv (youtube mode). Horizontal red line = 250 MB cog watchdog trigger (yellow = 200 MB); mpv recycles at 200 MB. Orange bars (right axis) mark watchdog restarts (increase of pikiosk_watchdog_restarts_total) - watch a series climb to its limit, get killed, and a bar appear."
+    },
+    {
+      "title": "Memory Usage",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 14
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        }
+      },
+      "targets": [
+        {
+          "expr": "node_memory_MemTotal_bytes{device=\"pikiosk\"} - node_memory_MemAvailable_bytes{device=\"pikiosk\"}",
+          "legendFormat": "Used"
+        },
+        {
+          "expr": "node_memory_MemTotal_bytes{device=\"pikiosk\"}",
+          "legendFormat": "Total"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "CPU & Thermal",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 21
+      },
+      "panels": []
+    },
+    {
+      "title": "CPU Temperature",
+      "type": "gauge",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 22
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "min": 0,
+          "max": 90,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "yellow",
+                "value": 60
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_cpu_temperature_celsius{device=\"pikiosk\"}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "CPU Temperature Over Time",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 18,
+        "x": 6,
+        "y": 22
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "yellow",
+                "value": 60
+              },
+              {
+                "color": "red",
+                "value": 80
+              }
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_cpu_temperature_celsius{device=\"pikiosk\"}",
+          "legendFormat": "Temperature"
+        }
+      ]
+    },
+    {
+      "title": "ARM Frequency",
+      "type": "stat",
+      "gridPos": {
+        "h": 7,
+        "w": 6,
+        "x": 0,
+        "y": 30
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "hertz",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": 0
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_arm_frequency_hz{device=\"pikiosk\"}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "CPU Usage",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 7,
+        "w": 9,
+        "x": 6,
+        "y": 30
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        }
+      },
+      "targets": [
+        {
+          "expr": "100 - (avg by(instance) (irate(node_cpu_seconds_total{device=\"pikiosk\", mode=\"idle\"}[5m])) * 100)",
+          "legendFormat": "CPU %"
+        }
+      ]
+    },
+    {
+      "title": "ARM Frequency Over Time",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 7,
+        "w": 9,
+        "x": 15,
+        "y": 30
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "hertz"
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_arm_frequency_hz{device=\"pikiosk\"}",
+          "legendFormat": "ARM Frequency"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "GPU",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 37
+      },
+      "panels": []
+    },
+    {
+      "title": "V3D Clock",
+      "type": "stat",
+      "description": "V3D (3D engine) clock. Pinned at ~300 MHz under the vc4 KMS driver — it does NOT scale with GPU load, so it is not a utilization signal. The Pi gates GPU blocks on/off rather than changing frequency. For real activity see Video Decode (H264), ARM frequency, core voltage.",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 38
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "hertz",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": 0
+              }
+            ]
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_v3d_frequency_hz{device=\"pikiosk\"}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "Video Decode (H264)",
+      "type": "stat",
+      "description": "H.264 hardware decode clock. 0 = idle; ~300 MHz = actively decoding video (youtube/mpv mode). The real GPU-activity signal on vc4 — unlike V3D, which is pinned at 300 MHz.",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 38
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "hertz",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Idle",
+                  "color": "blue"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_h264_frequency_hz{device=\"pikiosk\"}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "GPU Memory Used",
+      "type": "gauge",
+      "description": "reloc + malloc as a fraction of the firmware-allocated gpu_mem split (64 MB on this Pi).",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 38
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "max": 67108864,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "yellow",
+                "value": 50331648
+              },
+              {
+                "color": "red",
+                "value": 60817408
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_gpu_mem_reloc_bytes{device=\"pikiosk\"} + pikiosk_gpu_mem_malloc_bytes{device=\"pikiosk\"}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "Core Voltage",
+      "type": "stat",
+      "description": "VC4 core supply voltage. Rises under sustained GPU + CPU load.",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 38
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "volt",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": 0
+              }
+            ]
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "blue"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_core_voltage_volts{device=\"pikiosk\"}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "GPU & Core Clocks Over Time",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 42
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "hertz"
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_v3d_frequency_hz{device=\"pikiosk\"}",
+          "legendFormat": "V3D (3D engine)"
+        },
+        {
+          "expr": "pikiosk_core_frequency_hz{device=\"pikiosk\"}",
+          "legendFormat": "VC4 Core"
+        },
+        {
+          "expr": "pikiosk_hdmi_frequency_hz{device=\"pikiosk\"}",
+          "legendFormat": "HDMI Pixel"
+        },
+        {
+          "expr": "pikiosk_h264_frequency_hz{device=\"pikiosk\"}",
+          "legendFormat": "H264 Decode"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "Network / WiFi",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 50
+      },
+      "panels": []
+    },
+    {
+      "title": "WiFi Signal Strength",
+      "description": "WiFi RSSI health on industry-standard bands (MetaGeek/Cisco): green >= -67 dBm = good (reliable voice/video), yellow -70 to -67 = fair (web/email), orange -80 to -70 = poor, red < -80 = unusable. Less negative is better; e.g. -54 dBm is a strong signal.",
+      "type": "stat",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 51
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dBm",
+          "min": -90,
+          "max": -30,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": -90
+              },
+              {
+                "color": "orange",
+                "value": -80
+              },
+              {
+                "color": "yellow",
+                "value": -70
+              },
+              {
+                "color": "green",
+                "value": -67
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_wifi_signal_dbm{device=\"pikiosk\"}",
+          "instant": true
+        }
+      ],
+      "options": {}
+    },
+    {
+      "title": "WiFi Signal Over Time",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 8,
+        "y": 51
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dBm",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": -90
+              },
+              {
+                "color": "orange",
+                "value": -80
+              },
+              {
+                "color": "yellow",
+                "value": -70
+              },
+              {
+                "color": "green",
+                "value": -67
+              }
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_wifi_signal_dbm{device=\"pikiosk\"}",
+          "legendFormat": "Signal (dBm)"
+        }
+      ]
+    },
+    {
+      "title": "WiFi Carrier Changes",
+      "type": "stat",
+      "description": "wlan0 link drops within the dashboard's selected time range (not the all-time total) — change the time picker to rescope it. This is the most direct read on the BCM43430 instability: hang clusters correlate with drop churn, and a boot that dropped 12x in 31min preceded one of the June reboots. Sustained red here is the early warning that precedes a netwatch escalation.",
+      "gridPos": {
+        "h": 7,
+        "w": 8,
+        "x": 0,
+        "y": 59
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "yellow",
+                "value": 2
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "round(increase(node_network_carrier_changes_total{exported_device=\"wlan0\", instance=\"100.86.212.93:9100\"}[$__range]))",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "WiFi Throughput",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 7,
+        "w": 16,
+        "x": 8,
+        "y": 59
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        }
+      },
+      "targets": [
+        {
+          "expr": "irate(node_network_receive_bytes_total{exported_device=\"wlan0\", instance=\"100.86.212.93:9100\"}[5m])",
+          "legendFormat": "RX"
+        },
+        {
+          "expr": "irate(node_network_transmit_bytes_total{exported_device=\"wlan0\", instance=\"100.86.212.93:9100\"}[5m])",
+          "legendFormat": "TX"
+        }
+      ]
+    },
+    {
+      "title": "WiFi Errors & Drops",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 66
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "irate(node_network_receive_errs_total{exported_device=\"wlan0\", instance=\"100.86.212.93:9100\"}[5m])",
+          "legendFormat": "RX Errors"
+        },
+        {
+          "expr": "irate(node_network_transmit_errs_total{exported_device=\"wlan0\", instance=\"100.86.212.93:9100\"}[5m])",
+          "legendFormat": "TX Errors"
+        },
+        {
+          "expr": "irate(node_network_receive_drop_total{exported_device=\"wlan0\", instance=\"100.86.212.93:9100\"}[5m])",
+          "legendFormat": "RX Drops"
+        },
+        {
+          "expr": "irate(node_network_transmit_drop_total{exported_device=\"wlan0\", instance=\"100.86.212.93:9100\"}[5m])",
+          "legendFormat": "TX Drops"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "Network Watchdog",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 73
+      },
+      "panels": []
+    },
+    {
+      "title": "Gateway Reachable",
+      "type": "stat",
+      "description": "Whether the default gateway answered pikiosk-netwatch's last check. This is the watchdog's trigger signal — Immich is deliberately NOT used, so a NAS outage can't reboot the kiosk. NOTE: node_exporter binds to the Tailscale IP, so when this goes down the scrape dies with it and you see a GAP, not a 0. Treat gaps here as outages.",
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 0,
+        "y": 74
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Down",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Up",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_net_up{device=\"pikiosk\"}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "Escalation Level",
+      "type": "stat",
+      "description": "Consecutive failed network checks, one per minute. Recovery tiers fire at 2 (wpa_cli reassociate), 4 (link down/up + wpa_supplicant restart), 6 (brcmfmac driver reload), 8 (reboot). Keep in sync with the thresholds in scripts/pikiosk-netwatch.sh.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 5,
+        "y": 74
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "yellow",
+                "value": 2
+              },
+              {
+                "color": "orange",
+                "value": 6
+              },
+              {
+                "color": "red",
+                "value": 8
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "0"
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_net_consecutive_failures{device=\"pikiosk\"}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "Immich Reachable",
+      "type": "stat",
+      "description": "Observed only — never triggers recovery. Lets you tell 'the kiosk lost the network' (Gateway Reachable also down) from 'Immich went away' (gateway fine, this down). Shows Not configured until IMMICH_URL is set in /etc/pikiosk-netwatch.conf.",
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 9,
+        "y": 74
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "text": "Not configured",
+                  "color": "text"
+                },
+                "0": {
+                  "text": "Down",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Up",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "noValue": "Not configured"
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_net_immich_reachable{device=\"pikiosk\"}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "Watchdog Reboots",
+      "type": "stat",
+      "description": "Reboots triggered by the network watchdog within the dashboard's selected time range (not the all-time total) — change the time picker to rescope it. Distinct from Watchdog Restarts, which counts cog/mpv memory recycles. Rate-limited to 1/hour, and it gives up entirely after 3 in 6h — so a value pinned at 3 alongside Needs Attention means rebooting has stopped working.",
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 14,
+        "y": 74
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 3
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "0"
+        }
+      },
+      "targets": [
+        {
+          "expr": "round(increase(pikiosk_net_watchdog_actions_total{device=\"pikiosk\", tier=\"reboot\"}[$__range]))",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "Needs Attention",
+      "type": "stat",
+      "description": "1 when the watchdog wanted to reboot but was blocked by its own rate limit — i.e. rebooting is not fixing the problem (dead AP, failed radio, router down). This is the 'stop waiting, go look at it' signal.",
+      "gridPos": {
+        "h": 4,
+        "w": 5,
+        "x": 19,
+        "y": 74
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "OK",
+                  "color": "green"
+                },
+                "1": {
+                  "text": "Manual fix needed",
+                  "color": "red"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "OK"
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_net_watchdog_reboot_suppressed{device=\"pikiosk\"}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "Network Reachability Over Time",
+      "type": "timeseries",
+      "description": "Gaps mean the Pi was unreachable (node_exporter listens on the Tailscale IP, so a network loss stops the scrape). The netwatch counters below are written to disk during an outage and explain the gap once the box is back.",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 0,
+        "y": 78
+      },
+      "fieldConfig": {
+        "defaults": {
+          "min": -1,
+          "max": 1.2,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 10
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_net_up{device=\"pikiosk\"}",
+          "legendFormat": "Gateway"
+        },
+        {
+          "expr": "pikiosk_net_wifi_associated{device=\"pikiosk\"}",
+          "legendFormat": "WiFi Associated"
+        },
+        {
+          "expr": "pikiosk_net_immich_reachable{device=\"pikiosk\"}",
+          "legendFormat": "Immich"
+        }
+      ]
+    },
+    {
+      "title": "Escalation & Recovery Actions",
+      "type": "timeseries",
+      "description": "Consecutive failure count against the recovery actions it triggered. A sawtooth up to 2-4 that resets means the cheap tiers are fixing it; repeatedly reaching 8 means only reboots are working and the wifi firmware fault is back.",
+      "gridPos": {
+        "h": 7,
+        "w": 12,
+        "x": 12,
+        "y": 78
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_net_consecutive_failures{device=\"pikiosk\"}",
+          "legendFormat": "Consecutive Failures"
+        },
+        {
+          "expr": "increase(pikiosk_net_watchdog_actions_total{device=\"pikiosk\"}[15m])",
+          "legendFormat": "{{tier}}"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "Logs",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 85
+      },
+      "panels": []
+    },
+    {
+      "title": "WiFi & Watchdog Events",
+      "type": "logs",
+      "description": "Curated view of the BCM43430 fault. The signatures to look for: 'brcmf_sdio_isr: failed backplane access' and 'mmc1: Got command interrupt' are the SDIO wedge itself; repeated wpa_supplicant/carrier lines are the drop churn that has historically preceded a hang. pikiosk-netwatch lines show the recovery ladder firing. NOTE: logs ship over the network, so the wedge itself will be MISSING here — this shows the run-up, and the persistent journal plus /var/lib/systemd/pstore on the Pi hold the moment of death. CRON is excluded at the selector: cron logs the netwatch invocation every minute, which the regex would otherwise match ~1440x/day and bury the real events. netwatch's own messages use the pikiosk-netwatch tag, so they survive the exclusion.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 86
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{host=\"pikiosk\", app!=\"CRON\"} |~ \"(?i)brcmfmac|backplane|mmc1|wpa_supplicant|netwatch|carrier|deauth|disconnect\"",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "title": "All Kiosk Logs",
+      "type": "logs",
+      "description": "Everything the Pi's journal forwards, via rsyslog -> Alloy syslog intake (192.168.99.41:1514) -> Loki. The host label is set to 'pikiosk' by rsyslog to match the Prometheus device label; the box's actual hostname is still DietPi. Loki retention is 30 days.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 95
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{host=\"pikiosk\"}",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "SD Card",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 105
+      },
+      "panels": []
+    },
+    {
+      "title": "Card",
+      "type": "stat",
+      "description": "Card identity straight from the mmc sysfs registers. This one is a SanDisk (manfid 0x03) SE16G manufactured 04/2017 — old enough that age alone is a failure risk independent of write wear. If the serial changes, the card was swapped and the wear counter below should be reset (delete /var/lib/node_exporter/pikiosk_sd_written_sectors_*).",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 106
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_sd_card_info{device=\"pikiosk\"}",
+          "instant": true,
+          "legendFormat": "{{name}} · mfd {{manufactured}}"
+        }
+      ],
+      "options": {
+        "textMode": "name",
+        "graphMode": "none"
+      }
+    },
+    {
+      "title": "Written (tracked)",
+      "type": "stat",
+      "description": "Cumulative bytes written since wear tracking began on 2026-07-25 — NOT the card's lifetime total, which is unknowable on a card that has been in service since well before counting started. Accumulated across reboots, because the kernel's /sys/block/mmcblk0/stat counter resets to zero on every boot. CAVEAT: this counts HOST-visible writes. The card's controller does its own wear levelling and write amplification, typically 2-5x on consumer cards, so real NAND wear is higher than shown. Consumer SD cards publish no endurance rating, so the 1000 P/E cycle figure is an assumption, not a spec. Treat this as an order-of-magnitude tool for spotting a runaway writer, not a warranty.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 6,
+        "y": 106
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_sd_written_bytes_total{device=\"pikiosk\"}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "Writes / Day",
+      "type": "stat",
+      "description": "Current write rate extrapolated to a day, averaged over 6h. This is the number that actually matters day to day: a healthy appliance kiosk should sit in the tens of MB, and a sudden jump to GB/day means something started writing in a loop — that is what to alert on. CAVEAT: this counts HOST-visible writes. The card's controller does its own wear levelling and write amplification, typically 2-5x on consumer cards, so real NAND wear is higher than shown. Consumer SD cards publish no endurance rating, so the 1000 P/E cycle figure is an assumption, not a spec. Treat this as an order-of-magnitude tool for spotting a runaway writer, not a warranty.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 10,
+        "y": 106
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "rate(pikiosk_sd_written_bytes_total{device=\"pikiosk\"}[6h]) * 86400",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "Full-Card Writes",
+      "type": "stat",
+      "description": "Bytes written divided by card capacity — i.e. how many times the whole card has been overwritten since tracking began. This is the closest host-side proxy for P/E cycles consumed, assuming a write amplification of 1 (optimistic). CAVEAT: this counts HOST-visible writes. The card's controller does its own wear levelling and write amplification, typically 2-5x on consumer cards, so real NAND wear is higher than shown. Consumer SD cards publish no endurance rating, so the 1000 P/E cycle figure is an assumption, not a spec. Treat this as an order-of-magnitude tool for spotting a runaway writer, not a warranty.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 14,
+        "y": 106
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "yellow",
+                "value": 300
+              },
+              {
+                "color": "red",
+                "value": 800
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_sd_written_bytes_total{device=\"pikiosk\"} / pikiosk_sd_capacity_bytes{device=\"pikiosk\"}",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "Projected Life",
+      "type": "stat",
+      "description": "Time to reach 1000 full-card writes at the current 24h write rate, rendered as a duration. Deliberately crude: it assumes a 1000 P/E cycle budget and write amplification of 1, neither of which is knowable for this card. Useful for the shape of the answer — 'decades' vs 'months' — not the digits. CAVEAT: this counts HOST-visible writes. The card's controller does its own wear levelling and write amplification, typically 2-5x on consumer cards, so real NAND wear is higher than shown. Consumer SD cards publish no endurance rating, so the 1000 P/E cycle figure is an assumption, not a spec. Treat this as an order-of-magnitude tool for spotting a runaway writer, not a warranty.",
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 106
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": 0
+              },
+              {
+                "color": "yellow",
+                "value": 63072000
+              },
+              {
+                "color": "green",
+                "value": 157680000
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "(1000 * pikiosk_sd_capacity_bytes{device=\"pikiosk\"}) / clamp_min(rate(pikiosk_sd_written_bytes_total{device=\"pikiosk\"}[24h]), 1)",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "SD Write Rate Over Time",
+      "type": "timeseries",
+      "description": "Daily-equivalent write rate. Flat and low is the healthy shape. Step changes are what to look for: they mean a new writer appeared — a service logging in a loop, a runaway cache, or journald reverting to disk-heavy settings. This is the panel that catches the thing that kills the card years early. CAVEAT: this counts HOST-visible writes. The card's controller does its own wear levelling and write amplification, typically 2-5x on consumer cards, so real NAND wear is higher than shown. Consumer SD cards publish no endurance rating, so the 1000 P/E cycle figure is an assumption, not a spec. Treat this as an order-of-magnitude tool for spotting a runaway writer, not a warranty.",
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 110
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "rate(pikiosk_sd_written_bytes_total{device=\"pikiosk\"}[1h]) * 86400",
+          "legendFormat": "Writes/day"
+        }
+      ]
+    }
+  ]
+}
