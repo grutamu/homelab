@@ -1,0 +1,76 @@
+---
+services:
+  netbox-postgres:
+    container_name: netbox-postgres
+    # Pinned to major 16 to match the on-disk data dir (PG_VERSION=16).
+    # A major bump (e.g. 18.x) requires a pg_dump/restore migration — bumping
+    # this tag and recreating would break the DB. Renovate major updates for
+    # postgres are disabled in renovate.json.
+    image: postgres:16.16-alpine
+    environment:
+      POSTGRES_DB: netbox
+      POSTGRES_USER: netbox
+      POSTGRES_PASSWORD:
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-d", "netbox", "-U", "netbox"]
+      timeout: 45s
+      interval: 10s
+      retries: 10   
+    volumes:
+      - /docker-data/netbox/postgres:/var/lib/postgresql/data
+    networks:
+      - netbox
+     
+  netbox-redis:
+    container_name: netbox-redis
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: redis-server
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping || exit 1"]
+    volumes:
+      - /docker-data/netbox/redis:/data
+    networks:
+      - netbox
+      
+  netbox-server:
+    container_name: netbox-server
+    image: lscr.io/linuxserver/netbox:4.7.7
+    environment:
+      PGID: "1000"
+      PUID: "1000"
+      SUPERUSER_EMAIL:
+      SUPERUSER_PASSWORD:
+      ALLOWED_HOST: netbox.calzone.zone
+      DB_NAME: netbox
+      DB_USER: netbox
+      DB_PASSWORD:
+      DB_HOST: netbox-postgres
+      DB_PORT: "5432"
+      REDIS_HOST: netbox-redis
+      REDIS_PORT: "6379"
+    restart: unless-stopped
+    volumes:
+      - /docker-data/netbox/config:/config
+      - /etc/localtime:/etc/localtime:ro
+    depends_on:
+      netbox-postgres:
+        condition: service_healthy
+      netbox-redis:
+        condition: service_healthy
+    labels:
+      - "traefik.enable=true"
+      - traefik.docker.network=proxy
+      - "traefik.http.routers.netbox.rule=Host(`netbox.calzone.zone`)"
+      - "traefik.http.routers.netbox.entrypoints=https"
+      - "traefik.http.routers.netbox.tls=true"
+      - "traefik.http.services.netbox.loadbalancer.server.port=8000"
+    networks:
+      - proxy
+      - netbox
+
+networks:
+  proxy:
+    external: true
+  netbox:
