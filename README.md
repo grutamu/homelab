@@ -10,12 +10,13 @@ Unified homelab monorepo for `pve-01.calzone.zone` using **OpenTofu** (Proxmox V
 - **Tailscale Router VM (`tailscale-home`, VM 107 — `192.168.99.20` / `100.83.201.23`):** NixOS 26.11 Tailscale subnet router (`192.168.10.0/24`, `192.168.99.0/24`) and exit node (`--ssh`, `--advertise-routes`, `--advertise-exit-node`), UDP GRO forwarding, nftables (UDP `41641` open, loose reverse-path filtering), native `node_exporter`, syslog forwarding to Alloy/Loki, NUT UPS netclient, 2 GiB swapfile, and Discord `OnFailure` alerts.
 - **DNS VM (`adguard`, VM 108 — `192.168.99.5` / `100.95.31.52`):** NixOS 26.11 AdGuard Home DNS VM with declarative core DNS/filter/30d querylog settings (`mutableSettings = true` so `adguard-sync` on `docker-01` and `adguard-mcp` retain dynamic `filtering.rewrites` and credentials), Tailscale Split DNS (`--ssh`, `--accept-dns=false`), native `node_exporter`, syslog forwarding to Alloy/Loki, NUT UPS netclient, zram + 2 GiB swapfile, and Discord `OnFailure` alerts.
 - **Game Server VM (`games`, VM 109 — `192.168.99.30` / `100.109.158.28`):** NixOS 26.11 CubeCoders AMP host running `ampinstmgr` + `ADS01` natively via `nix-ld` and game instances (e.g., `Minecraft01`) inside Docker (`cubecoders/ampbase:*`), declarative `nginx` + Cloudflare DNS-01 ACME TLS (`https://games.calzone.zone`), Tailscale (`--ssh`), native `node_exporter`, syslog forwarding to Alloy/Loki, NUT UPS netclient, zram + 4 GiB swapfile, and Discord `OnFailure` alerts. Split disks: `scsi0` (50 GiB) holds OS + `/var/lib/docker`, `scsi1` (100 GiB) holds `/home/amp`.
+- **GPU Host (`gpu-host`, bare metal — DHCP on `192.168.1.0/24` / `100.123.167.70`):** The only non-VM host (`homelab.platform = "bare-metal"`): i7-14700K + RTX 3090 inference box that dual-boots Windows from a separate NVMe (chosen in the firmware boot menu). NixOS 26.11 with the NVIDIA open driver (`production`), `nvidia-persistenced` and a 290 W power limit, Docker with CDI GPU passthrough for the `club-3090` model estate (compose `driver: nvidia` still works), native `node_exporter` + `nvidia_gpu_exporter`, `nix-ld` for the user-level T3 Code service, RGB-off timers (liquidctl/OpenRGB), Tailscale (`--ssh`), syslog to Alloy over Tailscale, and Discord `OnFailure` alerts. Migration: [`docs/runbooks/gpu-host-nixos.md`](./docs/runbooks/gpu-host-nixos.md).
 
 ## Repository Layout
 
 ```text
 .
-├── flake.nix                   # NixOS hosts: nas, docker-01, tailscale-home, adguard, games
+├── flake.nix                   # NixOS hosts: nas, docker-01, tailscale-home, adguard, games, gpu-host
 ├── flake.lock                  # Pinned nixpkgs (nixos-26.11), disko, sops-nix
 ├── Makefile                    # Daily OpenTofu, NixOS deploy, eval, SOPS, and verify commands
 ├── .sops.yaml                  # age recipients for secrets/*.yaml
@@ -25,7 +26,8 @@ Unified homelab monorepo for `pve-01.calzone.zone` using **OpenTofu** (Proxmox V
 │   ├── docker-01.yaml          # Encrypted docker-01 bootstrap secrets
 │   ├── tailscale-home.yaml     # Encrypted tailscale-home secrets
 │   ├── adguard.yaml            # Encrypted adguard secrets
-│   └── games.yaml              # Encrypted games secrets (Discord, NUT, Cloudflare ACME)
+│   ├── games.yaml              # Encrypted games secrets (Discord, NUT, Cloudflare ACME)
+│   └── gpu-host.yaml           # Encrypted gpu-host secrets (Discord)
 ├── scripts/
 │   └── bootstrap-installer-ssh.sh  # QMP + serial helper to bootstrap SSH on a NixOS installer ISO
 ├── tofu/
@@ -46,7 +48,8 @@ Unified homelab monorepo for `pve-01.calzone.zone` using **OpenTofu** (Proxmox V
 │       ├── docker-01/          # 192.168.99.41
 │       ├── tailscale-home/     # 192.168.99.20
 │       ├── adguard/            # 192.168.99.5
-│       └── games/              # 192.168.99.30
+│       ├── games/              # 192.168.99.30
+│       └── gpu-host/           # bare metal, 100.123.167.70
 ├── docker/                     # Docker Compose stacks & deploy.sh (see docker/README.md)
 ├── docs/
 │   └── runbooks/               # Restore, logging, and GPU inference runbooks
@@ -55,7 +58,8 @@ Unified homelab monorepo for `pve-01.calzone.zone` using **OpenTofu** (Proxmox V
     ├── verify_docker.sh        # Production healthcheck for docker-01 + stacks
     ├── verify_tailscale_home.sh # Production healthcheck for tailscale-home
     ├── verify_adguard.sh       # Production healthcheck for adguard
-    └── verify_games.sh         # Production healthcheck for games (AMP + Docker + TLS)
+    ├── verify_games.sh         # Production healthcheck for games (AMP + Docker + TLS)
+    └── verify_gpu_host.sh      # Production healthcheck for gpu-host (NVIDIA + CDI + exporters)
 ```
 
 ## Prerequisites & Secrets
@@ -72,17 +76,19 @@ Unified homelab monorepo for `pve-01.calzone.zone` using **OpenTofu** (Proxmox V
 make help                   # List all targets
 make tofu-validate          # Format-check and validate OpenTofu configs
 make tofu-plan              # Plan Proxmox VM infrastructure (expect "No changes")
-make eval                   # Evaluate all 5 NixOS host configs on nas (workstation has no nix)
+make eval                   # Evaluate all 6 NixOS host configs on nas (workstation has no nix)
 make deploy-nas             # Sync flake and rebuild nas (192.168.99.10)
 make deploy-docker-01       # Sync flake and rebuild docker-01 (192.168.99.41)
 make deploy-tailscale-home  # Sync flake and rebuild tailscale-home (192.168.99.20)
 make deploy-adguard         # Sync flake and rebuild adguard (192.168.99.5)
 make deploy-games           # Sync flake and rebuild games (192.168.99.30)
+make deploy-gpu-host        # Sync flake and rebuild gpu-host (100.123.167.70, over Tailscale)
 make test-nas               # Run production verification suite on nas
 make test-docker-01         # Run production verification suite on docker-01
 make test-tailscale-home    # Run production verification suite on tailscale-home
 make test-adguard           # Run production verification suite on adguard
 make test-games             # Run production verification suite on games
+make test-gpu-host          # Run production verification suite on gpu-host
 make sops-edit-nas          # Edit encrypted secrets in secrets/nas.yaml
 ```
 

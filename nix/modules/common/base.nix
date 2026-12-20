@@ -4,8 +4,14 @@
   pkgs,
   ...
 }:
+let
+  isVM = config.homelab.platform == "proxmox-vm";
+in
 {
-  # UEFI boot under Proxmox OVMF with serial console for `qm terminal <vmid>` recovery.
+  imports = [ ./platform.nix ];
+
+  # UEFI boot (Proxmox OVMF or physical firmware); VMs also get a serial
+  # console for `qm terminal <vmid>` recovery.
   boot.loader = {
     systemd-boot = {
       enable = true;
@@ -13,22 +19,25 @@
     };
     efi.canTouchEfiVariables = true;
   };
-  boot.kernelParams = [
+  boot.kernelParams = lib.optionals isVM [
     "console=tty0"
     "console=ttyS0,115200n8"
   ];
 
   # VirtIO drivers required for Proxmox SCSI, network, and balloon/RNG devices.
-  boot.initrd.availableKernelModules = [
-    "virtio_pci"
-    "virtio_scsi"
-    "virtio_blk"
-    "virtio_net"
-    "ahci"
-    "xhci_pci"
-    "sd_mod"
-    "sr_mod"
-  ];
+  boot.initrd.availableKernelModules =
+    lib.optionals isVM [
+      "virtio_pci"
+      "virtio_scsi"
+      "virtio_blk"
+      "virtio_net"
+    ]
+    ++ [
+      "ahci"
+      "xhci_pci"
+      "sd_mod"
+      "sr_mod"
+    ];
 
   time.timeZone = "America/Chicago";
   i18n.defaultLocale = "en_US.UTF-8";
@@ -52,7 +61,7 @@
     };
   };
 
-  services.qemuGuest.enable = true;
+  services.qemuGuest.enable = isVM;
 
   services.openssh = {
     enable = true;
