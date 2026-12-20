@@ -11,15 +11,12 @@
   "prHourlyLimit": 0,
   "prConcurrentLimit": 10,
   "labels": ["renovate"],
-  "automerge": true,
-  "automergeType": "pr",
+  "automerge": false,
   "description": [
-    "rebaseWhen=conflicted, not the default 'auto'. With automerge on, 'auto' means",
-    "'behind-base-branch': every merge to main leaves the other open PRs behind, so",
-    "Renovate force-pushes all of them, re-runs their checks, and blocks automerge",
-    "until each goes green again. Draining a queue of N PRs then costs ~N^2/2",
-    "force-pushes and notifications, and merges one PR per Renovate run. These stacks",
-    "touch disjoint files and never actually conflict, so rebasing buys nothing."
+    "All Renovate PRs go through .github/workflows/renovate-review.yml for AI risk",
+    "triage, which handles guarded squash auto-merge on eligible LOW-risk patch/minor",
+    "updates. rebaseWhen=conflicted avoids force-push churn across disjoint stacks",
+    "whenever another Renovate PR merges to main."
   ],
   "rebaseWhen": "conflicted",
   "enabledManagers": ["docker-compose", "dockerfile"],
@@ -29,11 +26,6 @@
     ]
   },
   "packageRules": [
-    {
-      "description": "Never automerge major versions",
-      "matchUpdateTypes": ["major"],
-      "automerge": false
-    },
     {
       "description": "Postgres major upgrades require a manual pg_dump/restore migration — recreating on a new major breaks the data dir. Don't propose them.",
       "matchDatasources": ["docker"],
@@ -49,19 +41,17 @@
       "enabled": false
     },
     {
-      "description": "Require manual review for pocket-id (auth provider — outage locks out all services)",
+      "description": "Group pocket-id stack updates",
       "matchFileNames": ["docker/pocket-id/**"],
-      "groupName": "pocket-id stack",
-      "automerge": false
+      "groupName": "pocket-id stack"
     },
     {
-      "description": "Require manual review for immich (postgres DB migrations can be irreversible)",
+      "description": "Group immich stack updates (always manual in renovate-review.yml due to irreversible postgres DB migrations)",
       "matchFileNames": ["docker/immich/**"],
-      "groupName": "immich stack",
-      "automerge": false
+      "groupName": "immich stack"
     },
     {
-      "description": "Require manual review for traefik majors (gateway — outage takes down everything)",
+      "description": "Group traefik stack updates",
       "matchFileNames": ["docker/traefik/**"],
       "groupName": "traefik stack"
     },
@@ -97,10 +87,9 @@
       "groupName": "netbox stack"
     },
     {
-      "description": "Require manual review for frigate. Every minor rewrites the config schema (0.17 replaced record.retain, 0.18 reworked genai/masks) and the config models are extra=forbid, so a bad bump means the stack won't start. 0.x tags make those minors, not majors, so the global major rule never catches them. config/frigate.yml's `version:` must be hand-migrated in the same PR.",
+      "description": "Group frigate stack updates (always manual in renovate-review.yml — 0.x minors rewrite extra=forbid config schema and config/frigate.yml is gitignored)",
       "matchFileNames": ["docker/frigate/**"],
-      "groupName": "frigate stack",
-      "automerge": false
+      "groupName": "frigate stack"
     },
     {
       "description": "Group 1Password Connect updates",
@@ -113,16 +102,14 @@
       "groupName": "grimmory stack"
     },
     {
-      "description": "Require manual review for mcp-servers. Each container holds live credentials to a homelab control plane (Home Assistant, UniFi, Proxmox, AdGuard), several of these projects are small single-maintainer repos, and the tool surface a bump exposes goes straight to the internet-facing MCP portal — bumps get eyes on them.",
+      "description": "Group mcp-servers stack updates",
       "matchFileNames": ["docker/mcp-servers/**"],
-      "groupName": "mcp-servers stack",
-      "automerge": false
+      "groupName": "mcp-servers stack"
     },
     {
-      "description": "Disable blind Renovate automerge for cliproxyapi so bumps go through gpu-host AI review first (clean patch bumps auto-merge via renovate-review.yml; minors/majors and breaking/config-schema changes stay manual).",
+      "description": "Group cliproxyapi stack updates",
       "matchFileNames": ["docker/cliproxyapi/**"],
-      "groupName": "cliproxyapi stack",
-      "automerge": false
+      "groupName": "cliproxyapi stack"
     },
     {
       "description": "Never open digest-only PRs — upstream image rebuilds create constant churn with no version change. All images are pinned to real tags.",
