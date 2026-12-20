@@ -1,0 +1,12 @@
+{
+  "_comment": "Regexes (case-insensitive). Clients matching `clients` (IP or AdGuard client name) are skipped entirely; domains matching `domains` never count as 'new'. Tune during the first week using the digest's suggestions.",
+  "clients": [],
+  "domains": [
+    "\\.in-addr\\.arpa$",
+    "\\.ip6\\.arpa$",
+    "\\.calzone\\.zone$",
+    "\\.local$",
+    "\\.lan$",
+    "\\.ts\\.net$"
+  ]
+}

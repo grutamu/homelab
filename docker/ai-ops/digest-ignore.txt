@@ -1,0 +1,8 @@
+# Python regexes, one per line. A log line matching any of these is dropped
+# from the nightly digest before clustering. Keep these narrow: anything here
+# is invisible to the digest forever. The digest suggests candidates; review
+# them before adding.
+#
+# Examples (uncomment / adapt):
+# level=warn .*deprecated
+# tailscaled: logtail: upload succeeded after \d+ failures?

@@ -19,3 +19,10 @@ receivers:
   webhook_configs:
   - url: 'http://alertmanager-discord:9094'
     send_resolved: true
+  # AI triage follow-up from gpu-host (docker/ai-ops). A second webhook on the
+  # same receiver, not a replacement: the raw alert above is delivered whether
+  # or not ai-ops or gpu-host is up. ai-ops answers 202 immediately and does
+  # its work in the background, so this can never delay the alert.
+  - url: 'http://ai-ops:9095/alertmanager'
+    send_resolved: false
+    timeout: 5s

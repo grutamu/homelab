@@ -119,3 +119,11 @@ logger -n 192.168.99.41 -P 1514 -d --rfc3164 "hello-loki"
 
 Then in Grafana Explore: `{job="syslog"} |= "hello-loki"` — or check label
 values: `{job="syslog"}` should show the sender under the `host` label.
+
+## AI digest and alert triage
+
+The `ai-ops` stack ([docker/ai-ops/readme.md](../../docker/ai-ops/readme.md))
+reads these logs to post a 07:00 error digest to Discord and a triage
+follow-up for each firing alert. Both use the `container`, `host`, `job`,
+`app`, and `unit` labels above; renaming one of them means updating
+`docker/ai-ops/aiops/` too.

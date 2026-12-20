@@ -1,0 +1,46 @@
+# AI ops helpers backed by the gpu-host inference server (see readme.md):
+#   - Alertmanager triage follow-ups (webhook on :9095, internal only)
+#   - 07:00 Loki error digest, 07:10 AdGuard/UniFi network digest → Discord
+#
+# Advisory only: reads Loki, Prometheus, AdGuard and UniFi; writes nothing but
+# Discord messages and its own /state. If gpu-host is off, alerts still reach
+# Discord through alertmanager-discord unchanged, and the digests fall back to
+# an unranked list after a few retries.
+services:
+  ai-ops:
+    build: .
+    container_name: ai-ops
+    restart: unless-stopped
+    mem_limit: 256m
+    # No Traefik labels and no published port: only Alertmanager, on the same
+    # `proxy` network, needs to reach the webhook.
+    volumes:
+      # Named volume, not a /docker-data bind: Docker seeds it from the image's
+      # /state, which is owned by the non-root user, so no manual chown on
+      # first deploy. It only holds rolling 7-day baselines — losing it costs
+      # a couple of days of "baseline warming up", nothing more.
+      - ai-ops-state:/state
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      # Tailscale address, same as the Renovate reviewer and Prometheus use.
+      LLM_BASE_URL: http://100.123.167.70:8090
+      LOKI_URL: http://loki:3100
+      PROMETHEUS_URL: http://prometheus:9090
+      AI_OPS_LOG_DIGEST_AT: "07:00"
+      AI_OPS_DNS_DIGEST_AT: "07:10"
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL}
+      ADGUARD_URL: ${ADGUARD_URL}
+      ADGUARD_USERNAME: ${ADGUARD_USERNAME}
+      ADGUARD_PASSWORD: ${ADGUARD_PASSWORD}
+      UNIFI_HOST: ${UNIFI_HOST}
+      UNIFI_USERNAME: ${UNIFI_USERNAME}
+      UNIFI_PASSWORD: ${UNIFI_PASSWORD}
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    external: true
+
+volumes:
+  ai-ops-state:
