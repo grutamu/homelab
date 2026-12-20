@@ -137,6 +137,30 @@ scrape_configs:
         labels:
           host: nas
 
+  # adguard — NixOS AdGuard Home DNS VM (VM 108 on pve-01).
+  - job_name: 'adguard-node'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['192.168.99.5:9100']
+        labels:
+          host: adguard
+
+  # tailscale-home — NixOS Tailscale subnet router & exit node VM (VM 107 on pve-01).
+  - job_name: 'tailscale-home-node'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['192.168.99.20:9100']
+        labels:
+          host: tailscale-home
+
+  # games — NixOS CubeCoders AMP game server VM (VM 109 on pve-01).
+  - job_name: 'games-node'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['192.168.99.30:9100']
+        labels:
+          host: games
+
   # Blackbox: services with unauthenticated 200 endpoints
   - job_name: 'blackbox_http'
     scrape_interval: 60s

@@ -19,15 +19,6 @@ http:
         - https-redirectscheme
       tls: {}
       service: proxmox
-    amp-admin:
-      entryPoints:
-        - "https"
-      rule: "Host(`amp-admin.calzone.zone`)"
-      middlewares:
-        - default-headers
-        - https-redirectscheme
-      tls: {}
-      service: amp-admin
 
 #endregion
 #region services
@@ -42,11 +33,6 @@ http:
         serversTransport: proxmox-insecure
         servers:
           - url: "https://192.168.10.10:8006"
-        passHostHeader: true
-    amp-admin:
-      loadBalancer:
-        servers:
-          - url: "http://192.168.99.232:8080/"
         passHostHeader: true
 
 #endregion
