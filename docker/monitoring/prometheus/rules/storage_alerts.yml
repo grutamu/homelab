@@ -49,3 +49,21 @@ groups:
     annotations:
       summary: "NAS exporter unreachable ({{ $labels.job }})"
       description: "Prometheus cannot scrape {{ $labels.instance }} ({{ $labels.job }}) for >=5m."
+
+  - alert: MediaPoolHighUsage
+    expr: (node_filesystem_size_bytes{job="nas-node",mountpoint="/mnt/hdd-pool/media",fstype="fuse.mergerfs"} - node_filesystem_avail_bytes{job="nas-node",mountpoint="/mnt/hdd-pool/media",fstype="fuse.mergerfs"}) / node_filesystem_size_bytes{job="nas-node",mountpoint="/mnt/hdd-pool/media",fstype="fuse.mergerfs"} * 100 > 90
+    for: 15m
+    labels:
+      severity: warning
+    annotations:
+      summary: "Media pool high usage ({{ $labels.mountpoint }} on {{ $labels.host }})"
+      description: "SnapRAID/mergerfs media pool on {{ $labels.host }} is {{ printf \"%.1f\" $value }}% full (> 90%)."
+
+  - alert: MediaPoolUnmounted
+    expr: absent(node_filesystem_size_bytes{job="nas-node",mountpoint="/mnt/hdd-pool/media",fstype="fuse.mergerfs"}) and on() up{job="nas-node"} == 1
+    for: 5m
+    labels:
+      severity: critical
+    annotations:
+      summary: "Media pool unmounted (/mnt/hdd-pool/media on nas)"
+      description: "fuse.mergerfs is not mounted at /mnt/hdd-pool/media while nas-node is up. Check disk mounts and systemd mount units."

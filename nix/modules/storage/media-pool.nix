@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  utils,
   ...
 }:
 let
@@ -28,11 +29,18 @@ let
   allDisks = cfg.parityDisks ++ cfg.dataDisks;
   dataMountPoints = map (d: "${cfg.disksRoot}/${d.name}") cfg.dataDisks;
   allMountPoints = map (d: "${cfg.disksRoot}/${d.name}") allDisks;
+  allDiskMountUnits = map (mp: "${utils.escapeSystemdPath mp}.mount") allMountPoints;
 
+  # Verify every disk is mounted AND its filesystem actually serves reads
+  # (catches shut-down XFS returning EIO, which `mountpoint -q` alone misses).
   mountCheckScript = ''
     for mp in ${lib.concatMapStringsSep " " lib.escapeShellArg allMountPoints}; do
       if ! ${pkgs.util-linux}/bin/mountpoint -q "$mp"; then
         echo "ERROR: required SnapRAID disk is not mounted: $mp" >&2
+        exit 1
+      fi
+      if ! ${pkgs.coreutils}/bin/cat "$mp/${cfg.branchSentinelFile}" >/dev/null; then
+        echo "ERROR: unable to read sentinel $mp/${cfg.branchSentinelFile} (filesystem I/O error or missing sentinel)" >&2
         exit 1
       fi
     done
@@ -51,6 +59,40 @@ let
       };
     }) allDisks
   );
+
+  snapraidConf = lib.concatStringsSep "\n" (
+    [
+      "# Managed declaratively by homelab.storage.mediaPool."
+    ]
+    ++ lib.imap1 (
+      idx: d:
+      let
+        key = if idx == 1 then "parity" else "${toString idx}-parity";
+      in
+      "${key} ${cfg.disksRoot}/${d.name}/snapraid.parity"
+    ) cfg.parityDisks
+    ++ [
+      ""
+      "content /var/snapraid.content"
+    ]
+    ++ map (mp: "content ${mp}/.snapraid.content") dataMountPoints
+    ++ [ "" ]
+    ++ lib.imap1 (idx: d: "data d${toString idx} ${cfg.disksRoot}/${d.name}") cfg.dataDisks
+    ++ [
+      ""
+      "exclude *.unrecoverable"
+      "exclude /tmp/"
+      "exclude /lost+found/"
+      "exclude *.tmp"
+      "exclude *.part"
+      "exclude /${cfg.branchSentinelFile}"
+      "# Active download/seeding trees: avoids mid-sync churn and SnapRAID double-counting"
+      "# hardlinked seeding torrents (imported copies live under /media/)."
+      "exclude /usenet/"
+      "exclude /torrents/"
+      ""
+    ]
+  );
 in
 {
   options.homelab.storage.mediaPool = {
@@ -66,6 +108,19 @@ in
       type = lib.types.str;
       default = "/mnt/media-disks";
       description = "Parent directory where individual parity and data disks are mounted.";
+    };
+
+    branchSentinelFile = lib.mkOption {
+      type = lib.types.str;
+      default = ".mergerfs.branch";
+      description = "Per-disk sentinel file created on each formatted disk and read to verify live filesystem health.";
+    };
+
+    dataMountPoints = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      readOnly = true;
+      default = dataMountPoints;
+      description = "Resolved underlying data disk mountpoints (consumed by backups.nix guards).";
     };
 
     parityDisks = lib.mkOption {
@@ -111,7 +166,13 @@ in
     deleteThreshold = lib.mkOption {
       type = lib.types.int;
       default = 250;
-      description = "Abort automated snapraid sync and alert Discord if deleted files exceed this count.";
+      description = "Abort automated snapraid sync and alert Discord if removed files exceed this count.";
+    };
+
+    updateThreshold = lib.mkOption {
+      type = lib.types.int;
+      default = 250;
+      description = "Abort automated snapraid sync and alert Discord if updated/overwritten files exceed this count.";
     };
 
     syncSchedule = lib.mkOption {
@@ -147,15 +208,23 @@ in
       e2fsprogs
     ];
 
+    # Write /etc/snapraid.conf directly rather than enabling services.snapraid,
+    # whose stock timers emit broken empty OnCalendar= units when interval = "".
+    environment.etc."snapraid.conf".text = snapraidConf;
+
     # Mount each underlying parity/data disk by filesystem label, then pool data
     # disks via mergerfs 2.42+ at /mnt/hdd-pool/media.
     #
     # Key mergerfs 2.42 options:
     # - never-forget-nodes=true: prevents NFS ESTALE handles (replaces legacy noforget).
     # - inodecalc=hybrid-hash: path-hashed directories (NFS-stable) + devino-hashed files
-    #   (preserves matching st_ino for Sonarr/Radarr <-> qBittorrent hardlinks).
-    # - category.create=mfs: clones target dirs onto the source file's disk during link()/rename()
-    #   so torrent hardlinks and SABnzbd moves remain instant and zero-copy.
+    #   so constant /usenet -> /media renames keep stable fileids over NFSv4.2.
+    # - moveonenospc=false: minfreespace=250G prevents ENOSPC; avoids mid-write branch
+    #   moves that would change st_ino under hybrid-hash or duplicate hardlinked files.
+    # - branches-mount-timeout=60,branches-mount-timeout-fail=true: refuses to start if
+    #   any underlying branch is not actually mounted.
+    # - category.create=mfs: clones target dirs onto the source file's disk during
+    #   link()/rename() so torrent hardlinks and SABnzbd moves stay instant and zero-copy.
     fileSystems = diskFileSystems // {
       "${cfg.mountPoint}" = {
         device = lib.concatStringsSep ":" dataMountPoints;
@@ -169,50 +238,20 @@ in
           "dropcacheonclose=true"
           "category.create=mfs"
           "minfreespace=${cfg.minFreeSpace}"
-          "moveonenospc=true"
+          "moveonenospc=false"
+          "branches-mount-timeout=60"
+          "branches-mount-timeout-fail=true"
           "fsname=media-pool"
           "nofail"
           "x-systemd.after=zfs-mount.service"
-          "x-systemd.requires-mounts-for=/mnt/hdd-pool"
         ]
         ++ map (mp: "x-systemd.requires-mounts-for=${mp}") dataMountPoints;
       };
     };
 
-    # Declarative /etc/snapraid.conf; built-in unguarded timers are disabled in
-    # favor of the delete-threshold-guarded units below.
-    services.snapraid = {
-      enable = true;
-      dataDisks = builtins.listToAttrs (
-        lib.imap1 (idx: d: {
-          name = "d${toString idx}";
-          value = "${cfg.disksRoot}/${d.name}";
-        }) cfg.dataDisks
-      );
-      parityFiles = map (d: "${cfg.disksRoot}/${d.name}/snapraid.parity") cfg.parityDisks;
-      contentFiles = [
-        "/var/snapraid.content"
-      ]
-      ++ map (mp: "${mp}/.snapraid.content") dataMountPoints;
-      exclude = [
-        "*.unrecoverable"
-        "/tmp/"
-        "/lost+found/"
-        "/.snapraid.content*"
-        "*.tmp"
-        "*.part"
-        # Active download/seeding trees: excludes transient SABnzbd writes and avoids
-        # double-counting hardlinked seeding torrents (imported copies live under /media/).
-        "/usenet/"
-        "/torrents/"
-      ];
-      sync.interval = "";
-      scrub.interval = "";
-    };
-
     systemd.services.homelab-snapraid-sync = {
       description = "Guarded daily SnapRAID parity sync";
-      after = [ "local-fs.target" ];
+      after = allDiskMountUnits;
       unitConfig.OnFailure = "homelab-notify-failure@%n.service";
       serviceConfig = {
         Type = "oneshot";
@@ -224,32 +263,53 @@ in
         set -euo pipefail
         ${mountCheckScript}
 
-        diff_out=$(mktemp)
-        trap 'rm -f "$diff_out"' EXIT
+        # Refuse to run an unattended initial sync before the operator builds
+        # initial parity manually (prevents colliding with initial data copy-back).
+        if [[ ! -s /var/snapraid.content ]]; then
+          echo "NOTICE: /var/snapraid.content does not exist yet — run initial 'snapraid sync' manually once data restore completes. Skipping."
+          exit 0
+        fi
+
+        log_file=$(mktemp)
+        trap 'rm -f "$log_file"' EXIT
 
         set +e
-        ${pkgs.snapraid}/bin/snapraid diff >"$diff_out" 2>&1
+        ${pkgs.snapraid}/bin/snapraid -l "$log_file" diff >/dev/null
         rc=$?
         set -e
-        cat "$diff_out"
 
         # snapraid diff exits 0 (no changes) or 2 (sync needed); any other code is an error.
         if [[ "$rc" -ne 0 && "$rc" -ne 2 ]]; then
           echo "ERROR: snapraid diff failed with exit code $rc" >&2
+          tail -n 50 "$log_file" >&2 || true
           exit "$rc"
         fi
+
+        ${pkgs.gnugrep}/bin/grep -E '^summary:' "$log_file" || true
 
         if [[ "$rc" -eq 0 ]]; then
           echo "No array changes detected; skipping snapraid sync."
           exit 0
         fi
 
-        deleted=$(${pkgs.gawk}/bin/awk '/^[[:space:]]*[0-9]+[[:space:]]+removed$/ { print $1; exit }' "$diff_out")
-        deleted=''${deleted:-0}
-        echo "SnapRAID diff summary: $deleted removed file(s) (threshold: ${toString cfg.deleteThreshold})."
+        # Parse machine-readable summary lines and fail closed if either is missing.
+        removed=$(${pkgs.gawk}/bin/awk -F: '$1 == "summary" && $2 == "removed" { print $3; exit }' "$log_file")
+        updated=$(${pkgs.gawk}/bin/awk -F: '$1 == "summary" && $2 == "updated" { print $3; exit }' "$log_file")
+        if [[ ! "$removed" =~ ^[0-9]+$ || ! "$updated" =~ ^[0-9]+$ ]]; then
+          echo "ERROR: failed to parse summary:removed/updated from snapraid diff log; aborting sync." >&2
+          tail -n 30 "$log_file" >&2 || true
+          exit 1
+        fi
 
-        if (( deleted > ${toString cfg.deleteThreshold} )); then
-          echo "ERROR: $deleted deleted files exceeds threshold (${toString cfg.deleteThreshold}). Verify deletions and run 'snapraid sync' manually if intentional." >&2
+        echo "SnapRAID diff guard: removed=$removed (max ${toString cfg.deleteThreshold}), updated=$updated (max ${toString cfg.updateThreshold})."
+
+        if (( removed > ${toString cfg.deleteThreshold} )); then
+          echo "ERROR: $removed removed files exceeds threshold (${toString cfg.deleteThreshold}). Verify deletions and run 'snapraid sync' manually if intentional." >&2
+          exit 1
+        fi
+
+        if (( updated > ${toString cfg.updateThreshold} )); then
+          echo "ERROR: $updated updated files exceeds threshold (${toString cfg.updateThreshold}). Verify changes and run 'snapraid sync' manually if intentional." >&2
           exit 1
         fi
 
@@ -270,10 +330,7 @@ in
 
     systemd.services.homelab-snapraid-scrub = {
       description = "Weekly SnapRAID bitrot scrub";
-      after = [
-        "local-fs.target"
-        "homelab-snapraid-sync.service"
-      ];
+      after = allDiskMountUnits ++ [ "homelab-snapraid-sync.service" ];
       unitConfig.OnFailure = "homelab-notify-failure@%n.service";
       serviceConfig = {
         Type = "oneshot";
@@ -284,6 +341,12 @@ in
       script = ''
         set -euo pipefail
         ${mountCheckScript}
+
+        if [[ ! -s /var/snapraid.content ]]; then
+          echo "NOTICE: /var/snapraid.content does not exist yet — skipping scrub until initial 'snapraid sync' completes."
+          exit 0
+        fi
+
         ${pkgs.snapraid}/bin/snapraid scrub -p ${toString cfg.scrubPlanPercent} -o ${toString cfg.scrubOlderThanDays}
       '';
     };

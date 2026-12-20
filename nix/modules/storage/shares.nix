@@ -2,14 +2,17 @@
   config,
   lib,
   pkgs,
+  utils,
   ...
 }:
 let
   cfg = config.homelab.storage.shares;
-  mediaPoolEnabled = config.homelab.storage.mediaPool.enable;
+  mediaCfg = config.homelab.storage.mediaPool;
+  mediaPoolEnabled = mediaCfg.enable;
+  mediaMountUnit = "${utils.escapeSystemdPath mediaCfg.mountPoint}.mount";
   mediaExportOpts =
     if mediaPoolEnabled then
-      "rw,sync,insecure,no_subtree_check,fsid=100"
+      "rw,sync,insecure,no_subtree_check,fsid=100,mp"
     else
       "rw,sync,insecure,no_subtree_check";
 in
@@ -248,8 +251,8 @@ in
     # Ensure ZFS pools (and mergerfs media pool when enabled) are mounted before
     # exporting NFS or serving SMB shares on cold boot.
     systemd.services.nfs-server = {
-      after = [ "zfs-mount.service" ] ++ lib.optional mediaPoolEnabled "mnt-hdd\\x2dpool-media.mount";
-      wants = [ "zfs-mount.service" ] ++ lib.optional mediaPoolEnabled "mnt-hdd\\x2dpool-media.mount";
+      after = [ "zfs-mount.service" ] ++ lib.optional mediaPoolEnabled mediaMountUnit;
+      wants = [ "zfs-mount.service" ] ++ lib.optional mediaPoolEnabled mediaMountUnit;
     };
 
     systemd.services.samba-smbd = {

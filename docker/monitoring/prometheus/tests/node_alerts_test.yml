@@ -100,3 +100,33 @@ tests:
             exp_annotations:
               summary: "Unusual memory consumption rate (instance 192.168.99.10:9100)"
               description: "Memory is being consumed at a rate of more than 10MB/min\n  VALUE = -20MB/s"
+
+  - interval: 1m
+    name: SnapRAID media-disks above 85% stay quiet under HighDiskUsage while root disk still fires
+    input_series:
+      - series: 'node_filesystem_size_bytes{instance="192.168.99.10:9100",job="nas-node",host="nas",fstype="xfs",mountpoint="/mnt/media-disks/data1"}'
+        values: '10000000000000+0x15'
+      - series: 'node_filesystem_free_bytes{instance="192.168.99.10:9100",job="nas-node",host="nas",fstype="xfs",mountpoint="/mnt/media-disks/data1"}'
+        values: '500000000000+0x15'
+      - series: 'node_filesystem_size_bytes{instance="192.168.99.10:9100",job="nas-node",host="nas",fstype="ext4",mountpoint="/mnt/media-disks/parity1"}'
+        values: '10000000000000+0x15'
+      - series: 'node_filesystem_free_bytes{instance="192.168.99.10:9100",job="nas-node",host="nas",fstype="ext4",mountpoint="/mnt/media-disks/parity1"}'
+        values: '500000000000+0x15'
+      - series: 'node_filesystem_size_bytes{instance="192.168.99.10:9100",job="nas-node",host="nas",fstype="ext4",mountpoint="/"}'
+        values: '50000000000+0x15'
+      - series: 'node_filesystem_free_bytes{instance="192.168.99.10:9100",job="nas-node",host="nas",fstype="ext4",mountpoint="/"}'
+        values: '5000000000+0x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HighDiskUsage
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: 192.168.99.10:9100
+              job: nas-node
+              host: nas
+              fstype: ext4
+              mountpoint: /
+            exp_annotations:
+              summary: "High disk usage (instance 192.168.99.10:9100)"
+              description: "Disk usage is > 85%\n  VALUE = 90%\n  LABELS: map[fstype:ext4 host:nas instance:192.168.99.10:9100 job:nas-node mountpoint:/]"
