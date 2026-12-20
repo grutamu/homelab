@@ -17,3 +17,8 @@ output "adguard_vm_id" {
   description = "Production adguard VMID."
   value       = module.adguard.vm_id
 }
+
+output "games_vm_id" {
+  description = "Production games VMID."
+  value       = module.games.vm_id
+}

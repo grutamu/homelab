@@ -4,6 +4,7 @@ keys:
   - &docker_01 age1apdj27udcryr6h905wy236nq9xtm5gz2cel9kgcr3rtg3yz6eqhqr893sr
   - &tailscale_home age10f7e8sn8vuhtuq4lypvvehdq33q7zp54g786seqj30eusw7vlp3scccgvy
   - &adguard age17ksyvfvpp7nkxn8lc7vdpvpndhjmq8swu5j0y9kn973zt290te8slctzhp
+  - &games age1t9zpuhy30teemdyqckxfjjd7kg4ga3elzqce525cvd7wnpegydks3x29wy
 creation_rules:
   - path_regex: secrets/tofu\.yaml$
     key_groups:
@@ -29,3 +30,8 @@ creation_rules:
       - age:
           - *admin_workstation
           - *adguard
+  - path_regex: secrets/games\.yaml$
+    key_groups:
+      - age:
+          - *admin_workstation
+          - *games

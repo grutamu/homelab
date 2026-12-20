@@ -56,3 +56,9 @@ variable "adguard_attach_iso" {
   type        = bool
   default     = false
 }
+
+variable "games_attach_iso" {
+  description = "Attach the NixOS minimal ISO to games (for reinstall/recovery)."
+  type        = bool
+  default     = false
+}
