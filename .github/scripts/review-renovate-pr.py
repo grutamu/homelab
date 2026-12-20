@@ -521,6 +521,27 @@ def upsert_comment(repo, pr_num, body, token):
     return "created"
 
 
+def merge_pr_squash(repo, pr_num, head_sha, token):
+    return gh_request(
+        f"https://api.github.com/repos/{repo}/pulls/{pr_num}/merge",
+        token,
+        method="PUT",
+        body={
+            "merge_method": "squash",
+            "sha": head_sha,
+        },
+    )
+
+
+def dispatch_deploy_workflow(repo, token):
+    gh_request(
+        f"https://api.github.com/repos/{repo}/actions/workflows/deploy.yml/dispatches",
+        token,
+        method="POST",
+        body={"ref": "main"},
+    )
+
+
 def enable_pr_automerge(pr_node_id, head_sha, token):
     query = """
     mutation($prId: ID!, $sha: GitObjectID!) {
@@ -538,6 +559,60 @@ def enable_pr_automerge(pr_node_id, head_sha, token):
         raise RuntimeError(f"enablePullRequestAutoMerge failed: {resp['errors']}")
 
 
+def merge_or_queue_automerge(repo, pr_data, token):
+    """Squash-merge an already-green PR and dispatch deploy.yml, or queue auto-merge."""
+    pr_num = pr_data["number"]
+    head_sha = pr_data["head"]["sha"]
+
+    # Defense in depth: never merge non-open, fork, or non-Renovate PRs.
+    if pr_data.get("state") != "open":
+        return "skipped (PR not open)"
+    if (pr_data.get("user") or {}).get("login") != "renovate[bot]":
+        return "skipped (not authored by renovate[bot])"
+    if (pr_data.get("head", {}).get("repo") or {}).get("full_name") != repo:
+        return "skipped (head repo mismatch)"
+
+    try:
+        merge_pr_squash(repo, pr_num, head_sha, token)
+    except urllib.error.HTTPError as exc:
+        err_body = ""
+        try:
+            err_body = exc.read().decode("utf-8", errors="replace")
+        except Exception:
+            pass
+        # 405/409 typically means required checks are still pending — fall back to auto-merge queue.
+        if exc.code in (405, 409):
+            try:
+                enable_pr_automerge(pr_data["node_id"], head_sha, token)
+                return "auto-merge-queued (checks pending)"
+            except Exception as am_exc:
+                return f"merge-deferred ({exc.code}; auto-merge fallback failed: {am_exc})"
+        return f"merge-failed (HTTP {exc.code}: {err_body[:160]})"
+
+    # GITHUB_TOKEN merges intentionally do not trigger `on: push` workflows;
+    # dispatch deploy.yml directly (workflow_dispatch is exempt from that rule).
+    try:
+        dispatch_deploy_workflow(repo, token)
+        return "merged-and-deploy-dispatched"
+    except Exception as exc:
+        print(f"::warning::PR #{pr_num} merged, but failed to dispatch deploy.yml: {exc}")
+        return f"merged (deploy dispatch failed: {exc})"
+
+
+def resolve_pr_number(repo, pr_num, head_branch, token):
+    if pr_num is not None:
+        return pr_num
+    owner = repo.split("/")[0]
+    head_query = urllib.request.quote(f"{owner}:{head_branch}", safe="")
+    prs = gh_request(
+        f"https://api.github.com/repos/{repo}/pulls?state=open&head={head_query}&per_page=5",
+        token,
+    )
+    if not prs:
+        return None
+    return prs[0]["number"]
+
+
 def write_step_summary(markdown):
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_path:
@@ -548,7 +623,8 @@ def write_step_summary(markdown):
 def main():
     parser = argparse.ArgumentParser(description="AI review for Renovate PRs via local gpu-host.")
     parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "grutamu/homelab-docker"))
-    parser.add_argument("--pr", type=int, required=True, help="Pull request number")
+    parser.add_argument("--pr", type=int, help="Pull request number")
+    parser.add_argument("--head-branch", help="Resolve open PR by head branch name (workflow_run fallback)")
     parser.add_argument("--llm-url", default=os.environ.get("LLM_BASE_URL", DEFAULT_LLM_BASE_URL))
     parser.add_argument("--model", default=os.environ.get("LLM_MODEL", ""))
     parser.add_argument("--dry-run", action="store_true", help="Print review without posting comment/labels/automerge")
@@ -557,9 +633,12 @@ def main():
         "--enable-automerge",
         action="store_true",
         default=os.environ.get("RENOVATE_AI_AUTOMERGE", "").lower() == "true",
-        help="Enable GitHub squash auto-merge when policy gate passes",
+        help="Squash-merge eligible LOW-risk patch PRs and dispatch deploy.yml",
     )
     args = parser.parse_args()
+
+    if args.pr is None and not args.head_branch:
+        parser.error("either --pr or --head-branch is required")
 
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if not token:
@@ -573,12 +652,19 @@ def main():
 
     repo_root = Path(__file__).resolve().parents[2]
 
-    pr_data = gh_request(f"https://api.github.com/repos/{args.repo}/pulls/{args.pr}", token)
+    pr_num = resolve_pr_number(args.repo, args.pr, args.head_branch, token)
+    if pr_num is None:
+        msg = f"No open PR found for branch `{args.head_branch}` (likely already merged or closed). Skipping."
+        print(msg)
+        write_step_summary(f"### Renovate AI Review\n\n{msg}")
+        return 0
+
+    pr_data = gh_request(f"https://api.github.com/repos/{args.repo}/pulls/{pr_num}", token)
     pr_body = pr_data.get("body") or ""
 
     # Skip PRs that Renovate is already going to automerge (unless --force / workflow_dispatch)
     if not args.force and (pr_data.get("auto_merge") is not None or "Automerge**: Enabled" in pr_body):
-        msg = f"Skipping PR #{args.pr}: Renovate automerge is already enabled."
+        msg = f"Skipping PR #{pr_num}: Renovate automerge is already enabled."
         print(msg)
         write_step_summary(f"### Renovate AI Review\n\n{msg}")
         return 0
@@ -593,11 +679,11 @@ def main():
         return 0
 
     diff_text = gh_request(
-        f"https://api.github.com/repos/{args.repo}/pulls/{args.pr}",
+        f"https://api.github.com/repos/{args.repo}/pulls/{pr_num}",
         token,
         accept="application/vnd.github.v3.diff",
     )
-    files_json = gh_request(f"https://api.github.com/repos/{args.repo}/pulls/{args.pr}/files?per_page=100", token)
+    files_json = gh_request(f"https://api.github.com/repos/{args.repo}/pulls/{pr_num}/files?per_page=100", token)
     changed_files = [f["filename"] for f in files_json]
 
     updates = parse_renovate_table(pr_body)
@@ -630,14 +716,9 @@ def main():
     automerge_action = "comment-only"
     if args.enable_automerge and policy["eligible_for_automerge"]:
         if args.dry_run:
-            automerge_action = "would-enable-automerge (dry-run)"
+            automerge_action = "would-merge-and-deploy (dry-run)"
         else:
-            try:
-                enable_pr_automerge(pr_data["node_id"], pr_data["head"]["sha"], token)
-                automerge_action = "auto-merge-enabled"
-            except Exception as exc:
-                automerge_action = f"auto-merge-failed ({exc})"
-                print(f"::warning::{automerge_action}")
+            automerge_action = merge_or_queue_automerge(args.repo, pr_data, token)
 
     comment_md = format_comment(result, policy, model, elapsed, args.enable_automerge, automerge_action)
     write_step_summary(comment_md)
@@ -647,9 +728,9 @@ def main():
     print("\n" + comment_md)
 
     if not args.dry_run:
-        action = upsert_comment(args.repo, args.pr, comment_md, token)
-        sync_labels(args.repo, args.pr, result, token)
-        print(f"\nComment {action} and labels synced on PR #{args.pr}.")
+        action = upsert_comment(args.repo, pr_num, comment_md, token)
+        sync_labels(args.repo, pr_num, result, token)
+        print(f"\nComment {action} and labels synced on PR #{pr_num}.")
 
     return 0
 
