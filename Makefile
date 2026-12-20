@@ -1,8 +1,8 @@
 .PHONY: help tofu-init tofu-fmt tofu-validate tofu-plan \
-	deploy-nas deploy-docker-01 deploy-tailscale-home deploy-adguard \
-	eval eval-nas eval-docker-01 eval-tailscale-home eval-adguard \
-	test-nas test-docker-01 test-tailscale-home test-adguard \
-	sops-edit-nas sops-edit-docker-01 sops-edit-tailscale-home sops-edit-adguard sops-edit-tofu
+	deploy-nas deploy-docker-01 deploy-tailscale-home deploy-adguard deploy-games \
+	eval eval-nas eval-docker-01 eval-tailscale-home eval-adguard eval-games \
+	test-nas test-docker-01 test-tailscale-home test-adguard test-games \
+	sops-edit-nas sops-edit-docker-01 sops-edit-tailscale-home sops-edit-adguard sops-edit-games sops-edit-tofu
 
 SOPS_AGE_KEY_FILE ?= $(HOME)/.config/sops/age/keys.txt
 SSH_FLAGS ?=
@@ -13,9 +13,10 @@ NAS_IP ?= 192.168.99.10
 DOCKER_01_IP ?= 192.168.99.41
 TAILSCALE_HOME_IP ?= 192.168.99.20
 ADGUARD_IP ?= 192.168.99.5
+GAMES_IP ?= 192.168.99.30
 EVAL_HOST ?= root@$(NAS_IP)
 
-HOSTS = nas docker-01 tailscale-home adguard
+HOSTS = nas docker-01 tailscale-home adguard games
 
 help:
 	@echo "Homelab IaC targets:"
@@ -27,16 +28,19 @@ help:
 	@echo "  make deploy-docker-01        Sync flake and switch NixOS on docker-01 ($(DOCKER_01_IP))"
 	@echo "  make deploy-tailscale-home   Sync flake and switch NixOS on tailscale-home ($(TAILSCALE_HOME_IP))"
 	@echo "  make deploy-adguard          Sync flake and switch NixOS on adguard ($(ADGUARD_IP))"
+	@echo "  make deploy-games            Sync flake and switch NixOS on games ($(GAMES_IP))"
 	@echo "  make eval                    Evaluate all NixOS host configs on $(EVAL_HOST)"
-	@echo "  make eval-<host>             Evaluate a single host config (nas|docker-01|tailscale-home|adguard)"
+	@echo "  make eval-<host>             Evaluate a single host config (nas|docker-01|tailscale-home|adguard|games)"
 	@echo "  make test-nas                Verify production nas ($(NAS_IP))"
 	@echo "  make test-docker-01          Verify production docker-01 ($(DOCKER_01_IP))"
 	@echo "  make test-tailscale-home     Verify production tailscale-home ($(TAILSCALE_HOME_IP))"
 	@echo "  make test-adguard            Verify production adguard ($(ADGUARD_IP))"
+	@echo "  make test-games              Verify production games ($(GAMES_IP))"
 	@echo "  make sops-edit-nas           Edit encrypted secrets for nas"
 	@echo "  make sops-edit-docker-01     Edit encrypted secrets for docker-01"
 	@echo "  make sops-edit-tailscale-home Edit encrypted secrets for tailscale-home"
 	@echo "  make sops-edit-adguard       Edit encrypted secrets for adguard"
+	@echo "  make sops-edit-games         Edit encrypted secrets for games"
 	@echo "  make sops-edit-tofu          Edit encrypted OpenTofu / Proxmox API secrets"
 
 tofu-init:
@@ -67,6 +71,10 @@ deploy-adguard:
 	$(RSYNC_FLAKE) root@$(ADGUARD_IP):/etc/nixos-flake/
 	ssh $(SSH_FLAGS) root@$(ADGUARD_IP) 'nixos-rebuild switch --flake /etc/nixos-flake#adguard'
 
+deploy-games:
+	$(RSYNC_FLAKE) root@$(GAMES_IP):/etc/nixos-flake/
+	ssh $(SSH_FLAGS) root@$(GAMES_IP) 'nixos-rebuild switch --flake /etc/nixos-flake#games'
+
 # Evaluation only (instantiates .drv files, builds nothing), for workstations
 # without nix. nas already has this flake's pinned nixpkgs in its store.
 eval:
@@ -74,7 +82,7 @@ eval:
 	$(RSYNC_FLAKE) $(EVAL_HOST):/tmp/homelab-iac-eval/
 	ssh $(SSH_FLAGS) $(EVAL_HOST) 'set -euo pipefail; trap "rm -rf /tmp/homelab-iac-eval" EXIT; cd /tmp/homelab-iac-eval; for o in $(HOSTS); do printf "%s " "$$o"; nix eval --raw ".#nixosConfigurations.$$o.config.system.build.toplevel.drvPath"; echo; done'
 
-eval-nas eval-docker-01 eval-tailscale-home eval-adguard:
+eval-nas eval-docker-01 eval-tailscale-home eval-adguard eval-games:
 	ssh $(SSH_FLAGS) $(EVAL_HOST) 'rm -rf /tmp/homelab-iac-eval-$(@:eval-%=%) && mkdir -p /tmp/homelab-iac-eval-$(@:eval-%=%)'
 	$(RSYNC_FLAKE) $(EVAL_HOST):/tmp/homelab-iac-eval-$(@:eval-%=%)/
 	ssh $(SSH_FLAGS) $(EVAL_HOST) 'set -euo pipefail; trap "rm -rf /tmp/homelab-iac-eval-$(@:eval-%=%)" EXIT; cd /tmp/homelab-iac-eval-$(@:eval-%=%); printf "%s " "$(@:eval-%=%)"; nix eval --raw ".#nixosConfigurations.$(@:eval-%=%).config.system.build.toplevel.drvPath"; echo'
@@ -91,6 +99,9 @@ test-tailscale-home:
 test-adguard:
 	ADGUARD_IP=$(ADGUARD_IP) ./tests/verify_adguard.sh
 
+test-games:
+	GAMES_IP=$(GAMES_IP) ./tests/verify_games.sh
+
 sops-edit-nas:
 	SOPS_AGE_KEY_FILE="$(SOPS_AGE_KEY_FILE)" sops secrets/nas.yaml
 
@@ -102,6 +113,9 @@ sops-edit-tailscale-home:
 
 sops-edit-adguard:
 	SOPS_AGE_KEY_FILE="$(SOPS_AGE_KEY_FILE)" sops secrets/adguard.yaml
+
+sops-edit-games:
+	SOPS_AGE_KEY_FILE="$(SOPS_AGE_KEY_FILE)" sops secrets/games.yaml
 
 sops-edit-tofu:
 	SOPS_AGE_KEY_FILE="$(SOPS_AGE_KEY_FILE)" sops secrets/tofu.yaml

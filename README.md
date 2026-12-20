@@ -9,12 +9,13 @@ Git-based Infrastructure-as-Code for `pve-01.calzone.zone` using **OpenTofu** (P
 - **Docker VM (`docker-01`, VM 106 — `192.168.99.41` / `100.79.25.97`):** NixOS 26.11 host for the [homelab-docker](https://github.com/grutamu/homelab-docker) Compose stacks. NixOS owns the OS, Docker Engine (`overlay2`, `json-file` log rotation, weekly prune), Intel Arc A310 passthrough (`intel-arc-a310`, render GID 993), nftables, native `node_exporter`, NUT, and bootstrap secrets (1Password Connect credentials/token, GitHub deploy key). Split disks: `scsi0` (100 GiB) holds OS + `/var/lib/docker`, `scsi1` (150 GiB) holds `/docker-data`.
 - **Tailscale Router VM (`tailscale-home`, VM 107 — `192.168.99.20` / `100.83.201.23`):** NixOS 26.11 Tailscale subnet router (`192.168.10.0/24`, `192.168.99.0/24`) and exit node (`--ssh`, `--advertise-routes`, `--advertise-exit-node`), UDP GRO forwarding, nftables (UDP `41641` open, loose reverse-path filtering), native `node_exporter`, syslog forwarding to Alloy/Loki, NUT UPS netclient, 2 GiB swapfile, and Discord `OnFailure` alerts.
 - **DNS VM (`adguard`, VM 108 — `192.168.99.5` / `100.95.31.52`):** NixOS 26.11 AdGuard Home DNS VM with declarative core DNS/filter/30d querylog settings (`mutableSettings = true` so `adguard-sync` on `docker-01` and `adguard-mcp` retain dynamic `filtering.rewrites` and credentials), Tailscale Split DNS (`--ssh`, `--accept-dns=false`), native `node_exporter`, syslog forwarding to Alloy/Loki, NUT UPS netclient, zram + 2 GiB swapfile, and Discord `OnFailure` alerts.
+- **Game Server VM (`games`, VM 109 — `192.168.99.30` / `100.109.158.28`):** NixOS 26.11 CubeCoders AMP host running `ampinstmgr` + `ADS01` natively via `nix-ld` and game instances (e.g., `Minecraft01`) inside Docker (`cubecoders/ampbase:*`), declarative `nginx` + Cloudflare DNS-01 ACME TLS (`https://games.calzone.zone`), Tailscale (`--ssh`), native `node_exporter`, syslog forwarding to Alloy/Loki, NUT UPS netclient, zram + 4 GiB swapfile, and Discord `OnFailure` alerts. Split disks: `scsi0` (50 GiB) holds OS + `/var/lib/docker`, `scsi1` (100 GiB) holds `/home/amp`.
 
 ## Repository Layout
 
 ```text
 .
-├── flake.nix                   # NixOS hosts: nas, docker-01, tailscale-home, adguard
+├── flake.nix                   # NixOS hosts: nas, docker-01, tailscale-home, adguard, games
 ├── flake.lock                  # Pinned nixpkgs (nixos-26.11), disko, sops-nix
 ├── Makefile                    # Daily OpenTofu, NixOS deploy, eval, SOPS, and verify commands
 ├── .sops.yaml                  # age recipients for secrets/*.yaml
@@ -23,7 +24,8 @@ Git-based Infrastructure-as-Code for `pve-01.calzone.zone` using **OpenTofu** (P
 │   ├── nas.yaml                # Encrypted nas secrets
 │   ├── docker-01.yaml          # Encrypted docker-01 bootstrap secrets
 │   ├── tailscale-home.yaml     # Encrypted tailscale-home secrets
-│   └── adguard.yaml            # Encrypted adguard secrets
+│   ├── adguard.yaml            # Encrypted adguard secrets
+│   └── games.yaml              # Encrypted games secrets (Discord, NUT, Cloudflare ACME)
 ├── scripts/
 │   └── bootstrap-installer-ssh.sh  # QMP + serial helper to bootstrap SSH on a NixOS installer ISO
 ├── tofu/
@@ -32,21 +34,25 @@ Git-based Infrastructure-as-Code for `pve-01.calzone.zone` using **OpenTofu** (P
 │   ├── nas.tf                  # VM 105 (storage + sas3416-hba)
 │   ├── docker-01.tf            # VM 106 (Docker + intel-arc-a310)
 │   ├── tailscale-home.tf       # VM 107 (Tailscale subnet router & exit node)
-│   └── adguard.tf              # VM 108 (AdGuard Home DNS)
+│   ├── adguard.tf              # VM 108 (AdGuard Home DNS)
+│   └── games.tf                # VM 109 (CubeCoders AMP game server host)
 ├── nix/
 │   ├── modules/common/         # Shared base OS, Discord alerts, Prometheus exporters, NUT client
 │   ├── modules/storage/        # ZFS, SMB/NFS shares, Sanoid, rclone backups, Scrutiny
 │   ├── modules/docker/         # Docker Engine, Intel Arc GPU, homelab-docker deploy plumbing
+│   ├── modules/amp/            # CubeCoders AMP (ampinstmgr .deb, nix-ld, Docker, nginx/ACME)
 │   └── hosts/
 │       ├── nas/                # 192.168.99.10
 │       ├── docker-01/          # 192.168.99.41
 │       ├── tailscale-home/     # 192.168.99.20
-│       └── adguard/            # 192.168.99.5
+│       ├── adguard/            # 192.168.99.5
+│       └── games/              # 192.168.99.30
 └── tests/
     ├── verify_nas.sh           # Read-only production healthcheck for nas
     ├── verify_docker.sh        # Production healthcheck for docker-01 + stacks
     ├── verify_tailscale_home.sh # Production healthcheck for tailscale-home
-    └── verify_adguard.sh       # Production healthcheck for adguard
+    ├── verify_adguard.sh       # Production healthcheck for adguard
+    └── verify_games.sh         # Production healthcheck for games (AMP + Docker + TLS)
 ```
 
 ## Prerequisites & Secrets
@@ -63,15 +69,17 @@ Git-based Infrastructure-as-Code for `pve-01.calzone.zone` using **OpenTofu** (P
 make help                   # List all targets
 make tofu-validate          # Format-check and validate OpenTofu configs
 make tofu-plan              # Plan Proxmox VM infrastructure (expect "No changes")
-make eval                   # Evaluate all 4 NixOS host configs on nas (workstation has no nix)
+make eval                   # Evaluate all 5 NixOS host configs on nas (workstation has no nix)
 make deploy-nas             # Sync flake and rebuild nas (192.168.99.10)
 make deploy-docker-01       # Sync flake and rebuild docker-01 (192.168.99.41)
 make deploy-tailscale-home  # Sync flake and rebuild tailscale-home (192.168.99.20)
 make deploy-adguard         # Sync flake and rebuild adguard (192.168.99.5)
+make deploy-games           # Sync flake and rebuild games (192.168.99.30)
 make test-nas               # Run production verification suite on nas
 make test-docker-01         # Run production verification suite on docker-01
 make test-tailscale-home    # Run production verification suite on tailscale-home
 make test-adguard           # Run production verification suite on adguard
+make test-games             # Run production verification suite on games
 make sops-edit-nas          # Edit encrypted secrets in secrets/nas.yaml
 ```
 

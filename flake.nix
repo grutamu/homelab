@@ -55,6 +55,9 @@
 
         # AdGuard Home DNS server (192.168.99.5 / 100.95.31.52).
         adguard = mkHost ./nix/hosts/adguard;
+
+        # CubeCoders AMP game server host (192.168.99.30 / 100.109.158.28).
+        games = mkHost ./nix/hosts/games;
       };
     };
 }
