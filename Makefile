@@ -7,7 +7,7 @@
 SOPS_AGE_KEY_FILE ?= $(HOME)/.config/sops/age/keys.txt
 SSH_FLAGS ?=
 SOPS_RUN = SOPS_AGE_KEY_FILE="$(SOPS_AGE_KEY_FILE)" sops exec-env secrets/tofu.yaml
-RSYNC_FLAKE = rsync -avz --delete --exclude='.terraform' --exclude='.git' --exclude='tofu/terraform.tfstate*' -e "ssh $(SSH_FLAGS)" ./
+RSYNC_FLAKE = rsync -avz --delete --delete-excluded --include='/flake.nix' --include='/flake.lock' --include='/nix' --include='/nix/**' --include='/secrets' --include='/secrets/**' --exclude='*' -e "ssh $(SSH_FLAGS)" ./
 
 NAS_IP ?= 192.168.99.10
 DOCKER_01_IP ?= 192.168.99.41
@@ -78,14 +78,14 @@ deploy-games:
 # Evaluation only (instantiates .drv files, builds nothing), for workstations
 # without nix. nas already has this flake's pinned nixpkgs in its store.
 eval:
-	ssh $(SSH_FLAGS) $(EVAL_HOST) 'rm -rf /tmp/homelab-iac-eval && mkdir -p /tmp/homelab-iac-eval'
-	$(RSYNC_FLAKE) $(EVAL_HOST):/tmp/homelab-iac-eval/
-	ssh $(SSH_FLAGS) $(EVAL_HOST) 'set -euo pipefail; trap "rm -rf /tmp/homelab-iac-eval" EXIT; cd /tmp/homelab-iac-eval; for o in $(HOSTS); do printf "%s " "$$o"; nix eval --raw ".#nixosConfigurations.$$o.config.system.build.toplevel.drvPath"; echo; done'
+	ssh $(SSH_FLAGS) $(EVAL_HOST) 'rm -rf /tmp/homelab-eval && mkdir -p /tmp/homelab-eval'
+	$(RSYNC_FLAKE) $(EVAL_HOST):/tmp/homelab-eval/
+	ssh $(SSH_FLAGS) $(EVAL_HOST) 'set -euo pipefail; trap "rm -rf /tmp/homelab-eval" EXIT; cd /tmp/homelab-eval; for o in $(HOSTS); do printf "%s " "$$o"; nix eval --raw ".#nixosConfigurations.$$o.config.system.build.toplevel.drvPath"; echo; done'
 
 eval-nas eval-docker-01 eval-tailscale-home eval-adguard eval-games:
-	ssh $(SSH_FLAGS) $(EVAL_HOST) 'rm -rf /tmp/homelab-iac-eval-$(@:eval-%=%) && mkdir -p /tmp/homelab-iac-eval-$(@:eval-%=%)'
-	$(RSYNC_FLAKE) $(EVAL_HOST):/tmp/homelab-iac-eval-$(@:eval-%=%)/
-	ssh $(SSH_FLAGS) $(EVAL_HOST) 'set -euo pipefail; trap "rm -rf /tmp/homelab-iac-eval-$(@:eval-%=%)" EXIT; cd /tmp/homelab-iac-eval-$(@:eval-%=%); printf "%s " "$(@:eval-%=%)"; nix eval --raw ".#nixosConfigurations.$(@:eval-%=%).config.system.build.toplevel.drvPath"; echo'
+	ssh $(SSH_FLAGS) $(EVAL_HOST) 'rm -rf /tmp/homelab-eval-$(@:eval-%=%) && mkdir -p /tmp/homelab-eval-$(@:eval-%=%)'
+	$(RSYNC_FLAKE) $(EVAL_HOST):/tmp/homelab-eval-$(@:eval-%=%)/
+	ssh $(SSH_FLAGS) $(EVAL_HOST) 'set -euo pipefail; trap "rm -rf /tmp/homelab-eval-$(@:eval-%=%)" EXIT; cd /tmp/homelab-eval-$(@:eval-%=%); printf "%s " "$(@:eval-%=%)"; nix eval --raw ".#nixosConfigurations.$(@:eval-%=%).config.system.build.toplevel.drvPath"; echo'
 
 test-nas:
 	NAS_HOST=$(NAS_IP) ./tests/verify_nas.sh

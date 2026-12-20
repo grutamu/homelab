@@ -18,8 +18,8 @@
       "Read(**/.env.local)",
       "Read(**/acme.json)",
       "Read(**/1password-credentials.json)",
-      "Read(frigate/config/config.yml)",
-      "Read(mediaserver/recyclarr/recyclarr.yml)"
+      "Read(docker/frigate/config/config.yml)",
+      "Read(docker/mediaserver/recyclarr/recyclarr.yml)"
     ],
     "ask": [
       "Bash(ssh *deploy.sh*)",

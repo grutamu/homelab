@@ -41,7 +41,7 @@ Restore the specific `.sql` file from a snapshot to `/tmp/` on docker-01.
 ssh root@docker-01
 
 # Stop the app (not the database) to avoid conflicts
-docker compose -f /root/homelab-docker/[stack]/docker-compose.yaml stop [app-service]
+docker compose -f /root/homelab/docker/[stack]/docker-compose.yaml stop [app-service]
 
 # Immich
 docker exec -i immich_postgres psql -U postgres immich < /tmp/immich.sql
@@ -53,7 +53,7 @@ docker exec -i netbox-postgres psql -U netbox netbox < /tmp/netbox.sql
 docker exec -i paperless-db-1 psql -U paperless paperless < /tmp/paperless.sql
 
 # Restart the app
-docker compose -f /root/homelab-docker/[stack]/docker-compose.yaml start [app-service]
+docker compose -f /root/homelab/docker/[stack]/docker-compose.yaml start [app-service]
 ```
 
 ---
@@ -67,7 +67,7 @@ Use when docker-01 itself needs to be recovered. This restores the entire VM to 
 3. Click **Restore** → select target node → **Restore**
 4. Once booted, redeploy any stacks that were updated after the backup timestamp:
    ```bash
-   ssh root@docker-01 'bash -l -c "cd /root/homelab-docker && git pull && ./deploy.sh [stack]"'
+   ssh root@docker-01 'bash -l -c "cd /root/homelab && git pull && ./docker/deploy.sh [stack]"'
    ```
 
 > The Proxmox backup captures everything on docker-01's disk including `/docker-data/`, Docker itself, and all configs. A full restore brings the VM back to its exact state at backup time.
@@ -82,18 +82,18 @@ Use only if the Proxmox backup is also unavailable (e.g., both local and B2 copi
 
 TrueNAS syncs Proxmox backups to B2. Download the latest `vzdump-qemu-106-*.vma.zst` from B2, copy to the NAS, then restore via Proxmox as above.
 
-### Step 2 — If VM backup is unrecoverable, rebuild from IaC (`grutamu/homelab-iac`)
+### Step 2 — If VM backup is unrecoverable, rebuild from IaC (`grutamu/homelab`)
 
-`docker-01` (VM 106) is declaratively defined in `grutamu/homelab-iac` (OpenTofu + NixOS + `disko` + `sops-nix`). Provisioning the VM and installing NixOS automatically restores Docker Engine, the Arc A310 drivers/render GID 993, `1password-cli`, the GitHub deploy key, `1password-credentials.json`, and `OP_CONNECT_*` in root login shells (see `docs/docker-01-cutover-plan.md` Phase 1A in `homelab-iac`).
+`docker-01` (VM 106) is declaratively defined in `tofu/docker-01.tf` and `nix/hosts/docker-01/` (OpenTofu + NixOS + `disko` + `sops-nix`). Provisioning the VM and installing NixOS automatically restores Docker Engine, the Arc A310 drivers/render GID 993, `1password-cli`, `/run/secrets/onepassword_credentials_json`, and `OP_CONNECT_*` in root login shells.
 
 Once the rebuilt NixOS host is booted:
 
 ```bash
-# Clone repo
-git clone git@github.com:grutamu/homelab-docker.git /root/homelab-docker
+# Clone repo (public HTTPS — no SSH deploy key needed)
+git clone https://github.com/grutamu/homelab.git /root/homelab
 
 # Start 1Password Connect (credentials already placed by sops-nix)
-docker compose -f /root/homelab-docker/1password/docker-compose.yaml up -d
+docker compose -f /root/homelab/docker/1password/docker-compose.yaml up -d
 
 # Recreate proxy network with the subnet trusted by cliproxyapi
 docker network create --subnet 172.19.0.0/16 proxy
@@ -110,18 +110,18 @@ bash -l -c 'RESTIC_PASSWORD=$(op read op://docker/backrest/RESTIC_PASSWORD) nix 
 umount /mnt/restore
 
 # Restore databases from dumps
-bash -l -c "/root/homelab-docker/deploy.sh immich"
+bash -l -c "/root/homelab/docker/deploy.sh immich"
 docker exec -i immich_postgres psql -U postgres immich < /docker-data/db-dumps/immich.sql
 
-bash -l -c "/root/homelab-docker/deploy.sh netbox"
+bash -l -c "/root/homelab/docker/deploy.sh netbox"
 docker exec -i netbox-postgres psql -U netbox netbox < /docker-data/db-dumps/netbox.sql
 
-bash -l -c "/root/homelab-docker/deploy.sh paperless"
+bash -l -c "/root/homelab/docker/deploy.sh paperless"
 docker exec -i paperless-db-1 psql -U paperless paperless < /docker-data/db-dumps/paperless.sql
 
 # Deploy everything + GitHub Actions runner
-bash -l -c "/root/homelab-docker/deploy.sh"
-bash -l -c "cd /root/homelab-docker/github-runner && op run --env-file=.env.tpl -- docker compose up -d --build"
+bash -l -c "/root/homelab/docker/deploy.sh"
+bash -l -c "cd /root/homelab/docker/github-runner && op run --env-file=.env.tpl -- docker compose up -d --build"
 ```
 
 ---

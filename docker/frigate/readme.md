@@ -6,7 +6,7 @@ via OpenVINO; the cameras themselves are pulled from the UDM through go2rtc.
 ## Deploying
 
 ```bash
-ssh root@docker-01 'bash -l -c "/root/homelab-docker/deploy.sh frigate"'
+ssh root@docker-01 'bash -l -c "/root/homelab/docker/deploy.sh frigate"'
 ```
 
 `deploy.sh` injects `FRIGATE_MQTT_*` from 1Password in memory via `op run`
@@ -47,7 +47,7 @@ docker run --rm --entrypoint python3 \
   -e FRIGATE_MQTT_HOST=mqtt.example.local \
   -e FRIGATE_MQTT_USER=test \
   -e FRIGATE_MQTT_PASSWORD=test \
-  -v /root/homelab-docker/frigate/config:/config-src:ro \
+  -v /root/homelab/docker/frigate/config:/config-src:ro \
   ghcr.io/blakeblackshear/frigate:<tag> -u -m frigate --validate-config
 ```
 

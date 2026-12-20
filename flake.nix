@@ -47,7 +47,7 @@
         # ZFS storage host (192.168.99.10). Distinct from offsite Tailscale peer nas-01 (100.126.242.19).
         nas = mkHost ./nix/hosts/nas;
 
-        # Docker host for the homelab-docker Compose stacks (192.168.99.41).
+        # Docker host for the Compose stacks in docker/ (192.168.99.41).
         docker-01 = mkHost ./nix/hosts/docker-01;
 
         # Tailscale subnet router (192.168.10.0/24, 192.168.99.0/24) and exit node (192.168.99.20).

@@ -45,7 +45,7 @@ Everything lives in `/docker-data/cliproxyapi` (uid 1000, swept by Backrest):
      set -euo pipefail
      install -d -o 1000 -g 1000 -m 700 /docker-data/cliproxyapi /docker-data/cliproxyapi/auths
      key=\$(op read op://docker/cliproxyapi/API_KEY)
-     sed \"s|__CLIPROXY_API_KEY__|\$key|\" /root/homelab-docker/cliproxyapi/config.seed.yaml \
+     sed \"s|__CLIPROXY_API_KEY__|\$key|\" /root/homelab/docker/cliproxyapi/config.seed.yaml \
        > /docker-data/cliproxyapi/config.yaml
      chown 1000:1000 /docker-data/cliproxyapi/config.yaml
      chmod 600 /docker-data/cliproxyapi/config.yaml
@@ -53,7 +53,7 @@ Everything lives in `/docker-data/cliproxyapi` (uid 1000, swept by Backrest):
    "'
    ```
 
-3. Deploy: `ssh docker01 'bash -l -c "/root/homelab-docker/deploy.sh cliproxyapi"'`
+3. Deploy: `ssh docker01 'bash -l -c "/root/homelab/docker/deploy.sh cliproxyapi"'`
 
 ## Logging in to providers
 

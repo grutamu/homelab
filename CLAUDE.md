@@ -4,36 +4,37 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-This is a homelab Docker Compose configuration repository managing self-hosted services on a single host. All services are organized into stacks, each with its own directory and `docker-compose.yaml`.
+This is the unified homelab monorepo managing Proxmox VMs (`tofu/`), NixOS hosts (`nix/`), encrypted host secrets (`secrets/`), verification suites (`tests/`), and Docker Compose services (`docker/`). All Docker services are organized into stacks under `docker/`, each with its own directory and `docker-compose.yaml`.
 
 ## Docker Host
 
-- Hostname: `docker-01` (NixOS VM 106 managed by `grutamu/homelab-iac`; Tailscale IP: `100.79.25.97`)
+- Hostname: `docker-01` (NixOS VM 106 managed under `tofu/docker-01.tf` and `nix/hosts/docker-01/`; Tailscale IP: `100.79.25.97`)
 - SSH: `ssh root@docker-01`
-- Repo location on host: `/root/homelab-docker/`
+- Repo location on host: `/root/homelab/` (stacks under `/root/homelab/docker/`)
 
 ## Secret Management
 
-Secrets are **never committed** — they live in 1Password and are injected at deploy time via the [1Password CLI](https://developer.1password.com/docs/cli) and a local [1Password Connect](https://developer.1password.com/docs/connect) server running on `docker-01` at `http://localhost:7070`.
+- **Host & IaC secrets (`secrets/*.yaml`)**: Encrypted with `sops` + `age` (`.sops.yaml`). Never commit decrypted values, `.age` keys, or `keys.txt`.
+- **Docker app secrets (`docker/*/.env.tpl`)**: Stored in 1Password and injected at deploy time via the [1Password CLI](https://developer.1password.com/docs/cli) and a local [1Password Connect](https://developer.1password.com/docs/connect) server running on `docker-01` at `http://localhost:7070`.
 
-Templates use `op://vault/item/field` syntax. The `docker` vault in 1Password holds all homelab credentials.
+Templates use `op://vault/item/field` syntax. The `docker` vault in 1Password holds all homelab container credentials.
 
-**Connect server credentials** are rendered by `sops-nix` (via `grutamu/homelab-iac`) to `/run/secrets/rendered/op-connect.env` (`OP_CONNECT_HOST`, `OP_CONNECT_TOKEN`) and sourced automatically in root login shells. No interactive sign-in is required.
+**Connect server credentials** are rendered by `sops-nix` (via `nix/hosts/docker-01/`) to `/run/secrets/rendered/op-connect.env` (`OP_CONNECT_HOST`, `OP_CONNECT_TOKEN`) and sourced automatically in root login shells. No interactive sign-in is required.
 
 ### Secret injection
 
-All stacks with secrets use `op run --env-file=.env.tpl -- docker compose up -d` with `environment:` passthrough so secrets stay in memory and never touch disk (see `backup/docker-compose.yaml`). Apps whose config files need credentials (Frigate via `"{FRIGATE_*}"`, Recyclarr via `!env_var`) resolve those env vars natively at runtime.
+All stacks with secrets use `op run --env-file=.env.tpl -- docker compose up -d` with `environment:` passthrough so secrets stay in memory and never touch disk (see `docker/backup/docker-compose.yaml`). Apps whose config files need credentials (Frigate via `"{FRIGATE_*}"`, Recyclarr via `!env_var`) resolve those env vars natively at runtime.
 
 ## Deploying / Managing Services
 
-Use `deploy.sh` — it handles `git pull`, secret injection, and `docker compose up` automatically:
+Use `docker/deploy.sh` — it handles `git pull`, secret injection, and `docker compose up` automatically:
 
 ```bash
 # Deploy a single stack
-ssh root@docker-01 'bash -l -c "/root/homelab-docker/deploy.sh [stack]"'
+ssh root@docker-01 'bash -l -c "/root/homelab/docker/deploy.sh [stack]"'
 
 # Deploy all stacks
-ssh root@docker-01 'bash -l -c "/root/homelab-docker/deploy.sh"'
+ssh root@docker-01 'bash -l -c "/root/homelab/docker/deploy.sh"'
 ```
 
 The `bash -l` is required so the root login shell sources `/run/secrets/rendered/op-connect.env` (loads `OP_CONNECT_*` vars).
@@ -73,5 +74,5 @@ This repository is **public** and merges to `main` **auto-deploy** to `docker-01
 - **Branch + PR only**: Always work on a feature branch (e.g., `feat/...`, `fix/...`, `chore/...`, `perf/...`). Never push directly to `main`, force-push `main`, or bypass branch protection.
 - **No self-merging or unsolicited deploys**: Open a PR and wait for CI (`validate` and `lint`) to pass, then hand back to the user for review and merge. Do **not** run `gh pr merge` or execute `deploy.sh` / mutating `docker compose` commands over SSH unless the user explicitly asks you to deploy or merge.
 - **Do not weaken CI or repo protections**: Never disable checks, alter GitHub rulesets/branch protection, or skip hooks to make a PR pass.
-- **Strict secret hygiene**: Never commit `.env` files, resolved configs (`acme.json`, `1password-credentials.json`, `frigate/config/config.yml`, `mediaserver/recyclarr/recyclarr.yml`), or literal secret values. Use `op://` templates only, and never read or echo secret values from 1Password into files or logs.
-- **High-blast-radius paths**: Call out blast radius and rollback steps explicitly in the PR description whenever touching `.github/workflows/`, `deploy.sh`, `github-runner/`, `traefik/`, `pocket-id/`, `1password/`, `immich/`, `frigate/`, `mcp-servers/`, or `cliproxyapi/`.
+- **Strict secret hygiene**: Never commit `.env` files, resolved configs (`acme.json`, `1password-credentials.json`, `docker/frigate/config/config.yml`, `docker/mediaserver/recyclarr/recyclarr.yml`), unencrypted `secrets/*.yaml`, `.age` keys, or literal secret values. Use `op://` templates for Docker stacks and SOPS for host secrets, and never read or echo secret values from 1Password into files or logs.
+- **High-blast-radius paths**: Call out blast radius and rollback steps explicitly in the PR description whenever touching `.github/workflows/`, `docker/deploy.sh`, `docker/github-runner/`, `docker/traefik/`, `docker/pocket-id/`, `docker/1password/`, `docker/immich/`, `docker/frigate/`, `docker/mcp-servers/`, `docker/cliproxyapi/`, `tofu/`, `flake.nix`, `flake.lock`, `.sops.yaml`, `secrets/`, `Makefile`, `nix/modules/common/`, or `nix/hosts/`.

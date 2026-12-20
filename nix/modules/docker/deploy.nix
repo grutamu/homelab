@@ -34,12 +34,12 @@ let
 in
 {
   options.homelab.docker.deploy = {
-    enable = lib.mkEnableOption "host plumbing for homelab-docker's deploy.sh and CI runner (1Password CLI + Connect env, GitHub deploy key)";
+    enable = lib.mkEnableOption "host plumbing for docker/deploy.sh and CI runner (1Password CLI + Connect env, optional GitHub deploy key)";
 
     repoDir = lib.mkOption {
       type = lib.types.str;
-      default = "/root/homelab-docker";
-      description = "Checkout of github.com/grutamu/homelab-docker used by deploy.sh and bind-mounted into the github-runner container.";
+      default = "/root/homelab";
+      description = "Checkout of github.com/grutamu/homelab used by docker/deploy.sh and bind-mounted into the github-runner container.";
     };
 
     opConnectEnvFile = lib.mkOption {
@@ -51,8 +51,9 @@ in
     };
 
     githubDeployKeyFile = lib.mkOption {
-      type = lib.types.path;
-      description = "Private SSH key with read access to github.com/grutamu/homelab-docker (typically a sops secret).";
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      description = "Optional private SSH key for private repo pulls (unset when pulling public github.com/grutamu/homelab over HTTPS).";
     };
   };
 
@@ -73,10 +74,9 @@ in
       fi
     '';
 
-    # The github-runner container bind-mounts /root/.ssh read-only and runs
-    # `git pull` with it, so these have to be real files. Symlinks into
-    # /run/secrets or the Nix store would dangle inside the container.
-    system.activationScripts.homelabDockerGitSsh = {
+    # Optional SSH deploy key plumbing (only activated when githubDeployKeyFile is set;
+    # public github.com/grutamu/homelab pulls over anonymous HTTPS without SSH keys).
+    system.activationScripts.homelabDockerGitSsh = lib.mkIf (cfg.githubDeployKeyFile != null) {
       deps = [ "setupSecrets" ];
       text = ''
         if [ -r ${cfg.githubDeployKeyFile} ]; then

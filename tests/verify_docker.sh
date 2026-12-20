@@ -4,7 +4,7 @@ set -euo pipefail
 
 # Verification suite for the production NixOS Docker host (docker-01).
 # Checks host plumbing, Intel Arc A310 GPU passthrough, Tailscale identity,
-# and every deployed homelab-docker stack, endpoint, scrape target, and log stream.
+# and every deployed Docker Compose stack, endpoint, scrape target, and log stream.
 #
 # Usage: make test-docker-01
 # Uses file keys only (no 1Password agent): ~/.ssh/truenas is authorized for root in base.nix.
@@ -110,11 +110,11 @@ t_disks() {
 }
 
 t_secrets() {
-  for s in discord_webhook_url nut_observer_password op_connect_token github_deploy_key onepassword_credentials_json; do
+  for s in discord_webhook_url nut_observer_password op_connect_token onepassword_credentials_json; do
     [[ -s "/run/secrets/$s" ]] || { echo "missing secret $s" >&2; return 1; }
   done
-  c=/root/homelab-docker/1password/1password-credentials.json
-  [[ -L "$c" && "$(stat -L -c %a "$c")" == 444 ]]
+  c=/run/secrets/onepassword_credentials_json
+  [[ -f "$c" && "$(stat -L -c %a "$c")" == 444 ]]
   jq -e '.verifier and .encCredentials and .deviceUuid' "$c" >/dev/null
   env=/run/secrets/rendered/op-connect.env
   [[ "$(stat -c %a "$env")" == 400 ]]
@@ -125,19 +125,14 @@ t_secrets() {
 }
 
 t_github() {
-  for f in id_ed25519_homelab_docker config known_hosts_github; do
-    [[ -f "/root/.ssh/$f" && ! -L "/root/.ssh/$f" ]] || { echo "/root/.ssh/$f is not a regular file" >&2; return 1; }
-  done
-  [[ "$(stat -c %a /root/.ssh/id_ed25519_homelab_docker)" == 600 ]]
-  out=$(ssh -o BatchMode=yes -T git@github.com 2>&1 || true)
-  [[ "$out" == *grutamu/homelab-docker* ]] || { echo "$out" >&2; return 1; }
-  git ls-remote git@github.com:grutamu/homelab-docker.git HEAD >/dev/null
+  git ls-remote https://github.com/grutamu/homelab.git HEAD >/dev/null
+  [[ "$(git -C /root/homelab remote get-url origin)" == "https://github.com/grutamu/homelab.git" ]]
 }
 
 t_github_in_container() {
-  # Same view the github-runner container gets: /root/.ssh bind-mounted read-only.
-  docker run --rm -v /root/.ssh:/root/.ssh:ro "$TEST_IMAGE" sh -c \
-    'apk add -q --no-cache git openssh-client >/dev/null && git ls-remote git@github.com:grutamu/homelab-docker.git HEAD' >/dev/null
+  # Same view the github-runner container gets: public HTTPS fetch without SSH keys.
+  docker run --rm "$TEST_IMAGE" sh -c \
+    'apk add -q --no-cache git >/dev/null && git ls-remote https://github.com/grutamu/homelab.git HEAD' >/dev/null
 }
 
 t_docker_engine() {
@@ -233,12 +228,12 @@ t_gpu_containers() {
 t_connect() {
   curl -fsS -m 5 http://localhost:7070/heartbeat >/dev/null
   bash -lc 'curl -fsS -m 5 -H "Authorization: Bearer $OP_CONNECT_TOKEN" http://localhost:7070/v1/vaults' | jq -e 'length > 0' >/dev/null
-  bash -lc 'op run --env-file=/root/homelab-docker/backup/.env.tpl -- sh -c '\''test -n "$RESTIC_PASSWORD"'\''' >/dev/null
+  bash -lc 'op run --env-file=/root/homelab/docker/backup/.env.tpl -- sh -c '\''test -n "$RESTIC_PASSWORD"'\''' >/dev/null
 }
 
 t_stacks() {
   missing=()
-  for s in $(/root/homelab-docker/deploy.sh --list) github-runner; do
+  for s in $(/root/homelab/docker/deploy.sh --list) github-runner; do
     n=$(docker ps -q --filter "label=com.docker.compose.project=$s" | wc -l)
     (( n > 0 )) || missing+=("$s")
   done
@@ -320,7 +315,7 @@ t_identities() {
 t_runner() {
   docker ps -q --filter name=^github_runner$ --filter status=running | grep -q .
   docker logs --tail 300 github_runner 2>&1 | grep -q 'Listening for Jobs'
-  docker exec github_runner git -C /root/homelab-docker fetch --dry-run origin
+  docker exec github_runner git -C /root/homelab fetch --dry-run origin
 }
 EOF
 
@@ -351,8 +346,8 @@ run_test "Split disks: / and /docker-data on separate ext4 devices; docker requi
 
 echo "=== 2. Secrets and deploy plumbing ==="
 run_test "sops-nix secrets, 1Password Connect credentials (0444), OP_CONNECT_* in root login shells, op CLI" remote t_secrets
-run_test "GitHub deploy key authenticates as grutamu/homelab-docker (real files in /root/.ssh)" remote t_github
-run_test "Deploy key works inside a container with /root/.ssh:ro (github-runner's view)" remote t_github_in_container
+run_test "Public HTTPS access to grutamu/homelab and /root/homelab origin" remote t_github
+run_test "HTTPS fetch works inside a container without SSH keys (github-runner's view)" remote t_github_in_container
 
 echo "=== 3. Docker Engine, networking and firewall ==="
 run_test "Docker: overlay2 (no containerd snapshotter), json-file logs, systemd cgroups, live-restore, compose + buildx, weekly prune" remote t_docker_engine

@@ -1,12 +1,12 @@
-# homelab-iac
+# homelab
 
-Git-based Infrastructure-as-Code for `pve-01.calzone.zone` using **OpenTofu** (Proxmox VE VMs & hardware passthrough), **NixOS Flakes** (declarative OS & services), **disko** (declarative disk partitioning), and **sops-nix** (age-encrypted secrets in Git).
+Unified homelab monorepo for `pve-01.calzone.zone` using **OpenTofu** (Proxmox VE VMs & hardware passthrough), **NixOS Flakes** (declarative OS & services), **disko** (declarative disk partitioning), **sops-nix** (age-encrypted host secrets in Git), and **Docker Compose** (self-hosted application stacks with 1Password Connect secret injection).
 
 ## Architecture
 
 - **Hypervisor:** Proxmox VE 9 (`pve-01.calzone.zone`), managed via dedicated least-privilege API token `tofu@pve!iac` (`OpenTofu` role) and Proxmox PCI Resource Mappings (`sas3416-hba`, `intel-arc-a310`).
 - **Storage VM (`nas`, VM 105 — `192.168.99.10`):** NixOS 26.11 with OpenZFS 2.4 (`hdd-pool`, `ssd-pool` mounted under `/mnt/*`), LSI SAS3416 HBA passthrough, 3 SMB shares, 10 hardened NFS exports, Sanoid snapshots, 4 scheduled `rclone` offsite sync jobs (daily S3 replication to offsite `nas-01` at `100.126.242.19:9000` + weekly Backblaze B2), Scrutiny SMART collector, Prometheus exporters (`node`, `zfs`, `smartctl`), syslog forwarding to Alloy/Loki, NUT UPS netclient, native Tailscale, and Discord webhook failure alerts (ZFS ZED, `smartd`, systemd `OnFailure`).
-- **Docker VM (`docker-01`, VM 106 — `192.168.99.41` / `100.79.25.97`):** NixOS 26.11 host for the [homelab-docker](https://github.com/grutamu/homelab-docker) Compose stacks. NixOS owns the OS, Docker Engine (`overlay2`, `json-file` log rotation, weekly prune), Intel Arc A310 passthrough (`intel-arc-a310`, render GID 993), nftables, native `node_exporter`, NUT, and bootstrap secrets (1Password Connect credentials/token, GitHub deploy key). Split disks: `scsi0` (100 GiB) holds OS + `/var/lib/docker`, `scsi1` (150 GiB) holds `/docker-data`.
+- **Docker VM (`docker-01`, VM 106 — `192.168.99.41` / `100.79.25.97`):** NixOS 26.11 host for the [`docker/`](./docker/) Compose stacks. NixOS owns the OS, Docker Engine (`overlay2`, `json-file` log rotation, weekly prune), Intel Arc A310 passthrough (`intel-arc-a310`, render GID 993), nftables, native `node_exporter`, NUT, and bootstrap secrets (1Password Connect credentials/token). Split disks: `scsi0` (100 GiB) holds OS + `/var/lib/docker`, `scsi1` (150 GiB) holds `/docker-data`.
 - **Tailscale Router VM (`tailscale-home`, VM 107 — `192.168.99.20` / `100.83.201.23`):** NixOS 26.11 Tailscale subnet router (`192.168.10.0/24`, `192.168.99.0/24`) and exit node (`--ssh`, `--advertise-routes`, `--advertise-exit-node`), UDP GRO forwarding, nftables (UDP `41641` open, loose reverse-path filtering), native `node_exporter`, syslog forwarding to Alloy/Loki, NUT UPS netclient, 2 GiB swapfile, and Discord `OnFailure` alerts.
 - **DNS VM (`adguard`, VM 108 — `192.168.99.5` / `100.95.31.52`):** NixOS 26.11 AdGuard Home DNS VM with declarative core DNS/filter/30d querylog settings (`mutableSettings = true` so `adguard-sync` on `docker-01` and `adguard-mcp` retain dynamic `filtering.rewrites` and credentials), Tailscale Split DNS (`--ssh`, `--accept-dns=false`), native `node_exporter`, syslog forwarding to Alloy/Loki, NUT UPS netclient, zram + 2 GiB swapfile, and Discord `OnFailure` alerts.
 - **Game Server VM (`games`, VM 109 — `192.168.99.30` / `100.109.158.28`):** NixOS 26.11 CubeCoders AMP host running `ampinstmgr` + `ADS01` natively via `nix-ld` and game instances (e.g., `Minecraft01`) inside Docker (`cubecoders/ampbase:*`), declarative `nginx` + Cloudflare DNS-01 ACME TLS (`https://games.calzone.zone`), Tailscale (`--ssh`), native `node_exporter`, syslog forwarding to Alloy/Loki, NUT UPS netclient, zram + 4 GiB swapfile, and Discord `OnFailure` alerts. Split disks: `scsi0` (50 GiB) holds OS + `/var/lib/docker`, `scsi1` (100 GiB) holds `/home/amp`.
@@ -39,7 +39,7 @@ Git-based Infrastructure-as-Code for `pve-01.calzone.zone` using **OpenTofu** (P
 ├── nix/
 │   ├── modules/common/         # Shared base OS, Discord alerts, Prometheus exporters, NUT client
 │   ├── modules/storage/        # ZFS, SMB/NFS shares, Sanoid, rclone backups, Scrutiny
-│   ├── modules/docker/         # Docker Engine, Intel Arc GPU, homelab-docker deploy plumbing
+│   ├── modules/docker/         # Docker Engine, Intel Arc GPU, docker/deploy.sh plumbing
 │   ├── modules/amp/            # CubeCoders AMP (ampinstmgr .deb, nix-ld, Docker, nginx/ACME)
 │   └── hosts/
 │       ├── nas/                # 192.168.99.10
@@ -47,6 +47,9 @@ Git-based Infrastructure-as-Code for `pve-01.calzone.zone` using **OpenTofu** (P
 │       ├── tailscale-home/     # 192.168.99.20
 │       ├── adguard/            # 192.168.99.5
 │       └── games/              # 192.168.99.30
+├── docker/                     # Docker Compose stacks & deploy.sh (see docker/README.md)
+├── docs/
+│   └── runbooks/               # Restore, logging, and GPU inference runbooks
 └── tests/
     ├── verify_nas.sh           # Read-only production healthcheck for nas
     ├── verify_docker.sh        # Production healthcheck for docker-01 + stacks
@@ -93,7 +96,7 @@ Each VM exposes a `<name>_attach_iso` variable in `tofu/variables.tf` (default `
      'tofu -chdir=tofu apply -var=adguard_attach_iso=true'
    ```
 2. Boot the VM from the ISO and run `scripts/bootstrap-installer-ssh.sh <vmid>` to authorize SSH and print the installer IP.
-3. Partition with `disko`, restore `/mnt/etc/ssh/ssh_host_*` (or update the host's age key in `.sops.yaml` and run `sops updatekeys`), run `nixos-install --no-root-passwd --flake /tmp/homelab-iac#<host>`, then re-apply OpenTofu with default variables to detach the ISO.
+3. Partition with `disko`, restore `/mnt/etc/ssh/ssh_host_*` (or update the host's age key in `.sops.yaml` and run `sops updatekeys`), run `nixos-install --no-root-passwd --flake /tmp/homelab#<host>`, then re-apply OpenTofu with default variables to detach the ISO.
 
 ## Adding Future VMs
 

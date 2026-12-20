@@ -32,16 +32,50 @@ jobs:
           while IFS= read -r file; do
             [ -n "$file" ] || continue
             case "$file" in
-              *.env.tpl)
+              *.env.tpl|*.tfvars.example)
                 continue
                 ;;
-              .env|*/.env|*.env|*.env.local|*/acme.json|acme.json|*.key|*.pem|*.crt|1password-credentials.json|*/1password-credentials.json|frigate/config/config.yml|mediaserver/recyclarr/recyclarr.yml)
+              .env|*/.env|*.env|*.env.local|*/acme.json|acme.json|*.key|*.pem|*.crt|*.age|keys.txt|*/keys.txt|*.tfstate|*.tfstate.*|*.tfvars|1password-credentials.json|*/1password-credentials.json|frigate/config/config.yml|docker/frigate/config/config.yml|mediaserver/recyclarr/recyclarr.yml|docker/mediaserver/recyclarr/recyclarr.yml)
                 echo "::error file=$file::Forbidden secret/resolved file committed: $file"
                 RC=1
                 ;;
             esac
           done < <(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD)
           exit "$RC"
+
+      - name: Verify SOPS encryption on secrets/*.yaml
+        run: |
+          BASE="origin/${{ github.base_ref }}"
+          mapfile -t SECRET_FILES < <(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD -- 'secrets/*.yaml')
+          if [ "${#SECRET_FILES[@]}" -eq 0 ]; then
+            echo "No SOPS secret file changes."
+            exit 0
+          fi
+          python3 - "${SECRET_FILES[@]}" <<'PY'
+          import re, sys
+
+          rc = 0
+          for path in sys.argv[1:]:
+              with open(path, encoding="utf-8") as fh:
+                  lines = fh.read().splitlines()
+              has_sops = any(l.startswith("sops:") for l in lines)
+              if not has_sops:
+                  print(f"::error file={path}::Missing sops: metadata block — file appears unencrypted!")
+                  rc = 1
+                  continue
+              in_sops = False
+              for lineno, line in enumerate(lines, 1):
+                  if line.startswith("sops:"):
+                      in_sops = True
+                      continue
+                  if in_sops or not line.strip() or line.lstrip().startswith("#"):
+                      continue
+                  m = re.match(r"^([A-Za-z0-9_.-]+):\s*(.*)$", line)
+                  if m and m.group(2).strip() and not m.group(2).strip().startswith("ENC["):
+                      print(f"::error file={path},line={lineno}::Unencrypted value for key '{m.group(1)}' in {path}")
+                      rc = 1
+          sys.exit(rc)
+          PY
 
       - name: Scan PR commits for secrets (gitleaks)
         run: |
@@ -53,7 +87,7 @@ jobs:
             -o "$tmp/gitleaks.tar.gz"
           echo "${GITLEAKS_SHA256}  $tmp/gitleaks.tar.gz" | sha256sum -c -
           tar -xzf "$tmp/gitleaks.tar.gz" -C "$tmp" gitleaks
-          "$tmp/gitleaks" git . --log-opts="origin/${{ github.base_ref }}..HEAD" --no-banner --redact
+          "$tmp/gitleaks" git . --config=.gitleaks.toml --log-opts="origin/${{ github.base_ref }}..HEAD" --no-banner --redact
 
       - name: Lint Compose conventions on changed stacks
         run: |
@@ -104,7 +138,7 @@ jobs:
                 done <<< "$missing"
               fi
             fi
-          done < <(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD -- '*/docker-compose.yaml')
+          done < <(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD -- 'docker/*/docker-compose.yaml')
 
           exit "$RC"
 
@@ -118,6 +152,29 @@ jobs:
           fi
           shellcheck -S warning "${SCRIPTS[@]}"
 
+      - name: Check if OpenTofu files changed
+        id: tofu-changes
+        run: |
+          BASE="origin/${{ github.base_ref }}"
+          if git diff --quiet "$BASE"...HEAD -- tofu/; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up OpenTofu
+        if: steps.tofu-changes.outputs.changed == 'true'
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_wrapper: false
+
+      - name: Validate OpenTofu configs
+        if: steps.tofu-changes.outputs.changed == 'true'
+        run: |
+          tofu -chdir=tofu init -backend=false -input=false
+          tofu -chdir=tofu fmt -check -recursive
+          tofu -chdir=tofu validate
+
       - name: Summarize high-blast-radius paths
         run: |
           BASE="origin/${{ github.base_ref }}"
@@ -125,7 +182,7 @@ jobs:
           while IFS= read -r file; do
             [ -n "$file" ] || continue
             case "$file" in
-              .github/workflows/*|deploy.sh|github-runner/*|traefik/*|pocket-id/*|1password/*|immich/*|frigate/*|mcp-servers/*|cliproxyapi/*)
+              .github/workflows/*|docker/deploy.sh|docker/github-runner/*|docker/traefik/*|docker/pocket-id/*|docker/1password/*|docker/immich/*|docker/frigate/*|docker/mcp-servers/*|docker/cliproxyapi/*|tofu/*|flake.nix|flake.lock|.sops.yaml|secrets/*|Makefile|nix/modules/common/*|nix/hosts/*)
                 HIGH_RISK+=("$file")
                 ;;
             esac
@@ -147,11 +204,9 @@ jobs:
           fi
 
   validate:
-    # The runner is self-hosted, runs as root, and has the Docker socket bound
-    # in. Never run PR code from a fork on it. Renovate's branches live in this
-    # repo, so they satisfy this.
-    if: github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, docker01]
+    # Runs on ephemeral GitHub-hosted runners so PR code never touches docker-01
+    # or its Docker socket.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -161,14 +216,14 @@ jobs:
         run: |
           BASE="origin/${{ github.base_ref }}"
 
-          CHANGED=$(git diff --name-only "$BASE"...HEAD | cut -d'/' -f1 | sort -u)
+          CHANGED=$(git diff --name-only "$BASE"...HEAD -- docker/ | cut -d'/' -f2 | sort -u)
 
           # Validate anything with a compose file, including stacks deploy.sh
           # does not deploy from this host (gpu-host) — a broken compose file
           # there is still worth catching before it merges.
           STACKS=""
           for stack in $CHANGED; do
-            [ -f "$stack/docker-compose.yaml" ] && STACKS="$STACKS $stack"
+            [ -f "docker/$stack/docker-compose.yaml" ] && STACKS="$STACKS $stack"
           done
 
           if [ -z "$STACKS" ]; then
@@ -183,7 +238,7 @@ jobs:
             # No stack uses env_file: and none use ${VAR:?}, so schema and
             # interpolation validate fine with secrets absent — unset vars only
             # warn. This checks the file parses and the schema is still valid.
-            if ! docker compose -f "$stack/docker-compose.yaml" config -q; then
+            if ! docker compose -f "docker/$stack/docker-compose.yaml" config -q; then
               echo "::error::$stack: docker compose config failed"
               RC=1
               continue
@@ -204,14 +259,14 @@ jobs:
             # equivalent question is "will this build context resolve on
             # deploy?" — checked against the context itself, below, rather
             # than skipped.
-            BUILT=$(docker compose -f "$stack/docker-compose.yaml" config --format json 2>/dev/null \
+            BUILT=$(docker compose -f "docker/$stack/docker-compose.yaml" config --format json 2>/dev/null \
                       | jq -r '.services[] | select(.build) | "\(.image // "")\t\(.build.context)\t\(.build.dockerfile // "Dockerfile")"')
 
             check_dir=$(mktemp -d)
             check_pids=()
             idx=0
 
-            for image in $(git diff "$BASE"...HEAD -- "$stack/docker-compose.yaml" \
+            for image in $(git diff "$BASE"...HEAD -- "docker/$stack/docker-compose.yaml" \
                              | sed -n 's/^+[[:space:]]*image:[[:space:]]*//p' \
                              | tr -d "\"'" | sort -u); do
               build=$(printf '%s\n' "$BUILT" | awk -F'\t' -v i="$image" '$1 == i { print $2 "\t" $3; exit }')
@@ -305,7 +360,7 @@ jobs:
         run: |
           BASE="origin/${{ github.base_ref }}"
 
-          if git diff --quiet "$BASE"...HEAD -- monitoring/prometheus/; then
+          if git diff --quiet "$BASE"...HEAD -- docker/monitoring/prometheus/; then
             echo "No Prometheus config changes."
             exit 0
           fi
@@ -313,20 +368,17 @@ jobs:
           # Pinned to the deployed Prometheus so the promtool doing the checking
           # cannot drift from the binary that will evaluate these rules.
           VERSION=$(sed -n 's|^[[:space:]]*image:[[:space:]]*prom/prometheus:||p' \
-                      monitoring/docker-compose.yaml)
+                      docker/monitoring/docker-compose.yaml)
           echo "Using promtool from prom/prometheus:$VERSION"
 
           # Paths are relative to the container's workdir, so strip the prefix.
           shopt -s nullglob
-          TESTS=(monitoring/prometheus/tests/*.yml)
+          TESTS=(docker/monitoring/prometheus/tests/*.yml)
           shopt -u nullglob
-          TEST_ARGS=("${TESTS[@]#monitoring/prometheus/}")
+          TEST_ARGS=("${TESTS[@]#docker/monitoring/prometheus/}")
 
           # Run both `promtool check config` and `promtool test rules` inside a
           # single container create/cp/rm cycle rather than copying the tree twice.
-          # docker cp rather than -v: this runner is a container talking to the
-          # host's Docker daemon, and only /root/homelab-docker is bind-mounted
-          # through at a shared path.
           if [ "${#TEST_ARGS[@]}" -gt 0 ]; then
             cid=$(docker create -w /tmp/prometheus \
                     --entrypoint /bin/sh "prom/prometheus:$VERSION" \
@@ -339,7 +391,7 @@ jobs:
                     check config prometheus.yaml)
           fi
           trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
-          docker cp monitoring/prometheus/. "$cid:/tmp/prometheus" >/dev/null
+          docker cp docker/monitoring/prometheus/. "$cid:/tmp/prometheus" >/dev/null
 
           rc=0
           out=$(docker start -a "$cid" 2>&1) || rc=$?
@@ -360,18 +412,18 @@ jobs:
         run: |
           BASE="origin/${{ github.base_ref }}"
 
-          if git diff --quiet "$BASE"...HEAD -- monitoring/alertmanager/; then
+          if git diff --quiet "$BASE"...HEAD -- docker/monitoring/alertmanager/; then
             echo "No Alertmanager config changes."
             exit 0
           fi
 
           VERSION=$(sed -n 's|^[[:space:]]*image:[[:space:]]*prom/alertmanager:||p' \
-                      monitoring/docker-compose.yaml)
+                      docker/monitoring/docker-compose.yaml)
           echo "Using amtool from prom/alertmanager:$VERSION"
 
           cid=$(docker create -w /tmp/alertmanager \
                   --entrypoint amtool "prom/alertmanager:$VERSION" \
                   check-config config.yml)
           trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
-          docker cp monitoring/alertmanager/. "$cid:/tmp/alertmanager" >/dev/null
+          docker cp docker/monitoring/alertmanager/. "$cid:/tmp/alertmanager" >/dev/null
           docker start -a "$cid"
