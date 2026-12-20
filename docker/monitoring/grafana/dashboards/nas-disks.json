@@ -1,0 +1,1731 @@
+{
+  "uid": "nas-disks",
+  "title": "nas · Disks & SMART",
+  "description": "The physical drives behind the nas VM's passed-through SAS3416 HBA: SMART health, temperatures, error counters, SSD wear and per-disk I/O. The QEMU boot disk (sda) is left out. Filter by drive type or pick drives above.",
+  "tags": [
+    "nas",
+    "storage",
+    "smart"
+  ],
+  "editable": true,
+  "graphTooltip": 1,
+  "timezone": "browser",
+  "refresh": "1m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "schemaVersion": 42,
+  "version": 1,
+  "links": [
+    {
+      "title": "nas",
+      "type": "dashboards",
+      "tags": [
+        "nas"
+      ],
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false,
+      "icon": "external link",
+      "tooltip": "",
+      "url": ""
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "enable": true,
+        "hide": false,
+        "iconColor": "blue",
+        "name": "Sync & scrub runs",
+        "expr": "{job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^((Starting|Started|Finished|Failed to start) ((Daily|Weekly) rclone sync|ZFS pools scrubbing)|zfs-scrub[.]service: (Deactivated successfully|Failed with result))`",
+        "instant": false,
+        "titleFormat": "",
+        "textFormat": "",
+        "tagKeys": "app"
+      },
+      {
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "enable": true,
+        "hide": false,
+        "iconColor": "orange",
+        "name": "ZFS events",
+        "expr": "{job=\"syslog\", host=\"nas\", app=\"zed\"} != `class=history_event`",
+        "instant": false,
+        "titleFormat": "",
+        "textFormat": "",
+        "tagKeys": "app"
+      }
+    ]
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "kind",
+        "label": "Type",
+        "type": "custom",
+        "query": "HDD : 1,SSD : 0",
+        "multi": false,
+        "includeAll": true,
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "All",
+            "value": "$__all"
+          },
+          {
+            "selected": false,
+            "text": "HDD",
+            "value": "1"
+          },
+          {
+            "selected": false,
+            "text": "SSD",
+            "value": "0"
+          }
+        ],
+        "hide": 0
+      },
+      {
+        "name": "disk",
+        "label": "Drive",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "PBFA97CFB590B2093"
+        },
+        "query": "label_values(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\"}, device)",
+        "definition": "label_values(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\"}, device)",
+        "refresh": 1,
+        "regex": "",
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": [],
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Health",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Drive health",
+      "description": "One row per physical drive. Type and HBA port come from node_exporter (the port is the phy on the SAS3416 HBA, handy for finding a drive in the chassis); everything else is smartctl_exporter. The HDDs are SATA and report ATA attributes: reallocated sectors, pending + offline-uncorrectable sectors, UDMA CRC errors and the ATA error log. The SAS SSDs report grown defects, uncorrected read/write/verify errors, wear and lifetime writes instead; '–' means the column doesn't apply. The smartctl column is smartctl's exit-status bitmask: 64 = the drive's error log has entries (watch for growth), 128 = a self-test failed, 8 = the drive itself reports failing.",
+      "gridPos": {
+        "h": 14,
+        "w": 24,
+        "x": 0,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": "",
+          "countRows": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Drive",
+            "desc": false
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false,
+            "filterable": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "index": 0,
+                  "text": "–"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Drive"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Type"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 55
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Model"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 232
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Serial"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "HBA port"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SMART"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "1": {
+                        "index": 0,
+                        "text": "PASSED",
+                        "color": "green"
+                      },
+                      "0": {
+                        "index": 1,
+                        "text": "FAILED",
+                        "color": "red"
+                      }
+                    }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "nan",
+                      "result": {
+                        "index": 0,
+                        "text": "–"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 85
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Temp"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "celsius"
+              },
+              {
+                "id": "custom.width",
+                "value": 70
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 45
+                    },
+                    {
+                      "color": "red",
+                      "value": 55
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Powered on"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Realloc/defects"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 115
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pending/uncorr."
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 115
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CRC errors"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ATA err log"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Wear"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "custom.width",
+                "value": 60
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 70
+                    },
+                    {
+                      "color": "red",
+                      "value": 90
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Written"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "decbytes"
+              },
+              {
+                "id": "custom.width",
+                "value": 85
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "smartctl"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "index": 0,
+                        "text": "OK",
+                        "color": "green"
+                      },
+                      "64": {
+                        "index": 1,
+                        "text": "error log",
+                        "color": "orange"
+                      },
+                      "128": {
+                        "index": 2,
+                        "text": "self-test failed",
+                        "color": "red"
+                      },
+                      "192": {
+                        "index": 3,
+                        "text": "error log + self-test",
+                        "color": "red"
+                      }
+                    }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "nan",
+                      "result": {
+                        "index": 0,
+                        "text": "–"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device, model_name, serial_number) (smartctl_device{job=\"nas-smartctl\"} and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\"))",
+          "range": false,
+          "instant": true,
+          "format": "table",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device, kind, port) (label_replace(label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\"), \"port\", \"$1\", \"path\", \".*-(phy[0-9]+)-.*\"))",
+          "range": false,
+          "instant": true,
+          "format": "table",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (smartctl_device_smart_status{job=\"nas-smartctl\"} and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) or (max by (device) (label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * NaN)",
+          "range": false,
+          "instant": true,
+          "format": "table",
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (smartctl_device_temperature{job=\"nas-smartctl\", temperature_type=\"current\"} and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) or (max by (device) (label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * NaN)",
+          "range": false,
+          "instant": true,
+          "format": "table",
+          "refId": "D"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (smartctl_device_power_on_seconds{job=\"nas-smartctl\"} and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) or (max by (device) (label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * NaN)",
+          "range": false,
+          "instant": true,
+          "format": "table",
+          "refId": "E"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) ((smartctl_device_attribute{job=\"nas-smartctl\", attribute_name=\"Reallocated_Sector_Ct\", attribute_value_type=\"raw\"} or smartctl_scsi_grown_defect_list{job=\"nas-smartctl\"}) and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) or (max by (device) (label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * NaN)",
+          "range": false,
+          "instant": true,
+          "format": "table",
+          "refId": "F"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (((max by (device) (smartctl_device_attribute{job=\"nas-smartctl\", attribute_name=\"Current_Pending_Sector\", attribute_value_type=\"raw\"}) + max by (device) (smartctl_device_attribute{job=\"nas-smartctl\", attribute_name=\"Offline_Uncorrectable\", attribute_value_type=\"raw\"})) or (max by (device) (smartctl_read_total_uncorrected_errors{job=\"nas-smartctl\"}) + max by (device) (smartctl_write_total_uncorrected_errors{job=\"nas-smartctl\"}) + max by (device) (smartctl_verify_total_uncorrected_errors{job=\"nas-smartctl\"}))) and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) or (max by (device) (label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * NaN)",
+          "range": false,
+          "instant": true,
+          "format": "table",
+          "refId": "G"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (smartctl_device_attribute{job=\"nas-smartctl\", attribute_name=\"UDMA_CRC_Error_Count\", attribute_value_type=\"raw\"} and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) or (max by (device) (label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * NaN)",
+          "range": false,
+          "instant": true,
+          "format": "table",
+          "refId": "H"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (smartctl_device_error_log_count{job=\"nas-smartctl\", error_log_type=\"summary\"} and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) or (max by (device) (label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * NaN)",
+          "range": false,
+          "instant": true,
+          "format": "table",
+          "refId": "I"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (smartctl_scsi_percentage_used_endurance_indicator{job=\"nas-smartctl\"} and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) or (max by (device) (label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * NaN)",
+          "range": false,
+          "instant": true,
+          "format": "table",
+          "refId": "J"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (smartctl_device_bytes_written{job=\"nas-smartctl\"} and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) or (max by (device) (label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * NaN)",
+          "range": false,
+          "instant": true,
+          "format": "table",
+          "refId": "K"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (smartctl_device_smartctl_exit_status{job=\"nas-smartctl\"} and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) or (max by (device) (label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * NaN)",
+          "range": false,
+          "instant": true,
+          "format": "table",
+          "refId": "L"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value #A": true,
+              "Value #B": true
+            },
+            "indexByName": {
+              "device": 0,
+              "kind": 1,
+              "model_name": 2,
+              "serial_number": 3,
+              "port": 4,
+              "Value #C": 5,
+              "Value #D": 6,
+              "Value #E": 7,
+              "Value #F": 8,
+              "Value #G": 9,
+              "Value #H": 10,
+              "Value #I": 11,
+              "Value #J": 12,
+              "Value #K": 13,
+              "Value #L": 14
+            },
+            "renameByName": {
+              "device": "Drive",
+              "kind": "Type",
+              "port": "HBA port",
+              "model_name": "Model",
+              "serial_number": "Serial",
+              "Value #C": "SMART",
+              "Value #D": "Temp",
+              "Value #E": "Powered on",
+              "Value #F": "Realloc/defects",
+              "Value #G": "Pending/uncorr.",
+              "Value #H": "CRC errors",
+              "Value #I": "ATA err log",
+              "Value #J": "Wear",
+              "Value #K": "Written",
+              "Value #L": "smartctl"
+            },
+            "includeByName": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Temperature",
+      "description": "Current drive temperature from smartctl. The HGST Temperature_Celsius raw attribute packs min/max into one number, so it isn't used. Dashed: 45 °C and the 55 °C SmartDriveHighTemp alert.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 15
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "unit": "celsius",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 45
+              },
+              {
+                "color": "red",
+                "value": 55
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "smartctl_device_temperature{job=\"nas-smartctl\", temperature_type=\"current\"} * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{device}} ({{kind}})",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Error counters",
+      "description": "Counters that should stay flat; only nonzero ones are drawn. Some drives already have ATA error-log entries, and what matters is whether those counts grow. Reallocated, pending and uncorrectable rising together means the media is failing; UDMA CRC errors point at a cable or backplane instead.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 15
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "All error counters are zero"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "(smartctl_device_error_log_count{job=\"nas-smartctl\", error_log_type=\"summary\"} and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) > 0",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{device}} ATA error log",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "(smartctl_device_attribute{job=\"nas-smartctl\", attribute_value_type=\"raw\", attribute_name=~\"Reallocated_Sector_Ct|Reallocated_Event_Count|Current_Pending_Sector|Offline_Uncorrectable|UDMA_CRC_Error_Count\"} and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) > 0",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{device}} {{attribute_name}}",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "(smartctl_scsi_grown_defect_list{job=\"nas-smartctl\"} and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) > 0",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{device}} grown defects",
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "(label_replace({__name__=~\"smartctl_(read|write|verify)_total_uncorrected_errors\", job=\"nas-smartctl\"}, \"op\", \"$1\", \"__name__\", \"smartctl_(.+)_total_uncorrected_errors\") and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) > 0",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{device}} uncorrected {{op}} errors",
+          "refId": "D"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "row",
+      "title": "Throughput & latency",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 23
+      },
+      "panels": []
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Read throughput",
+      "description": "Physical bytes read from each drive (scrubs, resilvers and ARC misses).",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "Bps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "(rate(node_disk_read_bytes_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{device}} ({{kind}})",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Write throughput",
+      "description": "Physical bytes written to each drive, parity and mirror copies included. Mirror partners write identical amounts.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "Bps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "(rate(node_disk_written_bytes_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{device}} ({{kind}})",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "IOPS",
+      "description": "Completed reads plus writes per second.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 32
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "iops",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "(rate(node_disk_reads_completed_total{job=\"nas-node\"}[$__rate_interval]) + rate(node_disk_writes_completed_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{device}} ({{kind}})",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Busy",
+      "description": "Share of time the drive had I/O in flight (iostat %util). Near 100% on an HDD means it is saturated. SSDs serve many requests in parallel, so for them it overstates how loaded they are.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 32
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "(rate(node_disk_io_time_seconds_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{device}} ({{kind}})",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Queue depth",
+      "description": "Average number of requests in flight (iostat aqu-sz).",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 32
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "(rate(node_disk_io_time_weighted_seconds_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{device}} ({{kind}})",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Read latency",
+      "description": "Average time per completed request, queueing included. A 7200 rpm HDD typically answers random I/O in roughly 5–15 ms; sustained values well above that mean it is saturated or struggling. Set Type above to compare like with like.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 40
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "(rate(node_disk_read_time_seconds_total{job=\"nas-node\"}[$__rate_interval]) / rate(node_disk_reads_completed_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{device}} ({{kind}})",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Write latency",
+      "description": "Average time per completed request, queueing included. A 7200 rpm HDD typically answers random I/O in roughly 5–15 ms; sustained values well above that mean it is saturated or struggling. Set Type above to compare like with like.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 40
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "(rate(node_disk_write_time_seconds_total{job=\"nas-node\"}[$__rate_interval]) / rate(node_disk_writes_completed_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{device}} ({{kind}})",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "row",
+      "title": "SSD wear",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 48
+      },
+      "panels": []
+    },
+    {
+      "id": 14,
+      "type": "bargauge",
+      "title": "Endurance used",
+      "description": "Share of rated write endurance used, as the SAS SSD reports it (SCSI 'percentage used endurance indicator'). 100% is the end of the rated life, not a failure.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 49
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "valueMode": "color",
+        "namePlacement": "left",
+        "showUnfilled": true,
+        "sizing": "auto",
+        "minVizWidth": 8,
+        "minVizHeight": 16,
+        "maxVizHeight": 300
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 70
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "No SAS SSDs selected"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "smartctl_scsi_percentage_used_endurance_indicator{job=\"nas-smartctl\"} * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "range": false,
+          "instant": true,
+          "legendFormat": "{{device}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Written per day",
+      "description": "Rolling 24-hour total of host writes per SSD, from the drive's own counter. SAS drives count in 1 GB steps. Mirror partners should match.",
+      "gridPos": {
+        "h": 8,
+        "w": 16,
+        "x": 8,
+        "y": 49
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "decbytes",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "increase(smartctl_device_bytes_written{job=\"nas-smartctl\"}[1d]) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{device}}",
+          "interval": "1h",
+          "refId": "A"
+        }
+      ]
+    }
+  ]
+}

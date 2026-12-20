@@ -1,0 +1,90 @@
+name: Renovate AI Review
+
+# Runs AI risk triage on non-automerged Renovate PRs using the local gpu-host
+# inference server (zero cloud API cost, zero subscription risk).
+#
+# Triggered via `workflow_run` after `Validate` succeeds so:
+# - Broken PRs (lint/compose/manifest failures) never waste GPU cycles.
+# - By the time AI approves a LOW-risk patch, required checks are already green,
+#   allowing an immediate squash merge + `deploy.yml` dispatch (working around
+#   GitHub's anti-loop rule where GITHUB_TOKEN merges do not fire `on: push`).
+#
+# Kill switch: set repo variable `RENOVATE_AI_AUTOMERGE=false` in GitHub
+# Settings -> Variables to drop back to comment-only mode without a PR.
+#
+# Security posture:
+# - Strictly gated to same-repo PRs opened by renovate[bot] (never runs on forks).
+# - Always checks out `main` (trusted default branch), never the PR head.
+on:
+  workflow_run:
+    workflows: ["Validate"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "PR number to review (e.g. 393, 395, 398)"
+        required: true
+        type: string
+      dry_run:
+        description: "Dry run (write to job summary only, no PR comment, labels, or merge)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write       # Required to squash-merge eligible LOW-risk patch PRs
+  pull-requests: write  # Required to comment and enable auto-merge fallback
+  issues: write         # Required to apply/sync ai:* labels
+  actions: write        # Required to dispatch deploy.yml after a GITHUB_TOKEN merge
+
+concurrency:
+  group: renovate-ai-review-${{ github.event.workflow_run.head_branch || inputs.pr_number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (
+        github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.actor.login == 'renovate[bot]'
+      )
+    runs-on: [self-hosted, docker01]
+    timeout-minutes: 5
+    steps:
+      - name: Checkout trusted main branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Run Renovate AI review
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          LLM_BASE_URL: ${{ vars.GPU_HOST_LLM_URL || 'http://100.123.167.70:8090' }}
+          RENOVATE_AI_AUTOMERGE: ${{ vars.RENOVATE_AI_AUTOMERGE != 'false' }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number || inputs.pr_number }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          IS_DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          ARGS=()
+          if [ -n "$PR_NUMBER" ]; then
+            ARGS+=(--pr "$PR_NUMBER")
+          elif [ -n "$HEAD_BRANCH" ]; then
+            ARGS+=(--head-branch "$HEAD_BRANCH")
+          else
+            echo "No PR number or head branch available; skipping."
+            exit 0
+          fi
+
+          if [ "$IS_DISPATCH" = "true" ]; then
+            ARGS+=(--force)
+            if [ "$DRY_RUN" = "true" ]; then
+              ARGS+=(--dry-run)
+            fi
+          fi
+          python3 .github/scripts/review-renovate-pr.py "${ARGS[@]}"

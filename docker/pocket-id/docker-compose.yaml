@@ -1,0 +1,39 @@
+services:
+  pocket-id:
+    image: ghcr.io/pocket-id/pocket-id:v3.2.0
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      GOMEMLIMIT: 192MiB
+      APP_URL:
+      ENCRYPTION_KEY:
+      MAXMIND_LICENSE_KEY:
+      TRUST_PROXY: "true"
+    # v3 dropped PUID/PGID; `user:` keeps the existing 1000-owned data dir
+    # (v3's default user is 65532).
+    user: 1000:1000
+    volumes:
+      - /docker-data/pocket-id:/app/data
+      # v3 needs a writable, exec-capable /app/cache: it holds the GeoLite DB
+      # and the one-time v2->v3 upgrade tool. Without it startup fails with
+      # "mkdir cache/...: permission denied". The host dir must exist and be
+      # owned by 1000:1000. No backup needed.
+      - /docker-data/pocket-id-cache:/app/cache
+    # Optional healthcheck
+    healthcheck:
+      test: [ "CMD", "/app/pocket-id", "healthcheck" ]
+      interval: 1m30s
+      timeout: 5s
+      retries: 2
+      start_period: 10s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.pocket-id.rule=Host(`auth.calzone.zone`)"
+      - "traefik.http.routers.pocket-id.entrypoints=https"
+      - "traefik.http.routers.pocket-id.tls=true"
+      - "traefik.http.services.pocket-id.loadbalancer.server.port=1411"
+    networks:
+      - proxy
+networks:
+  proxy:
+    external: true

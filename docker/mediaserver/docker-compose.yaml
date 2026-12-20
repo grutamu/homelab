@@ -1,0 +1,307 @@
+services:
+  sabnzbd:
+    image: lscr.io/linuxserver/sabnzbd:5.2.0
+    container_name: sabnzbd
+    restart: unless-stopped
+    volumes:
+      - /docker-data/sabnzbd:/config
+      - nfs-media:/media
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      - PUID=1000
+      - PGID=1000
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.sabnzbd.rule=Host(`sabnzbd.calzone.zone`)"
+      - "traefik.http.routers.sabnzbd.entrypoints=https"
+      - "traefik.http.routers.sabnzbd.tls=true"
+      - "traefik.http.routers.sabnzbd.middlewares=pocket-id-auth@file"
+      - "traefik.http.services.sabnzbd.loadbalancer.server.port=8080"
+    networks:
+      - proxy
+
+  plex:
+    image: lscr.io/linuxserver/plex:1.43.6
+    container_name: plex
+    restart: unless-stopped
+# Add Configurations for GPU Hardware Rendering Here:
+    devices:
+      - /dev/dri:/dev/dri
+    volumes:
+      - /docker-data/plex:/config
+      - nfs-media:/media
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - VERSION=latest
+      # Butler maintenance window (2-5 AM) is server-local time; unset TZ = UTC = 8-11 PM Chicago
+      - TZ=America/Chicago
+    ports:
+      - "32400:32400"
+    networks:
+      - proxy
+
+  radarr:
+    image: lscr.io/linuxserver/radarr:7.0.3
+    container_name: radarr
+    restart: unless-stopped
+    volumes:
+      - /docker-data/radarr:/config
+      - nfs-media:/media
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      - PUID=1000
+      - PGID=1000
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.radarr.rule=Host(`radarr.calzone.zone`)"
+      - "traefik.http.routers.radarr.entrypoints=https"
+      - "traefik.http.routers.radarr.tls=true"
+      - "traefik.http.routers.radarr.middlewares=pocket-id-auth@file"
+      - "traefik.http.services.radarr.loadbalancer.server.port=7878"
+    networks:
+      - proxy
+
+  radarr-4k:
+    image: lscr.io/linuxserver/radarr:7.0.3
+    container_name: radarr-4k
+    restart: unless-stopped
+    volumes:
+      - /docker-data/radarr-4k:/config
+      - nfs-media:/media
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      - PUID=1000
+      - PGID=1000
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.radarr-4k.rule=Host(`radarr-4k.calzone.zone`)"
+      - "traefik.http.routers.radarr-4k.entrypoints=https"
+      - "traefik.http.routers.radarr-4k.tls=true"
+      - "traefik.http.routers.radarr-4k.middlewares=pocket-id-auth@file"
+      - "traefik.http.services.radarr-4k.loadbalancer.server.port=7878"
+    networks:
+      - proxy
+
+  sonarr:
+    image: lscr.io/linuxserver/sonarr:4.0.20
+    container_name: sonarr
+    restart: unless-stopped
+    volumes:
+      - /docker-data/sonarr:/config
+      - nfs-media:/media
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      - PUID=1000
+      - PGID=1000
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.sonarr.rule=Host(`sonarr.calzone.zone`)"
+      - "traefik.http.routers.sonarr.entrypoints=https"
+      - "traefik.http.routers.sonarr.tls=true"
+      - "traefik.http.routers.sonarr.middlewares=pocket-id-auth@file"
+      - "traefik.http.services.sonarr.loadbalancer.server.port=8989"
+    networks:
+      - proxy
+
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr:3.1.0
+    container_name: prowlarr
+    restart: unless-stopped
+    volumes:
+      - /docker-data/prowlarr:/config
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      - PUID=1000
+      - PGID=1000
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.prowlarr.rule=Host(`prowlarr.calzone.zone`)"
+      - "traefik.http.routers.prowlarr.entrypoints=https"
+      - "traefik.http.routers.prowlarr.tls=true"
+      - "traefik.http.routers.prowlarr.middlewares=pocket-id-auth@file"
+      - "traefik.http.services.prowlarr.loadbalancer.server.port=9696"
+    networks:
+      - proxy
+
+  seerr:
+    image: ghcr.io/seerr-team/seerr:v3.5.2
+    init: true
+    container_name: seerr
+    restart: unless-stopped
+    volumes:
+      - /docker-data/seerr:/app/config
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      - LOG_LEVEL=info
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:5055/api/v1/status || exit 1
+      start_period: 20s
+      timeout: 3s
+      interval: 15s
+      retries: 3
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.seerr.rule=Host(`requests.calzone.zone`)"
+      - "traefik.http.routers.seerr.entrypoints=https"
+      - "traefik.http.routers.seerr.tls=true"
+      - "traefik.http.services.seerr.loadbalancer.server.port=5055"
+    networks:
+      - proxy
+
+  recyclarr:
+    image: ghcr.io/recyclarr/recyclarr:9.2.0
+    container_name: recyclarr
+    restart: unless-stopped
+    environment:
+      # v9 is a server with an HTTP API (7982, not published) and exits at
+      # startup without a key of 32+ chars. Injected from 1Password via op run
+      # (see mediaserver/.env.tpl). `docker exec recyclarr recyclarr sync`
+      # picks it up from the same env. Syncs run on v9's built-in schedule,
+      # daily at 00:00 by default.
+      RECYCLARR_API_KEY:
+      # Referenced via `!env_var` in recyclarr/configs/recyclarr.yml
+      SONARR_API_KEY:
+      RADARR_API_KEY:
+      RADARR_4K_API_KEY:
+      # v9's scheduler reads TZ, not the /etc/localtime mount; unset, the
+      # 00:00 sync runs at midnight UTC.
+      TZ: America/Chicago
+    volumes:
+      - /docker-data/recyclarr:/config
+      # Bind the directory (not the file) where recyclarr auto-loads configs
+      # (/config/configs/*.yml, non-recursive). A single-file bind pins an
+      # inode at container creation, so an atomic replace (like `git pull`)
+      # leaves the container reading the old unlinked inode until recreate.
+      # Using the `configs/` subdir also avoids colliding with any legacy
+      # untracked recyclarr/recyclarr.yml left over from the old op inject flow.
+      #
+      # NOTE: /docker-data/recyclarr/recyclarr.yml must not exist. recyclarr
+      # loads the config-dir root *and* configs/ together, and with the same
+      # instances defined twice it silently resolves to nothing — "Found 0
+      # config files with 0 Radarr and 0 Sonarr instances", no error. It was
+      # deleted when this landed; nothing recreates it (RECYCLARR_CREATE_CONFIG
+      # is false).
+      - ./recyclarr/configs:/config/configs:ro
+      - /etc/localtime:/etc/localtime:ro
+    networks:
+      - proxy
+
+  bazarr:
+    image: lscr.io/linuxserver/bazarr:1.6.3
+    container_name: bazarr
+    restart: unless-stopped
+    volumes:
+      - /docker-data/bazarr:/config
+      - nfs-media:/media
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      - PUID=1000
+      - PGID=1000
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.bazarr.rule=Host(`bazarr.calzone.zone`)"
+      - "traefik.http.routers.bazarr.entrypoints=https"
+      - "traefik.http.routers.bazarr.tls=true"
+      - "traefik.http.routers.bazarr.middlewares=pocket-id-auth@file"
+      - "traefik.http.services.bazarr.loadbalancer.server.port=6767"
+    networks:
+      - proxy
+
+  tautulli:
+    image: lscr.io/linuxserver/tautulli:2.19.2
+    container_name: tautulli
+    restart: unless-stopped
+    environment:
+      - PUID=1000
+      - PGID=1000
+    volumes:
+      - /docker-data/tautulli:/config
+      - /etc/localtime:/etc/localtime:ro
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.tautulli.rule=Host(`tautulli.calzone.zone`)"
+      - "traefik.http.routers.tautulli.entrypoints=https"
+      - "traefik.http.routers.tautulli.tls=true"
+      - "traefik.http.services.tautulli.loadbalancer.server.port=8181"
+    networks:
+      - proxy
+
+  maintainerr:
+    image: ghcr.io/maintainerr/maintainerr:3.34.0
+    container_name: maintainerr
+    restart: unless-stopped
+    user: 1000:1000
+    volumes:
+      - /docker-data/maintainerr:/opt/data
+      - /etc/localtime:/etc/localtime:ro
+#    environment:
+#      - BASE_PATH=/maintainerr # uncomment if you're serving maintainerr from a subdirectory
+#      - UI_HOSTNAME=:: # uncomment if you want to listen on IPv6 instead (default 0.0.0.0)
+#      - UI_PORT=6247 # uncomment to change the UI port (default 6246). Useful if you're on a network where the port is already in use
+#      - API_PORT=3002 # uncomment to change the API port (default 3001). Useful if you're on a network where the port is already in use
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.maintainerr.rule=Host(`maintainerr.calzone.zone`)"
+      - "traefik.http.routers.maintainerr.entrypoints=https"
+      - "traefik.http.routers.maintainerr.tls=true"
+      - "traefik.http.routers.maintainerr.middlewares=pocket-id-auth@file"
+      - "traefik.http.services.maintainerr.loadbalancer.server.port=6246"
+    networks:
+      - proxy
+
+  # Stuck-import triage with Discord buttons. Source, tests and docs:
+  # https://github.com/grutamu/arr-tools (a v* tag there publishes the image).
+  arr-tools:
+    # Pinned by digest as well as tag, so a re-pushed tag can't change what runs.
+    image: ghcr.io/grutamu/arr-tools:0.1.1@sha256:d003ab3fcfb9c23fa66f752ccc1b7372e5b5b70f1547d298a36f851bde81032c
+    container_name: arr-tools
+    restart: unless-stopped
+    # Runs as uid 1000 (set in the image) with nothing writable but /data and
+    # /tmp. It holds arr API keys and acts on the queues, so keep it boxed in.
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    volumes:
+      # state.json (open Discord items) and audit.jsonl (every decision and
+      # click). Must be owned by 1000:1000 on the host.
+      - /docker-data/arr-tools:/data
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      # dry-run reports what it would import and touches nothing.
+      - MODE=act
+      - INTERVAL_SECONDS=1800
+      - CONFIDENCE_MIN=0.85
+      - SONARR_URL=http://sonarr:8989
+      - SONARR_API_KEY=${SONARR_API_KEY}
+      - RADARR_URL=http://radarr:7878
+      - RADARR_API_KEY=${RADARR_API_KEY}
+      - RADARR_4K_URL=http://radarr-4k:7878
+      - RADARR_4K_API_KEY=${RADARR_4K_API_KEY}
+      # llama.cpp ignores the model name and serves whatever is loaded. When
+      # gpu-host is booted into Windows the rules still run and LLM cases wait.
+      - LLM_URL=http://gpu-host.calzone.zone:8090/v1
+      # The bot posts flagged items here, and only DISCORD_OWNER_ID's clicks count.
+      - DISCORD_BOT_TOKEN=${DISCORD_BOT_TOKEN}
+      - DISCORD_CHANNEL_ID=1579518359962386584
+      - DISCORD_OWNER_ID=161327573245231105
+    # Serves nothing -- the Discord bot holds an outbound gateway connection --
+    # so no Traefik labels; proxy is only for reaching the arrs by name.
+    networks:
+      - proxy
+
+volumes:
+  nfs-media:
+    driver_opts:
+      type: "nfs"
+      o: "addr=truenas.calzone.zone,nolock,soft,nfsvers=4.2,nconnect=4,noatime"
+      device: ":/mnt/hdd-pool/media"
+
+networks:
+  proxy:
+    external: true

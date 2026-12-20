@@ -1,0 +1,51 @@
+groups:
+- name: storage_alerts
+  rules:
+  # zfs_pool_health codes from zfs_exporter:
+  # 0=ONLINE, 1=DEGRADED, 2=FAULTED, 3=OFFLINE, 4=UNAVAIL, 5=REMOVED, 6=SUSPENDED
+  - alert: ZfsPoolUnhealthy
+    expr: zfs_pool_health > 0
+    for: 1m
+    labels:
+      severity: critical
+    annotations:
+      summary: "ZFS pool unhealthy ({{ $labels.pool }} on {{ $labels.host }})"
+      description: "ZFS pool {{ $labels.pool }} on {{ $labels.host }} is reporting health code {{ $value }} (0=ONLINE). Check `zpool status` immediately."
+
+  - alert: ZfsPoolHighUsage
+    expr: (zfs_pool_allocated_bytes / zfs_pool_size_bytes) * 100 > 85
+    for: 15m
+    labels:
+      severity: warning
+    annotations:
+      summary: "ZFS pool high usage ({{ $labels.pool }} on {{ $labels.host }})"
+      description: "ZFS pool {{ $labels.pool }} on {{ $labels.host }} is {{ printf \"%.1f\" $value }}% full (> 85%)."
+
+  # smartctl_exporter only emits smartctl_device_smart_status for SMART-capable
+  # drives (virtual QEMU disks like sda omit this metric), where 1=passed and 0=failed.
+  - alert: SmartDriveUnhealthy
+    expr: smartctl_device_smart_status == 0
+    for: 5m
+    labels:
+      severity: critical
+    annotations:
+      summary: "Drive SMART failure (/dev/{{ $labels.device }} on {{ $labels.host }})"
+      description: "SMART overall health check failed for /dev/{{ $labels.device }} on {{ $labels.host }}. Check `smartctl -a /dev/{{ $labels.device }}` and Scrutiny."
+
+  - alert: SmartDriveHighTemp
+    expr: smartctl_device_temperature{temperature_type="current"} > 55
+    for: 10m
+    labels:
+      severity: warning
+    annotations:
+      summary: "Drive temperature high (/dev/{{ $labels.device }} on {{ $labels.host }})"
+      description: "/dev/{{ $labels.device }} on {{ $labels.host }} is at {{ $value }}C (> 55C)."
+
+  - alert: NasExporterDown
+    expr: up{job=~"nas-(node|zfs|smartctl)"} == 0
+    for: 5m
+    labels:
+      severity: warning
+    annotations:
+      summary: "NAS exporter unreachable ({{ $labels.job }})"
+      description: "Prometheus cannot scrape {{ $labels.instance }} ({{ $labels.job }}) for >=5m."

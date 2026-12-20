@@ -1,0 +1,50 @@
+# Seed for /docker-data/cliproxyapi/config.yaml. Copied in ONCE by hand; see
+# readme.md. The running app owns the copy on disk: it rewrites the file when
+# settings change in the control panel, so edits here do not deploy anywhere.
+#
+# Full reference: config.example.yaml in router-for-me/CLIProxyAPI.
+config-version: 8
+
+server:
+  host: ""
+  port: 8317
+  # Traefik reaches the container over the `proxy` network. Trust its
+  # X-Forwarded-For so logs, rate limits and the management login lockout
+  # (5 failures, 30 min ban) see the real client and not Traefik's IP.
+  trusted-proxies:
+    - 172.19.0.0/16
+
+management:
+  # MANAGEMENT_PASSWORD in the environment already enables remote management;
+  # this keeps the file consistent with that.
+  allow-remote: true
+  # Left empty on purpose. The key comes from MANAGEMENT_PASSWORD (1Password).
+  secret-key: ""
+  # Don't fetch new panel builds from GitHub in the background. The panel is
+  # downloaded on first visit and then only changes with an image bump.
+  disable-auto-update-panel: true
+
+# Client keys for opencode, omp, Hermes, etc. These are NOT upstream provider
+# keys. An EMPTY list disables auth entirely (anyone on the network could use
+# your subscriptions), so the seed step in readme.md swaps the placeholder for
+# a real key before the first start. Add per-client keys in the panel later.
+access:
+  api-keys:
+    - "__CLIPROXY_API_KEY__"
+
+oauth:
+  # Absolute, under the bind mount. OAuth token JSONs for each logged-in
+  # account land here.
+  auth-dir: "/data/auths"
+
+routing:
+  strategy: "round-robin"
+
+observability:
+  logs:
+    # Container stdout goes to Loki via Alloy; no rotating files needed.
+    logging-to-file: false
+    request-log: false
+  usage:
+    # Per-key/per-model counters for the panel's usage page (memory only).
+    usage-statistics-enabled: true

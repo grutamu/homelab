@@ -1,0 +1,47 @@
+---
+services:
+  shelfmark:
+    container_name: shelfmark
+    # Standard image, not -lite: it bundles the Chromium that the built-in
+    # Cloudflare bypasser drives for Direct Download, so no FlareSolverr needed.
+    image: ghcr.io/calibrain/shelfmark:v1.8.0
+    restart: unless-stopped
+    environment:
+      # Same uid/gid that owns grimmory's bookdrop dir, so imports are readable
+      # and grimmory can move them out once it has enriched them.
+      PUID: "1000"
+      PGID: "1000"
+      TZ: America/Chicago
+      # Traefik's pocket-id-auth@file middleware is the login. Shelfmark's own
+      # auth stays off so there is no second prompt behind SSO.
+      AUTH_METHOD: none
+    volumes:
+      # Settings, SQLite DB, artwork cache.
+      - /docker-data/shelfmark/config:/config
+      # Downloads land straight in grimmory's watched import folder; grimmory
+      # picks them up, enriches them, and moves them into the NFS library.
+      - /docker-data/grimmory/bookdrop:/books
+      - /etc/localtime:/etc/localtime:ro
+    # Chromium for the Cloudflare bypasser is the bulk of this. Upstream
+    # recommends 2 GB for Direct Download; capped so a runaway browser cannot
+    # push docker01 (already deep in swap) into the OOM killer's path.
+    mem_limit: 2g
+    healthcheck:
+      test: curl -sf http://localhost:8084/api/health
+      interval: 30s
+      timeout: 30s
+      retries: 3
+      start_period: 60s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.shelfmark.rule=Host(`bookrequests.calzone.zone`)"
+      - "traefik.http.routers.shelfmark.entrypoints=https"
+      - "traefik.http.routers.shelfmark.tls=true"
+      - "traefik.http.routers.shelfmark.middlewares=pocket-id-auth@file"
+      - "traefik.http.services.shelfmark.loadbalancer.server.port=8084"
+    networks:
+      - proxy
+
+networks:
+  proxy:
+    external: true
