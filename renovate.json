@@ -119,7 +119,7 @@
       "automerge": false
     },
     {
-      "description": "Require manual review for cliproxyapi. It holds live OAuth tokens for paid AI subscriptions, upstream ships near-daily releases from a fast-moving project, and a bad bump can get accounts flagged — bumps get eyes on them.",
+      "description": "Disable blind Renovate automerge for cliproxyapi so bumps go through gpu-host AI review first (clean patch bumps auto-merge via renovate-review.yml; minors/majors and breaking/config-schema changes stay manual).",
       "matchFileNames": ["cliproxyapi/**"],
       "groupName": "cliproxyapi stack",
       "automerge": false
