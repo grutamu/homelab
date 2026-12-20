@@ -1,6 +1,6 @@
-# homelab-docker
+# Docker Compose Stacks (`docker/`)
 
-Docker Compose configurations for a self-hosted homelab. Each service is organized into its own stack directory.
+Docker Compose configurations for the self-hosted homelab (`grutamu/homelab`). Each service is organized into its own stack directory under `docker/`.
 
 ## Services
 
@@ -30,7 +30,7 @@ Docker Compose configurations for a self-hosted homelab. Each service is organiz
 | [Node Exporter](https://github.com/prometheus/node_exporter) | Host system metrics (native NixOS service on `:9100`, scraped via `host-gateway`) |
 | [Blackbox Exporter](https://github.com/prometheus/blackbox_exporter) | HTTP/TCP/ICMP probes for service reachability and TLS cert expiry |
 | [Loki](https://grafana.com/oss/loki/) | Log aggregation — 30-day retention, queryable from Grafana |
-| [Alloy](https://grafana.com/oss/alloy-opentelemetry-collector/) | Ships container logs, host journald, and network syslog (port 1514) to Loki — see [docs/logging.md](./docs/logging.md) |
+| [Alloy](https://grafana.com/oss/alloy-opentelemetry-collector/) | Ships container logs, host journald, and network syslog (port 1514) to Loki — see [docs/runbooks/logging.md](../docs/runbooks/logging.md) |
 
 ### Media
 | Service | Description |
@@ -94,7 +94,7 @@ Every stack that needs secrets uses `op run --env-file=.env.tpl -- docker compos
 
 ## Deployment
 
-The Docker host is `docker-01` (`100.79.25.97`, NixOS VM 106 managed by `grutamu/homelab-iac`), accessible via Tailscale SSH:
+The Docker host is `docker-01` (`100.79.25.97`, NixOS VM 106 managed in `tofu/docker-01.tf` & `nix/hosts/docker-01/`), accessible via Tailscale SSH:
 
 ```bash
 ssh root@docker-01
@@ -106,10 +106,10 @@ Commit and push locally, then run `deploy.sh` on `docker-01`. It handles `git pu
 
 ```bash
 # Deploy a single stack
-ssh root@docker-01 'bash -l -c "/root/homelab-docker/deploy.sh [stack]"'
+ssh root@docker-01 'bash -l -c "/root/homelab/docker/deploy.sh [stack]"'
 
 # Deploy all stacks
-ssh root@docker-01 'bash -l -c "/root/homelab-docker/deploy.sh"'
+ssh root@docker-01 'bash -l -c "/root/homelab/docker/deploy.sh"'
 ```
 
 ### DNS
@@ -119,7 +119,7 @@ All services are accessed at `[service].calzone.zone` over HTTPS. DNS rewrites a
 ### Viewing logs
 
 ```bash
-ssh root@docker-01 'docker compose -f /root/homelab-docker/[stack]/docker-compose.yaml logs -f [service]'
+ssh root@docker-01 'docker compose -f /root/homelab/docker/[stack]/docker-compose.yaml logs -f [service]'
 ```
 
 ### Bootstrapping a new host
@@ -131,12 +131,12 @@ Two host files outside the repo are bind-mounted into containers; if either is a
 ```bash
 # 1. Clone. Public repo, so HTTPS needs no credentials -- and deploy.sh
 #    runs `git pull`, so the remote must be reachable unauthenticated.
-git clone https://github.com/grutamu/homelab-docker /root/homelab-docker
+git clone https://github.com/grutamu/homelab.git /root/homelab
 
 # 2. Place the Connect credentials. 0444/0644 is deliberate: Connect runs as a
 #    non-root user inside the container and has to be able to read the
 #    bind-mounted file.
-#    (Under NixOS this is already rendered by sops-nix; see grutamu/homelab-iac.)
+#    (Under NixOS this is already rendered by sops-nix; see nix/hosts/docker-01/.)
 install -d -m 0755 /run/secrets
 install -m 0444 1password-credentials.json /run/secrets/onepassword_credentials_json
 
@@ -149,12 +149,12 @@ chmod 600 /docker-data/traefik/acme.json
 # 4. Export the Connect env, then deploy.
 export OP_CONNECT_HOST=http://localhost:7070
 export OP_CONNECT_TOKEN=...
-/root/homelab-docker/deploy.sh
+/root/homelab/docker/deploy.sh
 ```
 
 `deploy.sh` handles the rest of the ordering itself: it creates the `proxy` network if it is missing, then deploys `1password` first and waits on `/heartbeat` so that `op run` works before any stack that needs a secret.
 
-**Application data is not bootstrapped.** `/docker-data/` is restored from backup — see [docs/restore.md](docs/restore.md). Starting the stacks against empty directories gives you twenty apps that come up looking healthy with no data.
+**Application data is not bootstrapped.** `/docker-data/` is restored from backup — see [docs/runbooks/restore.md](../docs/runbooks/restore.md). Starting the stacks against empty directories gives you twenty apps that come up looking healthy with no data.
 
 ---
 

@@ -1,0 +1,15 @@
+# Gitleaks configuration for grutamu/homelab.
+# SOPS-encrypted files in secrets/*.yaml contain AES-256-GCM ciphertext (ENC[...])
+# that triggers generic-api-key false positives; those files are validated separately
+# by the SOPS encryption integrity check in .github/workflows/validate.yml.
+
+title = "homelab gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow SOPS-encrypted secret files (validated by SOPS integrity check)"
+paths = [
+  '''^secrets/.*\.yaml$''',
+]

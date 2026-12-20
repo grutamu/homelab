@@ -7,7 +7,7 @@ services:
     network_mode: host
     restart: unless-stopped
     volumes:
-      # Rendered by sops-nix on docker-01 (grutamu/homelab-iac) with mode 0444.
+      # Rendered by sops-nix on docker-01 (nix/hosts/docker-01) with mode 0444.
       - "/run/secrets/onepassword_credentials_json:/home/opuser/.op/1password-credentials.json:ro"
       - "data:/home/opuser/.op/data"
   onepassword-connect-sync:

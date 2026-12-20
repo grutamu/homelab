@@ -25,7 +25,7 @@
   "enabledManagers": ["docker-compose", "dockerfile"],
   "docker-compose": {
     "managerFilePatterns": [
-      "/(^|/)docker-compose\\.ya?ml$/"
+      "/^docker\\/[^/]+\\/docker-compose\\.ya?ml$/"
     ]
   },
   "packageRules": [
@@ -50,34 +50,34 @@
     },
     {
       "description": "Require manual review for pocket-id (auth provider — outage locks out all services)",
-      "matchFileNames": ["pocket-id/**"],
+      "matchFileNames": ["docker/pocket-id/**"],
       "groupName": "pocket-id stack",
       "automerge": false
     },
     {
       "description": "Require manual review for immich (postgres DB migrations can be irreversible)",
-      "matchFileNames": ["immich/**"],
+      "matchFileNames": ["docker/immich/**"],
       "groupName": "immich stack",
       "automerge": false
     },
     {
       "description": "Require manual review for traefik majors (gateway — outage takes down everything)",
-      "matchFileNames": ["traefik/**"],
+      "matchFileNames": ["docker/traefik/**"],
       "groupName": "traefik stack"
     },
     {
       "description": "Group all monitoring stack updates",
-      "matchFileNames": ["monitoring/**"],
+      "matchFileNames": ["docker/monitoring/**"],
       "groupName": "monitoring stack"
     },
     {
       "description": "Group all mediaserver stack updates",
-      "matchFileNames": ["mediaserver/**"],
+      "matchFileNames": ["docker/mediaserver/**"],
       "groupName": "mediaserver stack"
     },
     {
       "description": "Group gluetun and qBittorrent — qBittorrent runs inside gluetun's network namespace, so the pair is recreated together anyway.",
-      "matchFileNames": ["torrent/**"],
+      "matchFileNames": ["docker/torrent/**"],
       "groupName": "torrent stack"
     },
     {
@@ -88,39 +88,39 @@
     },
     {
       "description": "Group all paperless updates",
-      "matchFileNames": ["paperless/**"],
+      "matchFileNames": ["docker/paperless/**"],
       "groupName": "paperless stack"
     },
     {
       "description": "Group all netbox updates",
-      "matchFileNames": ["netbox/**"],
+      "matchFileNames": ["docker/netbox/**"],
       "groupName": "netbox stack"
     },
     {
       "description": "Require manual review for frigate. Every minor rewrites the config schema (0.17 replaced record.retain, 0.18 reworked genai/masks) and the config models are extra=forbid, so a bad bump means the stack won't start. 0.x tags make those minors, not majors, so the global major rule never catches them. config/frigate.yml's `version:` must be hand-migrated in the same PR.",
-      "matchFileNames": ["frigate/**"],
+      "matchFileNames": ["docker/frigate/**"],
       "groupName": "frigate stack",
       "automerge": false
     },
     {
       "description": "Group 1Password Connect updates",
-      "matchFileNames": ["1password/**"],
+      "matchFileNames": ["docker/1password/**"],
       "groupName": "1password stack"
     },
     {
       "description": "Group the grimmory app and its MariaDB into one PR — a bump that moves only one of the pair still has to boot against the other.",
-      "matchFileNames": ["grimmory/**"],
+      "matchFileNames": ["docker/grimmory/**"],
       "groupName": "grimmory stack"
     },
     {
       "description": "Require manual review for mcp-servers. Each container holds live credentials to a homelab control plane (Home Assistant, UniFi, Proxmox, AdGuard), several of these projects are small single-maintainer repos, and the tool surface a bump exposes goes straight to the internet-facing MCP portal — bumps get eyes on them.",
-      "matchFileNames": ["mcp-servers/**"],
+      "matchFileNames": ["docker/mcp-servers/**"],
       "groupName": "mcp-servers stack",
       "automerge": false
     },
     {
       "description": "Disable blind Renovate automerge for cliproxyapi so bumps go through gpu-host AI review first (clean patch bumps auto-merge via renovate-review.yml; minors/majors and breaking/config-schema changes stay manual).",
-      "matchFileNames": ["cliproxyapi/**"],
+      "matchFileNames": ["docker/cliproxyapi/**"],
       "groupName": "cliproxyapi stack",
       "automerge": false
     },

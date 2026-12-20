@@ -18,7 +18,7 @@ services:
     # host networking required so deploy.sh can reach 1Password Connect at localhost:7070
     network_mode: host
     environment:
-      REPO_URL: https://github.com/grutamu/homelab-docker
+      REPO_URL: https://github.com/grutamu/homelab
       RUNNER_NAME: docker01
       RUNNER_LABELS: self-hosted,docker01
       RUNNER_SCOPE: repo
@@ -37,6 +37,5 @@ services:
       OP_CONNECT_TOKEN:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - /root/homelab-docker:/root/homelab-docker
-      - /root/.ssh:/root/.ssh:ro
+      - /root/homelab:/root/homelab
       - /etc/localtime:/etc/localtime:ro

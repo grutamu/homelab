@@ -1,6 +1,6 @@
 { config, ... }:
 let
-  repoDir = "/root/homelab-docker";
+  repoDir = "/root/homelab";
 in
 {
   imports = [
@@ -53,13 +53,11 @@ in
       discord_webhook_url = { };
       nut_observer_password = { };
       op_connect_token = { };
-      github_deploy_key = { };
 
-      # Bind-mounted by the 1password stack as ./1password-credentials.json.
+      # Bind-mounted by the 1password stack as /run/secrets/onepassword_credentials_json.
       # Connect runs as a non-root user inside its containers, so the file must
-      # be world-readable under /root (0700).
+      # be world-readable.
       onepassword_credentials_json = {
-        path = "${repoDir}/1password/1password-credentials.json";
         mode = "0444";
       };
     };
@@ -111,7 +109,6 @@ in
       enable = true;
       inherit repoDir;
       opConnectEnvFile = config.sops.templates."op-connect.env".path;
-      githubDeployKeyFile = config.sops.secrets.github_deploy_key.path;
     };
   };
 }

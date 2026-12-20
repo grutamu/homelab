@@ -60,8 +60,8 @@ FORBIDDEN_FILE_PATTERNS = (
     ".env.local",
     "acme.json",
     "1password-credentials.json",
-    "frigate/config/config.yml",
-    "mediaserver/recyclarr/recyclarr.yml",
+    "docker/frigate/config/config.yml",
+    "docker/mediaserver/recyclarr/recyclarr.yml",
 )
 
 SYSTEM_PROMPT = """You are a paranoid homelab DevSecOps engineer reviewing automated Renovate Docker image update PRs.
@@ -116,7 +116,7 @@ Respond with ONLY a single valid JSON object (no markdown fences, no commentary 
 def gh_request(url, token, method="GET", body=None, accept="application/vnd.github+json"):
     headers = {
         "Accept": accept,
-        "User-Agent": "homelab-docker-renovate-ai-review",
+        "User-Agent": "homelab-renovate-ai-review",
         "X-GitHub-Api-Version": "2022-11-28",
     }
     if token:
@@ -230,7 +230,12 @@ def fetch_github_releases(repo_slug, tag_prefix, from_ver, to_ver, token):
 
 
 def read_local_stack_files(repo_root, changed_files, base_sha=None):
-    stacks = sorted({f.split("/")[0] for f in changed_files if "/" in f})
+    stacks = sorted({
+        parts[1]
+        for f in changed_files
+        for parts in [f.split("/")]
+        if len(parts) >= 3 and parts[0] == "docker"
+    })
     files_out = {}
 
     def is_safe_config(rel_path):
@@ -255,7 +260,7 @@ def read_local_stack_files(repo_root, changed_files, base_sha=None):
     for stack in stacks:
         if use_git_ref:
             p = subprocess.run(
-                ["git", "ls-tree", "-r", "--name-only", use_git_ref, stack],
+                ["git", "ls-tree", "-r", "--name-only", use_git_ref, f"docker/{stack}"],
                 cwd=repo_root,
                 capture_output=True,
                 text=True,
@@ -273,7 +278,7 @@ def read_local_stack_files(repo_root, changed_files, base_sha=None):
                 if show.returncode == 0 and len(show.stdout) <= MAX_FILE_CHARS:
                     files_out[rel] = show.stdout
         else:
-            stack_dir = repo_root / stack
+            stack_dir = repo_root / "docker" / stack
             if not stack_dir.is_dir():
                 continue
             for fp in sorted(stack_dir.rglob("*")):
@@ -379,8 +384,8 @@ def evaluate_policy(llm_result, updates, stacks, changed_files):
     if any(u["update_type"] != "patch" for u in updates):
         types = sorted({u["update_type"] for u in updates if u["update_type"] != "patch"})
         blockers.append(f"non-patch update ({', '.join(types)})")
-    if any(not re.match(r"^[^/]+/docker-compose\.ya?ml$", f) for f in changed_files):
-        blockers.append("touches files outside */docker-compose.yaml")
+    if any(not re.match(r"^docker/[^/]+/docker-compose\.ya?ml$", f) for f in changed_files):
+        blockers.append("touches files outside docker/*/docker-compose.yaml")
     manual_hits = [s for s in stacks if s in ALWAYS_MANUAL_STACKS]
     if manual_hits:
         blockers.append(f"always-manual stack ({', '.join(manual_hits)})")
@@ -623,7 +628,7 @@ def write_step_summary(markdown):
 
 def main():
     parser = argparse.ArgumentParser(description="AI review for Renovate PRs via local gpu-host.")
-    parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "grutamu/homelab-docker"))
+    parser.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "grutamu/homelab"))
     parser.add_argument("--pr", type=int, help="Pull request number")
     parser.add_argument("--head-branch", help="Resolve open PR by head branch name (workflow_run fallback)")
     parser.add_argument("--llm-url", default=os.environ.get("LLM_BASE_URL", DEFAULT_LLM_BASE_URL))

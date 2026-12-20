@@ -65,4 +65,4 @@ op item edit mcp-servers --vault docker \
   "GRAFANA_URL[text]=http://grafana:3000" >/dev/null
 echo "stored GRAFANA_SERVICE_ACCOUNT_TOKEN and GRAFANA_URL in 1Password"
 echo
-echo "Now redeploy:  ssh root@docker01 'bash -l -c \"/root/homelab-docker/deploy.sh mcp-servers\"'"
+echo "Now redeploy:  ssh root@docker01 'bash -l -c \"/root/homelab/docker/deploy.sh mcp-servers\"'"

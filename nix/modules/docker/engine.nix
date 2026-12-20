@@ -10,7 +10,7 @@ let
 in
 {
   options.homelab.docker = {
-    enable = lib.mkEnableOption "Docker Engine host for the homelab-docker Compose stacks";
+    enable = lib.mkEnableOption "Docker Engine host for the docker/ Compose stacks";
 
     dataDir = lib.mkOption {
       type = lib.types.str;
