@@ -308,6 +308,13 @@ jobs:
                 continue
               fi
 
+              # MinIO shut down public Docker Hub / Quay.io image pulls; docker-01
+              # retains this exact tag locally in /var/lib/docker.
+              if [ "$image" = "quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z" ]; then
+                echo "::warning::$stack: skipping archived upstream image (cached locally on docker-01): $image"
+                continue
+              fi
+
               # Run registry manifest lookups concurrently per stack so grouped
               # Renovate PRs don't serialize network RTTs. Write per-image output
               # to separate files to keep logs ordered and non-interleaved.
