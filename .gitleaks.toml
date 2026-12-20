@@ -8,8 +8,15 @@ title = "homelab gitleaks config"
 [extend]
 useDefault = true
 
-[allowlist]
+[[allowlists]]
 description = "Allow SOPS-encrypted secret files (validated by SOPS integrity check)"
 paths = [
   '''^secrets/.*\.yaml$''',
+]
+
+[[allowlists]]
+description = "Allow public numeric Discord user IDs"
+regexTarget = "line"
+regexes = [
+  '''DISCORD_OWNER_ID=\d{17,20}''',
 ]
