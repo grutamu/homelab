@@ -37,6 +37,7 @@
       chame_s3_secret_key = { };
       b2_account = { };
       b2_key = { };
+      b2_bucket = { };
     };
 
     templates."rclone.conf" = {
@@ -54,6 +55,10 @@
         type = b2
         account = ${config.sops.placeholder.b2_account}
         key = ${config.sops.placeholder.b2_key}
+
+        [b2-backup]
+        type = alias
+        remote = b2:${config.sops.placeholder.b2_bucket}
       '';
     };
   };

@@ -10,16 +10,12 @@ terraform {
 
   # Remote state stored in Cloudflare R2 (independent of the homelab/NAS)
   # with native S3 lockfile and client-side AES-GCM encryption below.
-  # Credentials (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY) are loaded via
-  # `sops exec-env secrets/tofu.yaml`.
+  # Endpoint and credentials (AWS_ENDPOINT_URL_S3, AWS_ACCESS_KEY_ID,
+  # AWS_SECRET_ACCESS_KEY) are loaded via `sops exec-env secrets/tofu.yaml`.
   backend "s3" {
     bucket = "homelab-iac-tofu-state"
     key    = "proxmox/terraform.tfstate"
     region = "auto"
-
-    endpoints = {
-      s3 = "https://<cloudflare-account-id>.r2.cloudflarestorage.com"
-    }
 
     use_lockfile                = true
     skip_credentials_validation = true
