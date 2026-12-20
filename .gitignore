@@ -36,9 +36,8 @@ docker/mediaserver/recyclarr/recyclarr.yml
 # Per-host deploy state (written on docker-01)
 .deployed-sha
 
-# Claude Code local state (keep shared guardrails in .claude/settings.json tracked)
-.claude/*
-!.claude/settings.json
+# Claude Code local state
+.claude/
 
 # Python
 __pycache__/
