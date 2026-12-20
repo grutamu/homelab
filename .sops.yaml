@@ -5,6 +5,9 @@ keys:
   - &tailscale_home age10f7e8sn8vuhtuq4lypvvehdq33q7zp54g786seqj30eusw7vlp3scccgvy
   - &adguard age17ksyvfvpp7nkxn8lc7vdpvpndhjmq8swu5j0y9kn973zt290te8slctzhp
   - &games age1t9zpuhy30teemdyqckxfjjd7kg4ga3elzqce525cvd7wnpegydks3x29wy
+  # From the Ubuntu install's /etc/ssh/ssh_host_ed25519_key (root@hermes), which
+  # the NixOS reinstall restores rather than regenerates.
+  - &gpu_host age1kmcrt7fewlsv8l0ugngsz3hv8gauvtrdvvltafejry3c6q9tuuxs3tph3v
 creation_rules:
   - path_regex: secrets/tofu\.yaml$
     key_groups:
@@ -35,3 +38,8 @@ creation_rules:
       - age:
           - *admin_workstation
           - *games
+  - path_regex: secrets/gpu-host\.yaml$
+    key_groups:
+      - age:
+          - *admin_workstation
+          - *gpu_host

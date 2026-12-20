@@ -58,6 +58,9 @@
 
         # CubeCoders AMP game server host (192.168.99.30 / 100.109.158.28).
         games = mkHost ./nix/hosts/games;
+
+        # Bare-metal RTX 3090 inference box, dual-boots Windows (DHCP on 192.168.1.0/24 / 100.123.167.70).
+        gpu-host = mkHost ./nix/hosts/gpu-host;
       };
     };
 }
