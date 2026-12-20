@@ -96,7 +96,8 @@ services:
       - proxy
 
   alertmanager-discord:
-    image: benjojo/alertmanager-discord:latest
+    # Upstream only publishes :latest; pin by digest for reproducibility.
+    image: benjojo/alertmanager-discord:latest@sha256:7d27cd8494b269fe592cf6a9d7f6bdf14ac628bba34c381dc43cf533eaa95158
     container_name: alertmanager-discord
     restart: unless-stopped
     command: ["-webhook.url", "${DISCORD_WEBHOOK_URL}"]
