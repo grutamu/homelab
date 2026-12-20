@@ -1,0 +1,12 @@
+{
+  "name": "calzone-guides",
+  "compatibilityDate": "2026-12-20",
+  "workersDev": false,
+  "domains": [
+    "guide.calzone.zone"
+  ],
+  "assets": {
+    "htmlHandling": "auto-trailing-slash",
+    "notFoundHandling": "404-page"
+  }
+}

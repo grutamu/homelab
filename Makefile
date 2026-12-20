@@ -1,5 +1,5 @@
 .PHONY: help tofu-init tofu-fmt tofu-validate tofu-plan \
-	deploy-nas deploy-docker-01 deploy-tailscale-home deploy-adguard deploy-games \
+	deploy-nas deploy-docker-01 deploy-tailscale-home deploy-adguard deploy-games deploy-guides \
 	eval eval-nas eval-docker-01 eval-tailscale-home eval-adguard eval-games \
 	test-nas test-docker-01 test-tailscale-home test-adguard test-games \
 	sops-edit-nas sops-edit-docker-01 sops-edit-tailscale-home sops-edit-adguard sops-edit-games sops-edit-tofu
@@ -29,6 +29,7 @@ help:
 	@echo "  make deploy-tailscale-home   Sync flake and switch NixOS on tailscale-home ($(TAILSCALE_HOME_IP))"
 	@echo "  make deploy-adguard          Sync flake and switch NixOS on adguard ($(ADGUARD_IP))"
 	@echo "  make deploy-games            Sync flake and switch NixOS on games ($(GAMES_IP))"
+	@echo "  make deploy-guides           Deploy static friend guides to https://guide.calzone.zone"
 	@echo "  make eval                    Evaluate all NixOS host configs on $(EVAL_HOST)"
 	@echo "  make eval-<host>             Evaluate a single host config (nas|docker-01|tailscale-home|adguard|games)"
 	@echo "  make test-nas                Verify production nas ($(NAS_IP))"
@@ -74,6 +75,16 @@ deploy-adguard:
 deploy-games:
 	$(RSYNC_FLAKE) root@$(GAMES_IP):/etc/nixos-flake/
 	ssh $(SSH_FLAGS) root@$(GAMES_IP) 'nixos-rebuild switch --flake /etc/nixos-flake#games'
+
+deploy-guides:
+	@set -eu; \
+	stage=$$(mktemp -d); \
+	trap 'rm -rf "$$stage"' EXIT; \
+	mkdir -p "$$stage/.cloudflare/output/v0/workers/default"; \
+	printf '{"buildContext":{"isPreview":false}}\n' > "$$stage/.cloudflare/output/v0/config.json"; \
+	cp docs/worker.config.json "$$stage/.cloudflare/output/v0/workers/default/worker.config.json"; \
+	cp -R docs/site "$$stage/.cloudflare/output/v0/workers/default/assets"; \
+	(cd "$$stage" && cf deploy --prebuilt)
 
 # Evaluation only (instantiates .drv files, builds nothing), for workstations
 # without nix. nas already has this flake's pinned nixpkgs in its store.

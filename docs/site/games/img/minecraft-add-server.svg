@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 500" width="920" height="500" role="img" aria-labelledby="mc-title mc-desc">
+  <title id="mc-title">Minecraft Java Edition — Add Server Screen</title>
+  <desc id="mc-desc">Annotated Minecraft Edit Server Info screen showing Server Name set to Calzone Zone and Server Address set to games.calzone.zone.</desc>
+
+  <defs>
+    <pattern id="mc-bg" width="32" height="32" patternUnits="userSpaceOnUse">
+      <rect width="32" height="32" fill="#1b1815"/>
+      <rect x="0" y="0" width="8" height="8" fill="#211d19"/>
+      <rect x="16" y="8" width="8" height="8" fill="#161310"/>
+      <rect x="8" y="16" width="8" height="8" fill="#231f1b"/>
+      <rect x="24" y="24" width="8" height="8" fill="#14110e"/>
+      <rect x="24" y="0" width="8" height="8" fill="#1f1b17"/>
+      <rect x="0" y="24" width="8" height="8" fill="#181512"/>
+    </pattern>
+
+    <linearGradient id="btn-stone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8b8b8b"/>
+      <stop offset="100%" stop-color="#6e6e6e"/>
+    </linearGradient>
+
+    <linearGradient id="btn-done" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+
+    <filter id="glow" x="-10%" y="-20%" width="120%" height="140%">
+      <feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#6ee7b7" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+
+  <rect width="920" height="500" rx="14" fill="url(#mc-bg)"/>
+  <rect x="1" y="1" width="918" height="498" rx="13" fill="none" stroke="#333b4d" stroke-width="2"/>
+  <rect width="920" height="500" rx="14" fill="rgba(10, 12, 16, 0.42)"/>
+
+  <text x="315" y="68" text-anchor="middle" fill="#ffffff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="22" font-weight="700" letter-spacing="0.5">
+    Edit Server Info
+  </text>
+
+  <!-- Field 1: Server Name -->
+  <text x="115" y="120" fill="#b8b8b8" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" font-weight="600">
+    Server Name
+  </text>
+  <rect x="115" y="130" width="400" height="44" fill="#000000" stroke="#a0a0a0" stroke-width="2"/>
+  <text x="130" y="158" fill="#e5e7eb" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="17">
+    Calzone Zone
+  </text>
+
+  <line x1="523" y1="152" x2="572" y2="152" stroke="#9aa7bd" stroke-width="2" stroke-dasharray="4 4"/>
+  <circle cx="523" cy="152" r="4" fill="#9aa7bd"/>
+  <rect x="576" y="128" width="308" height="48" rx="10" fill="#171b24" stroke="#384357" stroke-width="1.5"/>
+  <circle cx="598" cy="152" r="12" fill="#2b3345"/>
+  <text x="598" y="157" text-anchor="middle" fill="#eef2f8" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700">1</text>
+  <text x="619" y="157" fill="#d7e0ec" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="500">
+    Name it whatever you want
+  </text>
+
+  <!-- Field 2: Server Address -->
+  <text x="115" y="216" fill="#6ee7b7" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" font-weight="700">
+    Server Address
+  </text>
+  <rect x="115" y="226" width="400" height="46" fill="#000000" stroke="#6ee7b7" stroke-width="2.5" filter="url(#glow)"/>
+  <text x="130" y="255" fill="#ffffff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="18" font-weight="700">
+    games.calzone.zone
+  </text>
+  <rect x="331" y="238" width="2" height="22" fill="#6ee7b7"/>
+
+  <line x1="524" y1="249" x2="572" y2="249" stroke="#6ee7b7" stroke-width="2.5"/>
+  <circle cx="524" cy="249" r="4.5" fill="#6ee7b7"/>
+  <rect x="576" y="218" width="308" height="62" rx="10" fill="#0f2922" stroke="#6ee7b7" stroke-width="1.8"/>
+  <circle cx="598" cy="249" r="12" fill="#6ee7b7"/>
+  <text x="598" y="254" text-anchor="middle" fill="#0f1117" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="800">2</text>
+  <text x="619" y="244" fill="#eef2f8" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700">
+    Type games.calzone.zone
+  </text>
+  <text x="619" y="264" fill="#6ee7b7" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+    No port number needed!
+  </text>
+
+  <!-- Server Resource Packs button -->
+  <g>
+    <rect x="115" y="302" width="400" height="40" fill="url(#btn-stone)" stroke="#000000" stroke-width="2"/>
+    <line x1="117" y1="304" x2="513" y2="304" stroke="#b5b5b5" stroke-width="2"/>
+    <line x1="117" y1="340" x2="513" y2="340" stroke="#4a4a4a" stroke-width="2"/>
+    <text x="315" y="328" text-anchor="middle" fill="#ffffff" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15" font-weight="600">
+      Server Resource Packs: Prompt
+    </text>
+  </g>
+
+  <!-- Done button -->
+  <g>
+    <rect x="115" y="366" width="400" height="42" fill="url(#btn-done)" stroke="#064e3b" stroke-width="2" filter="url(#glow)"/>
+    <line x1="117" y1="368" x2="513" y2="368" stroke="#a7f3d0" stroke-width="2"/>
+    <text x="315" y="393" text-anchor="middle" fill="#06281e" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" font-weight="800">
+      Done
+    </text>
+  </g>
+
+  <line x1="524" y1="387" x2="572" y2="387" stroke="#6ee7b7" stroke-width="2" stroke-dasharray="4 4"/>
+  <circle cx="524" cy="387" r="4" fill="#6ee7b7"/>
+  <rect x="576" y="361" width="308" height="52" rx="10" fill="#171b24" stroke="#384357" stroke-width="1.5"/>
+  <circle cx="598" cy="387" r="12" fill="#2b3345"/>
+  <text x="598" y="392" text-anchor="middle" fill="#eef2f8" font-family="system-ui, -apple-system, sans-serif" font-size="13" font-weight="700">3</text>
+  <text x="619" y="383" fill="#eef2f8" font-family="system-ui, -apple-system, sans-serif" font-size="13.5" font-weight="600">
+    Click Done, then double-click
+  </text>
+  <text x="619" y="401" fill="#9aa7bd" font-family="system-ui, -apple-system, sans-serif" font-size="12.5">
+    the server in Multiplayer to join!
+  </text>
+
+  <!-- Cancel button -->
+  <g opacity="0.8">
+    <rect x="115" y="420" width="400" height="38" fill="url(#btn-stone)" stroke="#000000" stroke-width="2"/>
+    <line x1="117" y1="422" x2="513" y2="422" stroke="#b5b5b5" stroke-width="2"/>
+    <line x1="117" y1="456" x2="513" y2="456" stroke="#4a4a4a" stroke-width="2"/>
+    <text x="315" y="445" text-anchor="middle" fill="#e5e7eb" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="15">
+      Cancel
+    </text>
+  </g>
+</svg>

@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Games Server Guide — games.calzone.zone</title>
+  <meta name="description" content="How to set up Tailscale, join Minecraft at games.calzone.zone, and manage plugins in the admin panel.">
+  <meta property="og:title" content="Games Server Guide — games.calzone.zone">
+  <meta property="og:description" content="Tailscale setup, joining Minecraft, and basic admin panel &amp; plugin management.">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">🍕 calzone.zone</a>
+      <nav class="nav-links" aria-label="Guides">
+        <a href="/">All Guides</a>
+        <a href="/games/" aria-current="page">Games</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="hero">
+      <span class="eyebrow">🎮 Game Server Guide</span>
+      <h1><code>games.calzone.zone</code></h1>
+      <p class="subtitle">
+        Our server runs behind <strong>Tailscale</strong> — a tiny free app that gives our crew a private tunnel to the server so randoms on the internet can't mess with our worlds.
+      </p>
+    </div>
+
+    <!-- Quick Cheat Sheet -->
+    <div class="cheatsheet">
+      <div class="cheatsheet-title">⚡ Quick Cheat Sheet</div>
+      <div class="kv-list">
+        <div class="kv-row">
+          <span class="kv-label">Minecraft Server Address</span>
+          <span class="kv-value">
+            <span class="copy-pill">
+              <code>games.calzone.zone</code>
+              <button class="copy-btn" type="button" data-copy="games.calzone.zone">Copy</button>
+            </span>
+          </span>
+        </div>
+        <div class="kv-row">
+          <span class="kv-label">Admin Panel (Browser)</span>
+          <span class="kv-value">
+            <span class="copy-pill">
+              <code>https://games.calzone.zone</code>
+              <button class="copy-btn" type="button" data-copy="https://games.calzone.zone">Copy</button>
+            </span>
+          </span>
+        </div>
+        <div class="kv-row">
+          <span class="kv-label">VPN App (Must be ON to play)</span>
+          <span class="kv-value"><strong>Tailscale</strong></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="callout warn">
+      <span class="callout-title">The #1 Rule</span>
+      <p>If Minecraft won't connect or the admin page won't load, check that <strong>Tailscale is turned ON</strong> first. 99% of the time, it's just switched off.</p>
+    </div>
+
+    <!-- Quick Jump Links -->
+    <nav class="jump-bar" aria-label="Page sections">
+      <a href="#tailscale">1. Tailscale Setup</a>
+      <a href="#minecraft">2. Join Minecraft</a>
+      <a href="#admin-panel">3. Admin Panel</a>
+      <a href="#manage">4. Basic Controls</a>
+      <a href="#plugins">5. Plugins</a>
+      <a href="#help">🧯 Help</a>
+    </nav>
+
+    <!-- STEP 1: TAILSCALE -->
+    <section id="tailscale">
+      <h2><span class="step-badge">Step 1</span> Set Up Tailscale (One-Time)</h2>
+      <p>You only have to do this once per computer. Takes about 3 minutes and it's free. Check off each box as you go:</p>
+
+      <ul class="checklist">
+        <li>
+          <label>
+            <input type="checkbox" data-check-id="ts-account">
+            <span>
+              <strong>Create a Tailscale account:</strong> Go to <a href="https://tailscale.com" target="_blank" rel="noopener">tailscale.com</a>, click <strong>Get Started</strong>, and sign in with Google, Apple, Microsoft, or GitHub. If asked, pick <strong>Personal</strong>.
+            </span>
+          </label>
+        </li>
+        <li>
+          <label>
+            <input type="checkbox" data-check-id="ts-install">
+            <span>
+              <strong>Install the Tailscale app:</strong> Download it for Windows or Mac at <a href="https://tailscale.com/download" target="_blank" rel="noopener">tailscale.com/download</a>, open it, and click <strong>Log in</strong> using that <em>same</em> account.
+            </span>
+          </label>
+        </li>
+        <li>
+          <label>
+            <input type="checkbox" data-check-id="ts-connected">
+            <span>
+              <strong>Verify it's connected:</strong> Look for the Tailscale icon (a little grid of dots) in your <strong>menu bar</strong> (Mac, top-right) or <strong>system tray</strong> (Windows, bottom-right). Click it and make sure it says <strong>Connected</strong>.
+            </span>
+          </label>
+        </li>
+        <li>
+          <label>
+            <input type="checkbox" data-check-id="ts-invite">
+            <span>
+              <strong>Accept the share invite for <code>games</code>:</strong> Click the Tailscale invite link I sent you (or check your email), sign in if asked, and click <strong>Accept Invite</strong>.
+            </span>
+          </label>
+        </li>
+        <li>
+          <label>
+            <input type="checkbox" data-check-id="ts-verify">
+            <span>
+              <strong>Double-check:</strong> Click the Tailscale icon in your taskbar/menu bar — you should now see <strong><code>games</code></strong> listed under your devices (usually under <strong>Shared</strong> or <strong>Network Devices</strong>).
+            </span>
+          </label>
+        </li>
+      </ul>
+
+      <div class="callout info">
+        <span class="callout-title">Invite link acting weird?</span>
+        <p>Make sure your browser is logged into the same account you signed up with. If it still throws an error, open the invite link in a Private/Incognito window and sign in there.</p>
+      </div>
+    </section>
+
+    <!-- STEP 2: MINECRAFT -->
+    <section id="minecraft">
+      <h2><span class="step-badge">Step 2</span> Join the Minecraft Server</h2>
+      <div class="step-card">
+        <ol>
+          <li>Make sure <strong>Tailscale is ON and Connected</strong>.</li>
+          <li>Open <strong>Minecraft: Java Edition</strong> using the same game version the server is running.</li>
+          <li>Click <strong>Multiplayer</strong> → <strong>Add Server</strong>.</li>
+          <li>
+            Fill in:
+            <ul>
+              <li><strong>Server Name:</strong> <code>Calzone Zone</code> <em>(or whatever you want)</em></li>
+              <li>
+                <strong>Server Address:</strong>
+                <span class="copy-pill">
+                  <code>games.calzone.zone</code>
+                  <button class="copy-btn" type="button" data-copy="games.calzone.zone">Copy</button>
+                </span>
+              </li>
+            </ul>
+          </li>
+          <li>Click <strong>Done</strong>, then double-click the server to hop in!</li>
+        </ol>
+        <figure class="shot">
+          <img src="/games/img/minecraft-add-server.svg" alt="Minecraft Edit Server Info screen with Server Name set to Calzone Zone and Server Address set to games.calzone.zone" width="920" height="500" loading="lazy" decoding="async">
+          <figcaption>
+            <span>Multiplayer → Add Server → enter <code>games.calzone.zone</code></span>
+            <span class="shot-zoom-hint">Click to zoom</span>
+          </figcaption>
+        </figure>
+      </div>
+      <p style="color: var(--text-muted); font-size: 0.94rem;">No port number needed — just <code>games.calzone.zone</code>.</p>
+    </section>
+
+    <!-- STEP 3: ADMIN PANEL -->
+    <section id="admin-panel">
+      <h2><span class="step-badge">Step 3</span> Open the Admin Panel</h2>
+      <p>The web admin panel lets you start/restart the server, type console commands, take backups, and add or update plugins right from your browser.</p>
+
+      <div class="step-card">
+        <ol>
+          <li>Make sure <strong>Tailscale is ON and Connected</strong>.</li>
+          <li>Open <a href="https://games.calzone.zone" target="_blank" rel="noopener"><strong>https://games.calzone.zone</strong></a> in your browser.</li>
+          <li>Log in with the <strong>username and password</strong> I sent you.</li>
+          <li>You'll see the <strong>Instances</strong> screen with the <strong>Minecraft</strong> card.</li>
+          <li><strong>Double-click the Minecraft card</strong> (or click the green cube icon in its bottom-right corner) to open its controls.</li>
+        </ol>
+        <figure class="shot">
+          <img src="/games/img/amp-instances.png" alt="AMP Instances screen showing the Minecraft instance card and green Manage button" width="1280" height="800" loading="lazy" decoding="async">
+          <figcaption>
+            <span>Double-click the Minecraft card (or click the green cube icon) to manage it</span>
+            <span class="shot-zoom-hint">Click to zoom</span>
+          </figcaption>
+        </figure>
+      </div>
+
+      <p style="color: var(--text-muted); font-size: 0.94rem;">If you ever get lost in the menus, click <strong>Return to Instances</strong> at the top-left to go back to the main screen.</p>
+    </section>
+
+    <!-- STEP 4: BASIC MANAGEMENT -->
+    <section id="manage">
+      <h2><span class="step-badge">Step 4</span> Basic Server Management</h2>
+      <p>Once you're inside the Minecraft instance, these are the only sidebar tabs you really need:</p>
+
+      <div class="step-card">
+        <h3>🟢 Status — Start, Stop &amp; Restart</h3>
+        <ul>
+          <li>Use <strong>Start</strong> / <strong>Wake Up</strong>, <strong>Stop</strong>, or <strong>Restart</strong> to control the server.</li>
+          <li>If it says <strong>Sleeping, available for users</strong>, that's totally normal — it wakes up automatically when someone joins Minecraft, or you can click <strong>Wake Up</strong> here.</li>
+          <li><strong>Give everyone a heads-up in chat</strong> before hitting Stop or Restart.</li>
+          <li>You can also see <strong>Active Users</strong> and the live CPU/RAM gauges here.</li>
+        </ul>
+        <figure class="shot">
+          <img src="/games/img/amp-status.png" alt="AMP Status tab showing CPU, Memory, Active Users, Wake Up and Stop buttons, and Primary Endpoint games.calzone.zone:25565" width="1280" height="800" loading="lazy" decoding="async">
+          <figcaption>
+            <span>Status tab — start/wake/stop the server and check active players</span>
+            <span class="shot-zoom-hint">Click to zoom</span>
+          </figcaption>
+        </figure>
+        <div class="callout danger" style="margin-bottom: 0;">
+          <span class="callout-title">Don't click "Kill" unless it's totally frozen</span>
+          <p><strong>Stop</strong> saves the world cleanly. <strong>Kill</strong> yanks the power cord and can lose recent progress.</p>
+        </div>
+      </div>
+
+      <div class="step-card">
+        <h3>💬 Console — Live Chat &amp; Commands</h3>
+        <p>Shows live server logs and lets you run admin commands from the input bar along the very bottom.</p>
+        <figure class="shot">
+          <img src="/games/img/amp-console.png" alt="AMP Console tab showing live server output and the command input bar at the bottom" width="1280" height="800" loading="lazy" decoding="async">
+          <figcaption>
+            <span>Console tab — type commands into the bar at the bottom</span>
+            <span class="shot-zoom-hint">Click to zoom</span>
+          </figcaption>
+        </figure>
+        <div class="callout info">
+          <span class="callout-title">No slash needed!</span>
+          <p>In-game you type <code>/say hi</code>, but in the Admin Panel Console you leave off the slash: just <code>say hi</code>.</p>
+        </div>
+
+        <div class="cmd-list">
+          <div class="cmd-row">
+            <span class="copy-pill">
+              <code>say Restarting in 2 minutes!</code>
+              <button class="copy-btn" type="button" data-copy="say Restarting in 2 minutes!">Copy</button>
+            </span>
+            <span class="cmd-desc">Broadcast a message to everyone online</span>
+          </div>
+          <div class="cmd-row">
+            <span class="copy-pill">
+              <code>save-all</code>
+              <button class="copy-btn" type="button" data-copy="save-all">Copy</button>
+            </span>
+            <span class="cmd-desc">Force-save the world right now</span>
+          </div>
+          <div class="cmd-row">
+            <span class="copy-pill">
+              <code>op PlayerName</code>
+              <button class="copy-btn" type="button" data-copy="op ">Copy</button>
+            </span>
+            <span class="cmd-desc">Give someone in-game admin powers</span>
+          </div>
+          <div class="cmd-row">
+            <span class="copy-pill">
+              <code>whitelist add PlayerName</code>
+              <button class="copy-btn" type="button" data-copy="whitelist add ">Copy</button>
+            </span>
+            <span class="cmd-desc">Add a friend to the whitelist (if enabled)</span>
+          </div>
+          <div class="cmd-row">
+            <span class="copy-pill">
+              <code>time set day</code>
+              <button class="copy-btn" type="button" data-copy="time set day">Copy</button>
+            </span>
+            <span class="cmd-desc">Make it daytime</span>
+          </div>
+          <div class="cmd-row">
+            <span class="copy-pill">
+              <code>weather clear</code>
+              <button class="copy-btn" type="button" data-copy="weather clear">Copy</button>
+            </span>
+            <span class="cmd-desc">Stop the rain</span>
+          </div>
+          <div class="cmd-row">
+            <span class="copy-pill">
+              <code>gamerule keepInventory true</code>
+              <button class="copy-btn" type="button" data-copy="gamerule keepInventory true">Copy</button>
+            </span>
+            <span class="cmd-desc">Keep your gear when you die</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="step-card">
+        <h3>💾 Backups — Your Safety Net</h3>
+        <ol>
+          <li>Click <strong>Backups</strong> on the left sidebar.</li>
+          <li>Type a quick <strong>Backup Name</strong> (like <em>"before adding plugins"</em>) and click the green <strong>Create Backup</strong> button.</li>
+          <li>Wait a few seconds for it to finish.</li>
+          <li>If anything ever breaks, come back here, select your good backup, and click <strong>Restore Backup</strong>.</li>
+        </ol>
+        <figure class="shot">
+          <img src="/games/img/amp-backups.png" alt="AMP Backups tab showing Stored Backups, Restore Backup, and Create Backup form" width="1280" height="800" loading="lazy" decoding="async">
+          <figcaption>
+            <span>Backups tab — hit Create Backup before making big changes</span>
+            <span class="shot-zoom-hint">Click to zoom</span>
+          </figcaption>
+        </figure>
+      </div>
+
+      <div class="step-card">
+        <h3>⚙️ Configuration — Basic Settings</h3>
+        <p>Go to <strong>Configuration</strong> → <strong>Minecraft</strong> (then pick tabs like <strong>Gameplay and Difficulty</strong> or <strong>Server and Startup</strong>) to change stuff like Difficulty, Game Mode, Max Players, Whitelist, or the server message (MOTD).</p>
+        <p><strong>Remember:</strong> Most setting changes need a <strong>Restart</strong> (from the <strong>Status</strong> tab) before they kick in.</p>
+        <figure class="shot">
+          <img src="/games/img/amp-config.png" alt="AMP Configuration Minecraft Gameplay and Difficulty settings screen" width="1280" height="800" loading="lazy" decoding="async">
+          <figcaption>
+            <span>Configuration → Minecraft → Gameplay and Difficulty</span>
+            <span class="shot-zoom-hint">Click to zoom</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- STEP 5: PLUGINS -->
+    <section id="plugins">
+      <h2><span class="step-badge">Step 5</span> Installing &amp; Updating Plugins</h2>
+
+      <div class="callout tip">
+        <span class="callout-title">Before touching plugins</span>
+        <p><strong>1.</strong> Hit <strong>Backups → Create Backup</strong> first (takes 5 seconds, saves headaches).<br>
+        <strong>2.</strong> Make sure the plugin matches our Minecraft version and server type (e.g., Paper/Spigot).</p>
+      </div>
+
+      <div class="step-card">
+        <h3>✨ Method 1: Built-in <code>Store (Beta)</code> Tab (Easiest)</h3>
+        <p><strong>To install a plugin:</strong></p>
+        <ol>
+          <li>Inside the Minecraft instance, click <strong>Store (Beta)</strong> in the left sidebar.</li>
+          <li>Pick a source (like <strong>Modrinth</strong>, <strong>Hangar</strong>, or <strong>SpiGet</strong>) and search for the plugin.</li>
+          <li>Click <strong>Install</strong> — the panel automatically puts it in the right folder.</li>
+          <li>Go to <strong>Status</strong> and click <strong>Restart</strong> so the plugin loads up.</li>
+        </ol>
+
+        <p><strong>To update plugins:</strong></p>
+        <ol>
+          <li>Open the <strong>Store (Beta)</strong> tab and check your installed plugins.</li>
+          <li>Click <strong>Update</strong> next to anything with a newer version.</li>
+          <li>Go to <strong>Status</strong> and click <strong>Restart</strong>.</li>
+        </ol>
+
+        <figure class="shot">
+          <img src="/games/img/amp-store.png" alt="AMP Store (Beta) tab showing SpiGet, Modrinth, Hangar, and CurseForge plugin sources" width="1280" height="800" loading="lazy" decoding="async">
+          <figcaption>
+            <span>Store (Beta) — browse &amp; install directly from Modrinth, Hangar, or SpiGet</span>
+            <span class="shot-zoom-hint">Click to zoom</span>
+          </figcaption>
+        </figure>
+      </div>
+
+      <div class="step-card">
+        <h3>📁 Method 2: Manual Upload via <code>File Manager</code></h3>
+        <p>Use this if a plugin isn't in the Store or you downloaded a <code>.jar</code> file yourself (from <a href="https://modrinth.com/plugins" target="_blank" rel="noopener">Modrinth</a>, <a href="https://hangar.papermc.io/" target="_blank" rel="noopener">Paper Hangar</a>, or SpigotMC).</p>
+
+        <p><strong>To install manually:</strong></p>
+        <ol>
+          <li>Download the plugin's <code>.jar</code> file to your computer.</li>
+          <li>In the admin panel, click <strong>File Manager</strong> in the left sidebar.</li>
+          <li>Double-click the <strong><code>plugins</code></strong> folder to open it.</li>
+          <li><strong>Drag and drop</strong> the <code>.jar</code> file right into the browser window to upload it.</li>
+          <li>Go to <strong>Status</strong> and click <strong>Restart</strong>.</li>
+        </ol>
+
+        <p><strong>To update manually:</strong></p>
+        <ol>
+          <li>Go to <strong>File Manager</strong> → <strong><code>plugins</code></strong>.</li>
+          <li><strong>Delete the old <code>.jar</code> file</strong> for that plugin (click the <code>⋮</code> menu → Trash/Delete).</li>
+          <li><strong>Leave the plugin's folder alone!</strong> That folder holds all its settings — only swap the <code>.jar</code> file.</li>
+          <li>Drag and drop the <strong>new <code>.jar</code> file</strong> into <code>plugins</code>.</li>
+          <li>Go to <strong>Status</strong> and click <strong>Restart</strong>.</li>
+        </ol>
+
+        <figure class="shot">
+          <img src="/games/img/amp-filemanager.png" alt="AMP File Manager showing the server files and the plugins folder" width="1280" height="800" loading="lazy" decoding="async">
+          <figcaption>
+            <span>File Manager — double-click the <code>plugins</code> folder, then drag &amp; drop your <code>.jar</code></span>
+            <span class="shot-zoom-hint">Click to zoom</span>
+          </figcaption>
+        </figure>
+
+        <p style="margin-top: 0.85rem; margin-bottom: 0; color: var(--text-muted); font-size: 0.94rem;">
+          <strong>Tweaking a plugin's settings:</strong> Open <strong>File Manager</strong> → <code>plugins</code> → <em>PluginName</em> → double-click <code>config.yml</code>, edit, click <strong>Save</strong>, and <strong>Restart</strong>.
+        </p>
+      </div>
+    </section>
+
+    <!-- TROUBLESHOOTING -->
+    <section id="help">
+      <h2>🧯 Help! Something Isn't Working</h2>
+
+      <details>
+        <summary>I can't open games.calzone.zone or Minecraft says "Can't Connect"</summary>
+        <div class="details-body">
+          <ol>
+            <li><strong>Check Tailscale!</strong> Click the Tailscale icon in your taskbar/menu bar and make sure it says <strong>Connected</strong>.</li>
+            <li>Make sure <strong><code>games</code></strong> shows up in your Tailscale device list. If not, you still need to accept the share link (Step 1).</li>
+            <li>Still stuck? Quit and reopen Tailscale — sometimes it just needs a nudge after your computer wakes from sleep.</li>
+          </ol>
+        </div>
+      </details>
+
+      <details>
+        <summary>Minecraft says "Outdated client" or "Outdated server"</summary>
+        <div class="details-body">
+          <p>Your Minecraft launcher is on a different version than the server.</p>
+          <p style="margin-bottom: 0;">Check the version shown on the admin panel's <strong>Status</strong> page (or ask in group chat), then pick that exact version in your Minecraft Launcher under <strong>Installations</strong>.</p>
+        </div>
+      </details>
+
+      <details>
+        <summary>I installed a plugin and now the server won't start / keeps crashing!</summary>
+        <div class="details-body">
+          <p>Don't panic — super easy fix:</p>
+          <ol style="margin-bottom: 0;">
+            <li>Go to <strong>Status</strong> and click <strong>Stop</strong> (if it's stuck restarting).</li>
+            <li>Go to <strong>File Manager</strong> → <strong><code>plugins</code></strong> and delete the <code>.jar</code> file you just added.</li>
+            <li>Go back to <strong>Status</strong> and click <strong>Start</strong>.</li>
+            <li>If it's still acting weird, go to <strong>Backups</strong> and <strong>Restore</strong> the backup you took right before!</li>
+          </ol>
+        </div>
+      </details>
+
+      <details>
+        <summary>The server feels laggy or frozen</summary>
+        <div class="details-body">
+          <ol style="margin-bottom: 0;">
+            <li>Check <strong>Status</strong> to see if CPU or RAM is maxed out.</li>
+            <li>Warn everyone in chat (<code>say Quick restart to clear lag!</code>) and hit <strong>Restart</strong>.</li>
+            <li>If the whole admin panel says offline or won't load even with Tailscale on, text me and I'll kick the server.</li>
+          </ol>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer>
+    <span><a href="/">← Back to all guides</a></span>
+    <span>games.calzone.zone</span>
+  </footer>
+
+  <script src="/assets/site.js"></script>
+</body>
+</html>
