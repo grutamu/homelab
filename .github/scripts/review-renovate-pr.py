@@ -40,10 +40,20 @@ UPSTREAM_REPOS = {
 # Stacks that NEVER auto-merge even when RENOVATE_AI_AUTOMERGE=true.
 # They still get a fast AI risk brief + labels so human review takes seconds.
 ALWAYS_MANUAL_STACKS = {
-    "pocket-id",    # SSO / auth provider — outage locks out all services
-    "1password",    # Secrets backend for deploy.sh
-    "mcp-servers",  # Internet-facing MCP portal holding live control-plane creds
+    "immich",   # Custom Postgres/VectorChord stack + frequent irreversible DB migrations
+    "frigate",  # 0.x minors rewrite extra=forbid config schema; live config.yml is gitignored
 }
+
+# Update types eligible for AI-guarded auto-merge (majors always stay manual).
+ALLOWED_AUTOMERGE_UPDATE_TYPES = {"patch", "minor"}
+
+# Database / datastore images that NEVER auto-merge.
+# App-only bumps in stacks that also run a DB (e.g. paperless, netbox, grimmory,
+# scrutiny) can still auto-merge when AI confirms no migration risk.
+ALWAYS_MANUAL_DB_IMAGE_RE = re.compile(
+    r"(?:^|/)(?:postgres(?:ql)?|postgis|timescaledb|mariadb|mysql|influxdb|redis|valkey|mongo(?:db)?|clickhouse)$",
+    re.IGNORECASE,
+)
 
 # Labels managed by this script (color hex without '#').
 LABEL_SPECS = {
@@ -364,6 +374,11 @@ def call_llm(llm_base_url, model, user_prompt):
     return parsed, usage, elapsed
 
 
+def is_manual_db_image(package_name):
+    repo_name = re.split(r"[@:]", (package_name or "").strip(), maxsplit=1)[0]
+    return bool(ALWAYS_MANUAL_DB_IMAGE_RE.search(repo_name))
+
+
 def evaluate_policy(llm_result, updates, stacks, changed_files):
     """Deterministic post-LLM guardrails for guarded auto-merge."""
     blockers = []
@@ -381,14 +396,21 @@ def evaluate_policy(llm_result, updates, stacks, changed_files):
         blockers.append("breaking change affects local config")
     if not updates:
         blockers.append("no Renovate update table parsed")
-    if any(u["update_type"] != "patch" for u in updates):
-        types = sorted({u["update_type"] for u in updates if u["update_type"] != "patch"})
-        blockers.append(f"non-patch update ({', '.join(types)})")
+    if any(u["update_type"] not in ALLOWED_AUTOMERGE_UPDATE_TYPES for u in updates):
+        types = sorted({
+            u["update_type"]
+            for u in updates
+            if u["update_type"] not in ALLOWED_AUTOMERGE_UPDATE_TYPES
+        })
+        blockers.append(f"disallowed update type ({', '.join(types)})")
     if any(not re.match(r"^docker/[^/]+/docker-compose\.ya?ml$", f) for f in changed_files):
         blockers.append("touches files outside docker/*/docker-compose.yaml")
     manual_hits = [s for s in stacks if s in ALWAYS_MANUAL_STACKS]
     if manual_hits:
         blockers.append(f"always-manual stack ({', '.join(manual_hits)})")
+    db_hits = sorted({u["package"] for u in updates if is_manual_db_image(u["package"])})
+    if db_hits:
+        blockers.append(f"database image ({', '.join(db_hits)})")
 
     return {
         "eligible_for_automerge": len(blockers) == 0,
@@ -440,7 +462,7 @@ def format_comment(result, policy, model, elapsed, automerge_enabled, automerge_
         lines.append("</details>")
 
     gate_status = (
-        "Eligible for guarded patch auto-merge"
+        "Eligible for AI-guarded auto-merge"
         if policy["eligible_for_automerge"]
         else f"Manual merge required ({'; '.join(policy['blockers'])})"
     )
@@ -639,7 +661,7 @@ def main():
         "--enable-automerge",
         action="store_true",
         default=os.environ.get("RENOVATE_AI_AUTOMERGE", "").lower() == "true",
-        help="Squash-merge eligible LOW-risk patch PRs and dispatch deploy.yml",
+        help="Squash-merge eligible LOW-risk patch/minor PRs and dispatch deploy.yml",
     )
     args = parser.parse_args()
 

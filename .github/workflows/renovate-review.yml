@@ -1,13 +1,14 @@
 name: Renovate AI Review
 
-# Runs AI risk triage on non-automerged Renovate PRs using the local gpu-host
-# inference server (zero cloud API cost, zero subscription risk).
+# Runs AI risk triage on all Renovate PRs using the local gpu-host inference
+# server (zero cloud API cost, zero subscription risk).
 #
 # Triggered via `workflow_run` after `Validate` succeeds so:
 # - Broken PRs (lint/compose/manifest failures) never waste GPU cycles.
-# - By the time AI approves a LOW-risk patch, required checks are already green,
-#   allowing an immediate squash merge + `deploy.yml` dispatch (working around
-#   GitHub's anti-loop rule where GITHUB_TOKEN merges do not fire `on: push`).
+# - By the time AI approves an eligible LOW-risk patch/minor bump, required
+#   checks are already green, allowing an immediate squash merge + `deploy.yml`
+#   dispatch (working around GitHub's anti-loop rule where GITHUB_TOKEN merges
+#   do not fire `on: push`).
 #
 # Kill switch: set repo variable `RENOVATE_AI_AUTOMERGE=false` in GitHub
 # Settings -> Variables to drop back to comment-only mode without a PR.
@@ -32,7 +33,7 @@ on:
         type: boolean
 
 permissions:
-  contents: write       # Required to squash-merge eligible LOW-risk patch PRs
+  contents: write       # Required to squash-merge eligible LOW-risk patch/minor PRs
   pull-requests: write  # Required to comment and enable auto-merge fallback
   issues: write         # Required to apply/sync ai:* labels
   actions: write        # Required to dispatch deploy.yml after a GITHUB_TOKEN merge
