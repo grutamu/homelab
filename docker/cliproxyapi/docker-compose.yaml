@@ -1,8 +1,9 @@
 services:
   cliproxyapi:
-    # Releases land almost daily. Pinned here and bumped by Renovate (manual
-    # review, see renovate.json): this container holds live subscription
-    # OAuth tokens, so a bump gets eyes on it.
+    # Releases land almost daily. Pinned here and bumped by Renovate
+    # (automerge disabled in renovate.json so every bump goes through the
+    # gpu-host AI reviewer first; clean patch bumps auto-merge, while
+    # minors/majors and config-schema/OAuth changes stay manual).
     image: eceasy/cli-proxy-api:v8.1.32
     container_name: cliproxyapi
     restart: unless-stopped
