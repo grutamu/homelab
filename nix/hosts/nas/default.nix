@@ -116,10 +116,11 @@
   };
 
   # Runs Wednesday 04:45 — clear of daily 00:00/02:00 ChaMe syncs and Sunday
-  # Backblaze B2 backups, and 15 minutes ahead of docker-01 (NFS client).
+  # Backblaze B2 backups. Never auto-reboot the storage/NFS host unattended:
+  # userspace updates switch live, and kernel updates apply on manual reboot.
   homelab.autoUpgrade = {
     enable = true;
     dates = "Wed *-*-* 04:45:00";
-    allowReboot = true;
+    allowReboot = false;
   };
 }

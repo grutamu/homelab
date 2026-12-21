@@ -14,9 +14,10 @@ in
       type = lib.types.str;
       default = "github:grutamu/homelab/main#${config.networking.hostName}";
       description = ''
-        Flake URI to rebuild from. Defaults to the repo's main branch pinned
-        by flake.lock — never passes --update-input, so hosts only apply
-        updates that passed CI and merged to main.
+        Flake URI to rebuild from. Defaults to the repo's main branch, fetched
+        fresh (--refresh) using main's committed flake.lock — never passes
+        --update-input, so hosts only apply updates that passed CI and merged
+        to main.
       '';
     };
 
