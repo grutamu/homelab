@@ -126,6 +126,7 @@ in
     nvtopPackages.nvidia
     rsync
     zstd
+    claude-code
     # club-3090's scripts (settings.sh, qengine-up.sh, launch.sh, ...) shell
     # out to python3 and import yaml / jinja2.
     (python3.withPackages (ps: [
@@ -151,6 +152,27 @@ in
   sops = {
     defaultSopsFile = ../../../secrets/gpu-host.yaml;
     secrets.discord_webhook_url = { };
+    # Client key for CLIProxyAPI (op://docker/cliproxyapi/API_KEY), read by
+    # Claude Code's apiKeyHelper below.
+    secrets.cliproxy_api_key = {
+      owner = "zbardwell";
+      mode = "0400";
+    };
+  };
+
+  # ── Claude Code → CLIProxyAPI ─────────────────────────────────────────────
+  # Claude Code from nixpkgs, sent to cliproxy on docker-01 instead of
+  # api.anthropic.com. Managed settings apply to every `claude` launch,
+  # including the ones T3 Code's systemd user unit spawns (which never see a
+  # login shell's environment), and take precedence over ~/.claude settings.
+  # apiKeyHelper keeps the key in /run/secrets rather than in a settings file.
+  # The store copy can't self-update; bump nixpkgs instead.
+  environment.etc."claude-code/managed-settings.json".text = builtins.toJSON {
+    apiKeyHelper = "${pkgs.coreutils}/bin/cat ${config.sops.secrets.cliproxy_api_key.path}";
+    env = {
+      ANTHROPIC_BASE_URL = "https://cliproxy.calzone.zone";
+      DISABLE_AUTOUPDATER = "1";
+    };
   };
 
   homelab.alerts = {
