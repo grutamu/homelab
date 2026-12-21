@@ -120,3 +120,48 @@ tests:
             exp_annotations:
               summary: "NAS exporter unreachable (nas-smartctl)"
               description: "Prometheus cannot scrape 192.168.99.10:9633 (nas-smartctl) for >=5m."
+
+  - interval: 1m
+    name: healthy mergerfs media pool stays quiet while high usage and missing mount fire
+    input_series:
+      - series: 'up{job="nas-node",host="nas",instance="192.168.99.10:9100"}'
+        values: '1+0x25'
+      - series: 'node_filesystem_size_bytes{job="nas-node",host="nas",instance="192.168.99.10:9100",mountpoint="/mnt/hdd-pool/media",fstype="fuse.mergerfs"}'
+        values: '30000000000000+0x25'
+      - series: 'node_filesystem_avail_bytes{job="nas-node",host="nas",instance="192.168.99.10:9100",mountpoint="/mnt/hdd-pool/media",fstype="fuse.mergerfs"}'
+        values: '2400000000000+0x25'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: MediaPoolHighUsage
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: nas-node
+              host: nas
+              instance: 192.168.99.10:9100
+              mountpoint: /mnt/hdd-pool/media
+              fstype: fuse.mergerfs
+            exp_annotations:
+              summary: "Media pool high usage (/mnt/hdd-pool/media on nas)"
+              description: "SnapRAID/mergerfs media pool on nas is 92.0% full (> 90%)."
+      - eval_time: 20m
+        alertname: MediaPoolUnmounted
+        exp_alerts: []
+
+  - interval: 1m
+    name: missing mergerfs mount while nas-node is up fires MediaPoolUnmounted
+    input_series:
+      - series: 'up{job="nas-node",host="nas",instance="192.168.99.10:9100"}'
+        values: '1+0x15'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: MediaPoolUnmounted
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: nas-node
+              mountpoint: /mnt/hdd-pool/media
+              fstype: fuse.mergerfs
+            exp_annotations:
+              summary: "Media pool unmounted (/mnt/hdd-pool/media on nas)"
+              description: "fuse.mergerfs is not mounted at /mnt/hdd-pool/media while nas-node is up. Check disk mounts and systemd mount units."

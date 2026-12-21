@@ -94,6 +94,8 @@
       enableSmartd = true;
     };
 
+    mediaPool.enable = true;
+
     shares = {
       enable = true;
       netbiosName = "TRUENAS";

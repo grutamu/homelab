@@ -62,9 +62,15 @@ run_test "Hostname nas.calzone.zone, static IP ${NAS_HOST}, default route" on_na
   grep -q 'via 192.168.99.1 ' <<< \"\$routes\"
 "
 
-run_test "Zero failed systemd units" on_nas '
+run_test "Zero failed or bad-setting systemd units" on_nas '
   failed=$(systemctl list-units --state=failed --no-legend --no-pager)
   [[ -z "$failed" ]] || { echo "$failed" >&2; exit 1; }
+  bad=$(systemctl list-units --all --no-legend --no-pager | grep -E "^[^[:space:]]+[[:space:]]+bad-setting[[:space:]]" || true)
+  [[ -z "$bad" ]] || { echo "$bad" >&2; exit 1; }
+  for legacy in snapraid-sync.timer snapraid-scrub.timer; do
+    state=$(systemctl show -p LoadState --value "$legacy" 2>/dev/null || echo not-found)
+    [[ "$state" == "not-found" ]] || { echo "unexpected legacy timer $legacy (LoadState=$state)" >&2; exit 1; }
+  done
 '
 
 echo "=== 2. ZFS Version, Pool Health & Mountpoints ==="
@@ -86,6 +92,16 @@ run_test "hdd-pool and ssd-pool are ONLINE with /mnt/* mountpoints" on_nas '
     mp=$(zfs get -H -o value mountpoint "$p")
     [[ "$mp" == "/mnt/$p" ]] || { echo "$p mountpoint=$mp" >&2; exit 1; }
   done
+'
+
+run_test "SnapRAID + mergerfs media pool mounted cleanly with sentinels and /etc/snapraid.conf" on_nas '
+  for d in parity1 data1 data2 data3; do
+    mountpoint -q "/mnt/media-disks/$d" || { echo "unmounted: /mnt/media-disks/$d" >&2; exit 1; }
+    cat "/mnt/media-disks/$d/.mergerfs.branch" >/dev/null || { echo "unreadable sentinel on /mnt/media-disks/$d" >&2; exit 1; }
+  done
+  fstype=$(findmnt -n -o FSTYPE /mnt/hdd-pool/media)
+  [[ "$fstype" == "fuse.mergerfs" ]] || { echo "unexpected fstype for /mnt/hdd-pool/media: $fstype" >&2; exit 1; }
+  [[ -s /etc/snapraid.conf ]] || { echo "missing /etc/snapraid.conf" >&2; exit 1; }
 '
 
 echo "=== 3. sops-nix Secrets & Rendered Templates ==="
@@ -120,12 +136,14 @@ run_test "Core services active (smbd, wsdd, avahi, nfs, zed, smartd, tailscale, 
   done
 '
 
-run_test "Timers active (sanoid, zfs-scrub, zfs-trim, scrutiny-collector, 4x rclone)" on_nas '
+run_test "Timers active (sanoid, zfs-scrub, zfs-trim, scrutiny-collector, snapraid, 4x rclone)" on_nas '
   for t in \
     sanoid.timer \
     zfs-scrub.timer \
     zpool-trim.timer \
     scrutiny-collector.timer \
+    homelab-snapraid-sync.timer \
+    homelab-snapraid-scrub.timer \
     rclone-sync-ssd-chame.timer \
     rclone-sync-hdd-chame.timer \
     rclone-sync-ssd-b2.timer \
@@ -135,17 +153,19 @@ run_test "Timers active (sanoid, zfs-scrub, zfs-trim, scrutiny-collector, 4x rcl
   done
 '
 
-run_test "Sanoid snapshots present on protected datasets and absent on frigate & media" on_nas '
+run_test "Sanoid snapshots present on protected datasets, absent on frigate, and hdd-pool/media ZFS dataset removed" on_nas '
   snaps=$(zfs list -H -t snapshot -o name)
   for inc in ssd-pool/nas-data ssd-pool/photos ssd-pool/apps/paperless hdd-pool/backups/proxmox hdd-pool/backups/veeam; do
     grep -q "^${inc}@autosnap_" <<< "$snaps" || { echo "missing snapshot on $inc" >&2; exit 1; }
   done
-  for exc in ssd-pool/frigate hdd-pool/media; do
-    if grep -q "^${exc}@autosnap_" <<< "$snaps"; then
-      echo "unexpected snapshot on excluded dataset $exc" >&2
-      exit 1
-    fi
-  done
+  if grep -q "^ssd-pool/frigate@autosnap_" <<< "$snaps"; then
+    echo "unexpected snapshot on excluded dataset ssd-pool/frigate" >&2
+    exit 1
+  fi
+  if zfs list -H hdd-pool/media >/dev/null 2>&1; then
+    echo "stale ZFS dataset hdd-pool/media still exists (could overlay mergerfs)" >&2
+    exit 1
+  fi
 '
 
 echo "=== 5. SMB & NFS Exports ==="
@@ -179,6 +199,9 @@ run_test "All 10 NFS exports present with zero wildcard (*) entries" on_nas '
     echo "found wildcard NFS export" >&2
     exit 1
   fi
+  media_line=$(grep -E "^/mnt/hdd-pool/media[[:space:]]" <<< "$out")
+  grep -q "fsid=100" <<< "$media_line" || { echo "missing fsid=100 on /mnt/hdd-pool/media export: $media_line" >&2; exit 1; }
+  grep -qE "(,|\()mp(,|\))" <<< "$media_line" || { echo "missing mp option on /mnt/hdd-pool/media export: $media_line" >&2; exit 1; }
 '
 
 echo "=== 6. Tailscale, NUT UPS, Alerts & Prometheus Exporters ==="

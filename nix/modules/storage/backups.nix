@@ -2,19 +2,46 @@
   config,
   lib,
   pkgs,
+  utils,
   ...
 }:
 let
   cfg = config.homelab.storage.backups;
+  mediaCfg = config.homelab.storage.mediaPool;
+  mediaPoolEnabled = mediaCfg.enable;
+  mediaMountUnit = "${utils.escapeSystemdPath mediaCfg.mountPoint}.mount";
 
-  # Helper to render one rclone sync invocation.
+  # Guard for any sync reading from the mergerfs media pool:
+  # checks both the pool mountpoint AND every underlying data branch + sentinel
+  # file read (catches a shut-down XFS returning EIO or an unmounted branch
+  # behind mergerfs, which `mountpoint -q /mnt/hdd-pool/media` alone misses).
+  mediaPoolGuardScript = lib.optionalString mediaPoolEnabled ''
+    if ! ${pkgs.util-linux}/bin/mountpoint -q ${lib.escapeShellArg mediaCfg.mountPoint}; then
+      echo "ERROR: media pool is not mounted at ${mediaCfg.mountPoint} — aborting sync to protect offsite data" >&2
+      exit 1
+    fi
+    for branch in ${lib.concatMapStringsSep " " lib.escapeShellArg mediaCfg.dataMountPoints}; do
+      if ! ${pkgs.util-linux}/bin/mountpoint -q "$branch"; then
+        echo "ERROR: media branch is not mounted: $branch — aborting sync to protect offsite data" >&2
+        exit 1
+      fi
+      if ! ${pkgs.coreutils}/bin/cat "$branch/${mediaCfg.branchSentinelFile}" >/dev/null; then
+        echo "ERROR: unable to read sentinel $branch/${mediaCfg.branchSentinelFile} — aborting sync to protect offsite data" >&2
+        exit 1
+      fi
+    done
+  '';
+
+  # Helper to render one rclone sync invocation with optional pre-flight guard.
   mkRcloneCmd =
     {
       sourcePath,
       destination,
       extraArgs ? [ ],
+      guardScript ? "",
     }:
     ''
+      ${guardScript}
       ${pkgs.rclone}/bin/rclone sync \
         --config "${cfg.rcloneConfigFile}" \
         --transfers 16 \
@@ -35,14 +62,22 @@ let
       sourcePath,
       destination,
       extraArgs ? [ ],
+      guardScript ? "",
       extraSyncs ? [ ],
+      extraAfter ? [ ],
     }:
     let
       syncs = [
         {
-          inherit sourcePath destination extraArgs;
+          inherit
+            sourcePath
+            destination
+            extraArgs
+            guardScript
+            ;
         }
-      ] ++ extraSyncs;
+      ]
+      ++ extraSyncs;
     in
     {
       service = {
@@ -50,7 +85,8 @@ let
         after = [
           "network-online.target"
           "zfs.target"
-        ];
+        ]
+        ++ extraAfter;
         wants = [ "network-online.target" ];
         unitConfig.OnFailure = "homelab-notify-failure@%n.service";
         serviceConfig = {
@@ -85,15 +121,11 @@ let
     "/photos/**"
   ];
 
-  hddB2IncludeArgs = [
+  hddB2CoreIncludeArgs = [
     "--include"
     "/backups/**"
     "--include"
     "/apps/**"
-    "--include"
-    "/media/media/mvd-family-videos/**"
-    "--include"
-    "/media/media/wedding/**"
   ];
 
   hddPersonalVideoIncludeArgs = [
@@ -101,6 +133,10 @@ let
     "/mvd-family-videos/**"
     "--include"
     "/wedding/**"
+    # Only ~36 files live in these folders; cap deletions per run as belt-and-suspenders
+    # protection against any partial mount/listing anomaly.
+    "--max-delete"
+    "25"
   ];
 
   b2Args = [
@@ -119,17 +155,21 @@ let
       extraArgs = ssdIncludeArgs;
     };
 
+    # Sync ZFS backups first (unconditional) so a media-pool outage never blocks
+    # critical Proxmox/Veeam/docker01/HA backups, then guard the personal-video sync.
     "rclone-sync-hdd-chame" = mkSyncJob {
       name = "rclone-sync-hdd-chame";
       description = "Daily rclone sync of hdd-pool backups & personal videos to offsite nas-01 (ChaMe NAS S3)";
       schedule = "*-*-* 02:00:00";
       sourcePath = "/mnt/hdd-pool/backups";
       destination = cfg.targets.hddChame;
+      extraAfter = lib.optional mediaPoolEnabled mediaMountUnit;
       extraSyncs = [
         {
           sourcePath = "/mnt/hdd-pool/media/media";
           destination = cfg.targets.hddMediaChame;
           extraArgs = hddPersonalVideoIncludeArgs;
+          guardScript = mediaPoolGuardScript;
         }
       ];
     };
@@ -143,13 +183,24 @@ let
       extraArgs = ssdIncludeArgs ++ b2Args;
     };
 
+    # Split core ZFS backups/apps (unconditional; without --delete-excluded, B2's
+    # /media/media/** stays untouched) from the guarded personal-video sync.
     "rclone-sync-hdd-b2" = mkSyncJob {
       name = "rclone-sync-hdd-b2";
       description = "Weekly rclone sync of hdd-pool backups, apps & personal videos to Backblaze B2";
       schedule = "Sun *-*-* 03:00:00";
       sourcePath = "/mnt/hdd-pool";
       destination = cfg.targets.hddB2;
-      extraArgs = hddB2IncludeArgs ++ b2Args;
+      extraArgs = hddB2CoreIncludeArgs ++ b2Args;
+      extraAfter = lib.optional mediaPoolEnabled mediaMountUnit;
+      extraSyncs = [
+        {
+          sourcePath = "/mnt/hdd-pool/media/media";
+          destination = "${cfg.targets.hddB2}/media/media";
+          extraArgs = hddPersonalVideoIncludeArgs ++ b2Args;
+          guardScript = mediaPoolGuardScript;
+        }
+      ];
     };
   };
 in

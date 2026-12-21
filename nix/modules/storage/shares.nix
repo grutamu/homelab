@@ -2,10 +2,19 @@
   config,
   lib,
   pkgs,
+  utils,
   ...
 }:
 let
   cfg = config.homelab.storage.shares;
+  mediaCfg = config.homelab.storage.mediaPool;
+  mediaPoolEnabled = mediaCfg.enable;
+  mediaMountUnit = "${utils.escapeSystemdPath mediaCfg.mountPoint}.mount";
+  mediaExportOpts =
+    if mediaPoolEnabled then
+      "rw,sync,insecure,no_subtree_check,fsid=100,mp"
+    else
+      "rw,sync,insecure,no_subtree_check";
 in
 {
   options.homelab.storage.shares = {
@@ -226,7 +235,7 @@ in
       mountdPort = 4002;
       statdPort = 4000;
       exports = ''
-        /mnt/hdd-pool/media                  ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check)
+        /mnt/hdd-pool/media                  ${cfg.allowedSubnet}(${mediaExportOpts})
         /mnt/hdd-pool/backups/proxmox        ${cfg.proxmoxIp}(rw,sync,insecure,no_subtree_check) ${cfg.proxmoxMgmtSubnet}(rw,sync,insecure,no_subtree_check)
         /mnt/hdd-pool/backups/docker01       ${cfg.dockerIp}(rw,sync,insecure,no_subtree_check,anonuid=0)
         /mnt/hdd-pool/apps/minio             ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check,anonuid=0)
@@ -239,10 +248,11 @@ in
       '';
     };
 
-    # Ensure ZFS pools are mounted before exporting NFS or serving SMB shares on cold boot.
+    # Ensure ZFS pools (and mergerfs media pool when enabled) are mounted before
+    # exporting NFS or serving SMB shares on cold boot.
     systemd.services.nfs-server = {
-      after = [ "zfs-mount.service" ];
-      wants = [ "zfs-mount.service" ];
+      after = [ "zfs-mount.service" ] ++ lib.optional mediaPoolEnabled mediaMountUnit;
+      wants = [ "zfs-mount.service" ] ++ lib.optional mediaPoolEnabled mediaMountUnit;
     };
 
     systemd.services.samba-smbd = {
