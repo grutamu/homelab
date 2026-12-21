@@ -83,6 +83,34 @@
   "templating": {
     "list": [
       {
+        "name": "pool",
+        "label": "Pool",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "PBFA97CFB590B2093"
+        },
+        "query": "label_values(homelab_disk_pool_info{job=\"nas-node\"}, pool)",
+        "definition": "label_values(homelab_disk_pool_info{job=\"nas-node\"}, pool)",
+        "refresh": 1,
+        "regex": "",
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": [],
+        "hide": 0
+      },
+      {
         "name": "kind",
         "label": "Type",
         "type": "custom",
@@ -121,10 +149,14 @@
           "type": "prometheus",
           "uid": "PBFA97CFB590B2093"
         },
-        "query": "label_values(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\"}, device)",
-        "definition": "label_values(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\"}, device)",
+        "query": {
+          "query": "query_result(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\"} and on (device) (homelab_disk_pool_info{job=\"nas-node\", pool=~\"$pool\"} or on (device) (node_disk_info{job=\"nas-node\"} unless on (device) homelab_disk_pool_info{job=\"nas-node\"})))",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery",
+          "qryType": 3
+        },
+        "definition": "query_result(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\"} and on (device) (homelab_disk_pool_info{job=\"nas-node\", pool=~\"$pool\"} or on (device) (node_disk_info{job=\"nas-node\"} unless on (device) homelab_disk_pool_info{job=\"nas-node\"})))",
         "refresh": 1,
-        "regex": "",
+        "regex": "/device=\"([^\"]+)\"/",
         "sort": 1,
         "multi": true,
         "includeAll": true,
@@ -160,7 +192,7 @@
       "id": 2,
       "type": "table",
       "title": "Drive health",
-      "description": "One row per physical drive. Type and HBA port come from node_exporter (the port is the phy on the SAS3416 HBA, handy for finding a drive in the chassis); everything else is smartctl_exporter. The HDDs are SATA and report ATA attributes: reallocated sectors, pending + offline-uncorrectable sectors, UDMA CRC errors and the ATA error log. The SAS SSDs report grown defects, uncorrected read/write/verify errors, wear and lifetime writes instead; '–' means the column doesn't apply. The smartctl column is smartctl's exit-status bitmask: 64 = the drive's error log has entries (watch for growth), 128 = a self-test failed, 8 = the drive itself reports failing.",
+      "description": "One row per physical drive. Pool and Vdev / disk say where it lives: a ZFS mirror vdev in hdd-pool or ssd-pool, or a SnapRAID parity/data disk in the media pool (from the nas storage-metrics collector). Type and HBA port come from node_exporter (the port is the phy on the SAS3416 HBA, handy for finding a drive in the chassis); everything else is smartctl_exporter. The HDDs are SATA and report ATA attributes: reallocated sectors, pending + offline-uncorrectable sectors, UDMA CRC errors and the ATA error log. The SAS SSDs report grown defects, uncorrected read/write/verify errors, wear and lifetime writes instead; '–' means the column doesn't apply. The smartctl column is smartctl's exit-status bitmask: 64 = the drive's error log has entries (watch for growth), 128 = a self-test failed, 8 = the drive itself reports failing.",
       "gridPos": {
         "h": 14,
         "w": 24,
@@ -252,12 +284,36 @@
           {
             "matcher": {
               "id": "byName",
+              "options": "Pool"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 75
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Vdev / disk"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
               "options": "Model"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 232
+                "value": 200
               }
             ]
           },
@@ -794,6 +850,17 @@
           "instant": true,
           "format": "table",
           "refId": "L"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device, pool, member) (homelab_disk_pool_info{job=\"nas-node\"})",
+          "range": false,
+          "instant": true,
+          "refId": "M",
+          "format": "table"
         }
       ],
       "transformations": [
@@ -807,24 +874,27 @@
             "excludeByName": {
               "Time": true,
               "Value #A": true,
-              "Value #B": true
+              "Value #B": true,
+              "Value #M": true
             },
             "indexByName": {
               "device": 0,
               "kind": 1,
-              "model_name": 2,
-              "serial_number": 3,
-              "port": 4,
-              "Value #C": 5,
-              "Value #D": 6,
-              "Value #E": 7,
-              "Value #F": 8,
-              "Value #G": 9,
-              "Value #H": 10,
-              "Value #I": 11,
-              "Value #J": 12,
-              "Value #K": 13,
-              "Value #L": 14
+              "model_name": 4,
+              "serial_number": 5,
+              "port": 6,
+              "Value #C": 7,
+              "Value #D": 8,
+              "Value #E": 9,
+              "Value #F": 10,
+              "Value #G": 11,
+              "Value #H": 12,
+              "Value #I": 13,
+              "Value #J": 14,
+              "Value #K": 15,
+              "Value #L": 16,
+              "pool": 2,
+              "member": 3
             },
             "renameByName": {
               "device": "Drive",
@@ -841,10 +911,19 @@
               "Value #I": "ATA err log",
               "Value #J": "Wear",
               "Value #K": "Written",
-              "Value #L": "smartctl"
+              "Value #L": "smartctl",
+              "pool": "Pool",
+              "member": "Vdev / disk"
             },
             "includeByName": {}
           }
+        }
+      ],
+      "links": [
+        {
+          "title": "Media pool",
+          "url": "/d/nas-media?${__url_time_range}",
+          "targetBlank": false
         }
       ]
     },
@@ -923,10 +1002,10 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "smartctl_device_temperature{job=\"nas-smartctl\", temperature_type=\"current\"} * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "expr": "(smartctl_device_temperature{job=\"nas-smartctl\", temperature_type=\"current\"} * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * on (device) group_left (pool, member) (homelab_disk_pool_info{job=\"nas-node\"} or on (device) max by (device) (node_disk_info{job=\"nas-node\"}))",
           "range": true,
           "instant": false,
-          "legendFormat": "{{device}} ({{kind}})",
+          "legendFormat": "{{device}} {{pool}}/{{member}} ({{kind}})",
           "refId": "A"
         }
       ]
@@ -997,10 +1076,10 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "(smartctl_device_error_log_count{job=\"nas-smartctl\", error_log_type=\"summary\"} and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) > 0",
+          "expr": "((smartctl_device_error_log_count{job=\"nas-smartctl\", error_log_type=\"summary\"} and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) > 0) * on (device) group_left (pool, member) (homelab_disk_pool_info{job=\"nas-node\"} or on (device) max by (device) (node_disk_info{job=\"nas-node\"}))",
           "range": true,
           "instant": false,
-          "legendFormat": "{{device}} ATA error log",
+          "legendFormat": "{{device}} {{pool}}/{{member}} ATA error log",
           "refId": "A"
         },
         {
@@ -1008,10 +1087,10 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "(smartctl_device_attribute{job=\"nas-smartctl\", attribute_value_type=\"raw\", attribute_name=~\"Reallocated_Sector_Ct|Reallocated_Event_Count|Current_Pending_Sector|Offline_Uncorrectable|UDMA_CRC_Error_Count\"} and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) > 0",
+          "expr": "((smartctl_device_attribute{job=\"nas-smartctl\", attribute_value_type=\"raw\", attribute_name=~\"Reallocated_Sector_Ct|Reallocated_Event_Count|Current_Pending_Sector|Offline_Uncorrectable|UDMA_CRC_Error_Count\"} and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) > 0) * on (device) group_left (pool, member) (homelab_disk_pool_info{job=\"nas-node\"} or on (device) max by (device) (node_disk_info{job=\"nas-node\"}))",
           "range": true,
           "instant": false,
-          "legendFormat": "{{device}} {{attribute_name}}",
+          "legendFormat": "{{device}} {{pool}}/{{member}} {{attribute_name}}",
           "refId": "B"
         },
         {
@@ -1019,10 +1098,10 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "(smartctl_scsi_grown_defect_list{job=\"nas-smartctl\"} and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) > 0",
+          "expr": "((smartctl_scsi_grown_defect_list{job=\"nas-smartctl\"} and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) > 0) * on (device) group_left (pool, member) (homelab_disk_pool_info{job=\"nas-node\"} or on (device) max by (device) (node_disk_info{job=\"nas-node\"}))",
           "range": true,
           "instant": false,
-          "legendFormat": "{{device}} grown defects",
+          "legendFormat": "{{device}} {{pool}}/{{member}} grown defects",
           "refId": "C"
         },
         {
@@ -1030,10 +1109,10 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "(label_replace({__name__=~\"smartctl_(read|write|verify)_total_uncorrected_errors\", job=\"nas-smartctl\"}, \"op\", \"$1\", \"__name__\", \"smartctl_(.+)_total_uncorrected_errors\") and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) > 0",
+          "expr": "((label_replace({__name__=~\"smartctl_(read|write|verify)_total_uncorrected_errors\", job=\"nas-smartctl\"}, \"op\", \"$1\", \"__name__\", \"smartctl_(.+)_total_uncorrected_errors\") and on (device) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) > 0) * on (device) group_left (pool, member) (homelab_disk_pool_info{job=\"nas-node\"} or on (device) max by (device) (node_disk_info{job=\"nas-node\"}))",
           "range": true,
           "instant": false,
-          "legendFormat": "{{device}} uncorrected {{op}} errors",
+          "legendFormat": "{{device}} {{pool}}/{{member}} uncorrected {{op}} errors",
           "refId": "D"
         }
       ]
@@ -1116,10 +1195,10 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "(rate(node_disk_read_bytes_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "expr": "((rate(node_disk_read_bytes_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * on (device) group_left (pool, member) (homelab_disk_pool_info{job=\"nas-node\"} or on (device) max by (device) (node_disk_info{job=\"nas-node\"}))",
           "range": true,
           "instant": false,
-          "legendFormat": "{{device}} ({{kind}})",
+          "legendFormat": "{{device}} {{pool}}/{{member}} ({{kind}})",
           "refId": "A"
         }
       ]
@@ -1189,10 +1268,10 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "(rate(node_disk_written_bytes_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "expr": "((rate(node_disk_written_bytes_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * on (device) group_left (pool, member) (homelab_disk_pool_info{job=\"nas-node\"} or on (device) max by (device) (node_disk_info{job=\"nas-node\"}))",
           "range": true,
           "instant": false,
-          "legendFormat": "{{device}} ({{kind}})",
+          "legendFormat": "{{device}} {{pool}}/{{member}} ({{kind}})",
           "refId": "A"
         }
       ]
@@ -1262,10 +1341,10 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "(rate(node_disk_reads_completed_total{job=\"nas-node\"}[$__rate_interval]) + rate(node_disk_writes_completed_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "expr": "((rate(node_disk_reads_completed_total{job=\"nas-node\"}[$__rate_interval]) + rate(node_disk_writes_completed_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * on (device) group_left (pool, member) (homelab_disk_pool_info{job=\"nas-node\"} or on (device) max by (device) (node_disk_info{job=\"nas-node\"}))",
           "range": true,
           "instant": false,
-          "legendFormat": "{{device}} ({{kind}})",
+          "legendFormat": "{{device}} {{pool}}/{{member}} ({{kind}})",
           "refId": "A"
         }
       ]
@@ -1336,10 +1415,10 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "(rate(node_disk_io_time_seconds_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "expr": "((rate(node_disk_io_time_seconds_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * on (device) group_left (pool, member) (homelab_disk_pool_info{job=\"nas-node\"} or on (device) max by (device) (node_disk_info{job=\"nas-node\"}))",
           "range": true,
           "instant": false,
-          "legendFormat": "{{device}} ({{kind}})",
+          "legendFormat": "{{device}} {{pool}}/{{member}} ({{kind}})",
           "refId": "A"
         }
       ]
@@ -1409,10 +1488,10 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "(rate(node_disk_io_time_weighted_seconds_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "expr": "((rate(node_disk_io_time_weighted_seconds_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * on (device) group_left (pool, member) (homelab_disk_pool_info{job=\"nas-node\"} or on (device) max by (device) (node_disk_info{job=\"nas-node\"}))",
           "range": true,
           "instant": false,
-          "legendFormat": "{{device}} ({{kind}})",
+          "legendFormat": "{{device}} {{pool}}/{{member}} ({{kind}})",
           "refId": "A"
         }
       ]
@@ -1482,10 +1561,10 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "(rate(node_disk_read_time_seconds_total{job=\"nas-node\"}[$__rate_interval]) / rate(node_disk_reads_completed_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "expr": "((rate(node_disk_read_time_seconds_total{job=\"nas-node\"}[$__rate_interval]) / rate(node_disk_reads_completed_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * on (device) group_left (pool, member) (homelab_disk_pool_info{job=\"nas-node\"} or on (device) max by (device) (node_disk_info{job=\"nas-node\"}))",
           "range": true,
           "instant": false,
-          "legendFormat": "{{device}} ({{kind}})",
+          "legendFormat": "{{device}} {{pool}}/{{member}} ({{kind}})",
           "refId": "A"
         }
       ]
@@ -1555,10 +1634,10 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "(rate(node_disk_write_time_seconds_total{job=\"nas-node\"}[$__rate_interval]) / rate(node_disk_writes_completed_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "expr": "((rate(node_disk_write_time_seconds_total{job=\"nas-node\"}[$__rate_interval]) / rate(node_disk_writes_completed_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * on (device) group_left (pool, member) (homelab_disk_pool_info{job=\"nas-node\"} or on (device) max by (device) (node_disk_info{job=\"nas-node\"}))",
           "range": true,
           "instant": false,
-          "legendFormat": "{{device}} ({{kind}})",
+          "legendFormat": "{{device}} {{pool}}/{{member}} ({{kind}})",
           "refId": "A"
         }
       ]
@@ -1645,10 +1724,10 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "smartctl_scsi_percentage_used_endurance_indicator{job=\"nas-smartctl\"} * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "expr": "(smartctl_scsi_percentage_used_endurance_indicator{job=\"nas-smartctl\"} * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * on (device) group_left (pool, member) (homelab_disk_pool_info{job=\"nas-node\"} or on (device) max by (device) (node_disk_info{job=\"nas-node\"}))",
           "range": false,
           "instant": true,
-          "legendFormat": "{{device}}",
+          "legendFormat": "{{device}} {{pool}}/{{member}}",
           "refId": "A"
         }
       ]
@@ -1718,10 +1797,10 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "increase(smartctl_device_bytes_written{job=\"nas-smartctl\"}[1d]) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")",
+          "expr": "(increase(smartctl_device_bytes_written{job=\"nas-smartctl\"}[1d]) * on (device) group_left(kind) label_replace(label_replace(node_disk_info{job=\"nas-node\", model!~\"QEMU.*\", rotational=~\"$kind\", device=~\"$disk\"}, \"kind\", \"HDD\", \"rotational\", \"1\"), \"kind\", \"SSD\", \"rotational\", \"0\")) * on (device) group_left (pool, member) (homelab_disk_pool_info{job=\"nas-node\"} or on (device) max by (device) (node_disk_info{job=\"nas-node\"}))",
           "range": true,
           "instant": false,
-          "legendFormat": "{{device}}",
+          "legendFormat": "{{device}} {{pool}}/{{member}}",
           "interval": "1h",
           "refId": "A"
         }

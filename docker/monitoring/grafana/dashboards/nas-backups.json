@@ -57,7 +57,7 @@
         "hide": false,
         "iconColor": "blue",
         "name": "Sync & scrub runs",
-        "expr": "{job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^((Starting|Started|Finished|Failed to start) ((Daily|Weekly) rclone sync|ZFS pools scrubbing)|zfs-scrub[.]service: (Deactivated successfully|Failed with result))`",
+        "expr": "{job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^((Starting|Started|Finished|Failed to start) ((Daily|Weekly) rclone sync|ZFS pools scrubbing|Guarded daily SnapRAID parity sync|Weekly SnapRAID bitrot scrub)|(zfs-scrub|homelab-snapraid-(sync|scrub))[.]service: (Deactivated successfully|Failed with result))`",
         "instant": false,
         "titleFormat": "",
         "textFormat": "",
@@ -592,7 +592,7 @@
       "id": 9,
       "type": "stat",
       "title": "Running now",
-      "description": "Sync jobs or scrub currently in progress.",
+      "description": "Sync jobs, scrubs or SnapRAID parity runs currently in progress.",
       "gridPos": {
         "h": 7,
         "w": 4,
@@ -655,7 +655,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (unit) (label_replace(node_systemd_unit_state{job=\"nas-node\", name=~\"(rclone-sync-.+|zfs-scrub)[.]service\", state=~\"activating|active\"}, \"unit\", \"$1\", \"name\", \"(.+)[.]service\")) == 1",
+          "expr": "max by (unit) (label_replace(node_systemd_unit_state{job=\"nas-node\", name=~\"(rclone-sync-.+|zfs-scrub|homelab-snapraid-.+)[.]service\", state=~\"activating|active\"}, \"unit\", \"$1\", \"name\", \"(.+)[.]service\")) == 1",
           "range": false,
           "instant": true,
           "legendFormat": "{{unit}}",
@@ -746,7 +746,7 @@
       "id": 11,
       "type": "state-timeline",
       "title": "Sync & scrub timeline",
-      "description": "When each rclone sync and the scrub were running (blue) or sitting failed (red), from systemd unit state. Sanoid and the SMART collector finish in seconds, faster than the 15 s scrape, so they're left out.",
+      "description": "When each rclone sync and the ZFS and SnapRAID scrubs were running (blue) or sitting failed (red), from systemd unit state. Sanoid and the SMART collector finish in seconds, faster than the 15 s scrape, so they're left out.",
       "gridPos": {
         "h": 7,
         "w": 16,
@@ -827,7 +827,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max by (unit) (label_replace(node_systemd_unit_state{job=\"nas-node\", name=~\"(rclone-sync-.+|zfs-scrub)[.]service\", state=~\"activating|active\"}, \"unit\", \"$1\", \"name\", \"(.+)[.]service\")) + 2 * max by (unit) (label_replace(node_systemd_unit_state{job=\"nas-node\", name=~\"(rclone-sync-.+|zfs-scrub)[.]service\", state=\"failed\"}, \"unit\", \"$1\", \"name\", \"(.+)[.]service\"))",
+          "expr": "max by (unit) (label_replace(node_systemd_unit_state{job=\"nas-node\", name=~\"(rclone-sync-.+|zfs-scrub|homelab-snapraid-.+)[.]service\", state=~\"activating|active\"}, \"unit\", \"$1\", \"name\", \"(.+)[.]service\")) + 2 * max by (unit) (label_replace(node_systemd_unit_state{job=\"nas-node\", name=~\"(rclone-sync-.+|zfs-scrub|homelab-snapraid-.+)[.]service\", state=\"failed\"}, \"unit\", \"$1\", \"name\", \"(.+)[.]service\"))",
           "range": true,
           "instant": false,
           "legendFormat": "{{unit}}",
@@ -839,7 +839,7 @@
       "id": 12,
       "type": "logs",
       "title": "Run history",
-      "description": "systemd's record of each sync and scrub: start, finish or failure, and the 'Consumed …' summary with wall-clock time, bytes read from disk and bytes sent. Failed sanoid, scrutiny-collector and zpool-trim runs show up here too.",
+      "description": "systemd's record of each sync and scrub: start, finish or failure, and the 'Consumed …' summary with wall-clock time, bytes read from disk and bytes sent. Failed sanoid, scrutiny-collector and zpool-trim runs show up here too. SnapRAID sync and scrub runs are included; their detailed output is on Media pool.",
       "gridPos": {
         "h": 10,
         "w": 24,
@@ -866,9 +866,16 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^((rclone-sync-[a-z0-9-]+|zfs-scrub)[.]service: (Consumed|Failed with result|Main process exited)|(Starting|Started|Finished|Failed to start) ((Daily|Weekly) rclone sync|ZFS pools scrubbing)|(sanoid|scrutiny-collector|zpool-trim)[.]service: Failed with result)`",
+          "expr": "{job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^((rclone-sync-[a-z0-9-]+|zfs-scrub|homelab-snapraid-(sync|scrub))[.]service: (Consumed|Failed with result|Main process exited)|(Starting|Started|Finished|Failed to start) ((Daily|Weekly) rclone sync|ZFS pools scrubbing|Guarded daily SnapRAID parity sync|Weekly SnapRAID bitrot scrub)|(sanoid|scrutiny-collector|zpool-trim)[.]service: Failed with result)`",
           "queryType": "range",
           "refId": "A"
+        }
+      ],
+      "links": [
+        {
+          "title": "Media pool",
+          "url": "/d/nas-media?${__url_time_range}",
+          "targetBlank": false
         }
       ]
     },

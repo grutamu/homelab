@@ -1,0 +1,3289 @@
+{
+  "uid": "nas-media",
+  "title": "nas · Media pool",
+  "description": "SnapRAID + mergerfs media pool on nas: health, parity, capacity, per-disk state and jobs.",
+  "tags": [
+    "nas",
+    "storage",
+    "snapraid",
+    "mergerfs"
+  ],
+  "editable": true,
+  "graphTooltip": 1,
+  "timezone": "browser",
+  "refresh": "1m",
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timepicker": {},
+  "schemaVersion": 42,
+  "version": 1,
+  "links": [
+    {
+      "title": "nas",
+      "type": "dashboards",
+      "tags": [
+        "nas"
+      ],
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false,
+      "icon": "external link",
+      "tooltip": "",
+      "url": ""
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "enable": true,
+        "hide": false,
+        "iconColor": "blue",
+        "name": "SnapRAID runs",
+        "expr": "{job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^((Starting|Started|Finished|Failed to start) (Guarded daily SnapRAID parity sync|Weekly SnapRAID bitrot scrub)|homelab-snapraid-(sync|scrub)[.]service: (Deactivated successfully|Failed with result))`",
+        "instant": false,
+        "titleFormat": "",
+        "textFormat": "",
+        "tagKeys": "app"
+      }
+    ]
+  },
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Health",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": [],
+      "id": 1
+    },
+    {
+      "type": "stat",
+      "title": "Pool",
+      "description": "SnapRAID + mergerfs pool at /mnt/hdd-pool/media. FAULTED = mergerfs isn't mounted (same signal as MediaPoolUnmounted). DEGRADED = mergerfs is up but a disk's sentinel can't be read (XFS shut down after I/O errors) or a branch has dropped out of the pool. Check `findmnt /mnt/hdd-pool/media` and `journalctl -k` on nas.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "ONLINE",
+                  "color": "green"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "DEGRADED",
+                  "color": "orange"
+                },
+                "2": {
+                  "index": 2,
+                  "text": "FAULTED",
+                  "color": "red"
+                }
+              }
+            }
+          ],
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "clamp_max(2 * (1 - (count(node_filesystem_size_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}) or vector(0))) + clamp_max(count(homelab_media_disk_readable{job=\"nas-node\"} == 0) or vector(0), 1) + clamp_max((max(mergerfs_branches_expected{job=\"nas-node\"}) - max(mergerfs_branches{job=\"nas-node\"}) > 0) or vector(0), 1), 2)",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "media"
+        }
+      ],
+      "id": 2
+    },
+    {
+      "type": "stat",
+      "title": "Branches",
+      "description": "Data disks mergerfs is pooling right now, from its .mergerfs control file, against the number configured in media-pool.nix. A missing branch means new files can't land on that disk and files on it are invisible over NFS.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "no data"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "pooled"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(mergerfs_branches{job=\"nas-node\"})",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "pooled"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(mergerfs_branches_expected{job=\"nas-node\"}) - max(mergerfs_branches{job=\"nas-node\"})",
+          "range": false,
+          "instant": true,
+          "refId": "B",
+          "legendFormat": "missing"
+        }
+      ],
+      "id": 3
+    },
+    {
+      "type": "stat",
+      "title": "Disks",
+      "description": "Parity + data disks. Readable = mounted and its .mergerfs.branch sentinel reads back, which catches an XFS filesystem that shut itself down after I/O errors while still showing as mounted. Missing = the filesystem label doesn't resolve to a block device (drive dropped off the HBA).",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "no data"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "readable"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "count(homelab_media_disk_readable{job=\"nas-node\"} == 1)",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "readable"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "count(homelab_media_disk_readable{job=\"nas-node\"} == 0) or vector(0)",
+          "range": false,
+          "instant": true,
+          "refId": "B",
+          "legendFormat": "unreadable"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "count(homelab_media_disk_present{job=\"nas-node\"} == 0) or vector(0)",
+          "range": false,
+          "instant": true,
+          "refId": "C",
+          "legendFormat": "missing"
+        }
+      ],
+      "id": 4
+    },
+    {
+      "type": "stat",
+      "title": "Parity",
+      "description": "SnapRAID parity state from `snapraid status` and `snapraid diff`, refreshed every 15 minutes. 'changes pending' is normal between nightly syncs: files added since the last sync aren't protected yet. 'sync interrupted' means some blocks have no valid parity; the next sync fixes it. 'not built' means the initial `snapraid sync` hasn't been run, so nothing on the media pool is protected.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "in sync",
+                  "color": "green"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "changes pending",
+                  "color": "blue"
+                },
+                "2": {
+                  "index": 2,
+                  "text": "sync interrupted",
+                  "color": "orange"
+                },
+                "3": {
+                  "index": 3,
+                  "text": "not built",
+                  "color": "orange"
+                }
+              }
+            }
+          ],
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "(3 * (max(snapraid_content_present{job=\"nas-node\"}) == bool 0) > 0) or (2 * (max(snapraid_blocks_unsynced{job=\"nas-node\"}) > bool 0) > 0) or max(snapraid_sync_needed{job=\"nas-node\"})",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "parity"
+        }
+      ],
+      "id": 5
+    },
+    {
+      "type": "stat",
+      "title": "Last sync",
+      "description": "When homelab-snapraid-sync last finished successfully (recorded by its ExecStopPost hook). Runs daily at 04:00 and skips itself when nothing changed, which still counts as success. A run the diff guard aborted shows as failed in the Jobs row below and alerts via Discord.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "never",
+                  "color": "orange"
+                }
+              }
+            }
+          ],
+          "noValue": "no data",
+          "unit": "dateTimeFromNow"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(snapraid_job_last_success_timestamp_seconds{job=\"nas-node\", task=\"sync\"}) * 1000 or vector(0)",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "sync"
+        }
+      ],
+      "id": 6
+    },
+    {
+      "type": "stat",
+      "title": "Last scrub",
+      "description": "When homelab-snapraid-scrub last finished successfully. Runs Sundays 05:00 and verifies 8% of the array (blocks not checked in 10+ days), so the whole array is re-read about every 12 weeks.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "never",
+                  "color": "orange"
+                }
+              }
+            }
+          ],
+          "noValue": "no data",
+          "unit": "dateTimeFromNow"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(snapraid_job_last_success_timestamp_seconds{job=\"nas-node\", task=\"scrub\"}) * 1000 or vector(0)",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "scrub"
+        }
+      ],
+      "id": 7
+    },
+    {
+      "type": "row",
+      "title": "Parity & integrity",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      },
+      "panels": [],
+      "id": 8
+    },
+    {
+      "type": "stat",
+      "title": "Pending changes",
+      "description": "What tonight's sync would pick up, from `snapraid diff` (every 15 minutes). Added files aren't protected until then. /usenet and /torrents are excluded from SnapRAID, so downloads in progress don't show here.",
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 0,
+        "y": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "vertical",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "no data"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "removed"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "added"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "snapraid_diff_files{job=\"nas-node\", change!~\"equal|relocated\"}",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "{{change}}"
+        }
+      ],
+      "id": 9
+    },
+    {
+      "type": "bargauge",
+      "title": "Sync guard",
+      "description": "Removed and updated files as a share of the guard in homelab-snapraid-sync. Past 100% the nightly sync aborts and alerts instead of writing parity, so an accidental mass delete stays recoverable with `snapraid fix`. If the change is intentional, run `snapraid sync` by hand.",
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 8,
+        "y": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "valueMode": "color",
+        "namePlacement": "left",
+        "showUnfilled": true,
+        "sizing": "auto",
+        "minVizWidth": 8,
+        "minVizHeight": 16,
+        "maxVizHeight": 300
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.5
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [],
+          "max": 1,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "snapraid_diff_files{job=\"nas-node\", change=~\"removed|updated\"} / on (change) snapraid_sync_guard_threshold{job=\"nas-node\"}",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "{{change}}"
+        }
+      ],
+      "id": 10
+    },
+    {
+      "type": "stat",
+      "title": "Blocks",
+      "description": "Bad = silent corruption found by a sync or scrub: run `snapraid -e fix` then `snapraid -p bad scrub`. Unsynced = blocks with no valid parity after an interrupted sync. Rehash = blocks waiting for a hash upgrade.",
+      "gridPos": {
+        "h": 6,
+        "w": 5,
+        "x": 14,
+        "y": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "vertical",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "no data"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "bad"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(snapraid_blocks_bad{job=\"nas-node\"})",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "bad"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(snapraid_blocks_unsynced{job=\"nas-node\"})",
+          "range": false,
+          "instant": true,
+          "refId": "B",
+          "legendFormat": "unsynced"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(snapraid_blocks_rehash{job=\"nas-node\"})",
+          "range": false,
+          "instant": true,
+          "refId": "C",
+          "legendFormat": "rehash"
+        }
+      ],
+      "id": 11
+    },
+    {
+      "type": "stat",
+      "title": "Scrub coverage",
+      "description": "Oldest = how long since the least recently checked block was last synced or scrubbed (day resolution). With an 8% weekly plan it settles around 12 weeks; much beyond that means scrubs aren't running. Never scrubbed = blocks synced but not yet re-read by any scrub, which starts at 100% after the initial sync and drains over the first few months.",
+      "gridPos": {
+        "h": 6,
+        "w": 5,
+        "x": 19,
+        "y": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "vertical",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 8640000
+              },
+              {
+                "color": "red",
+                "value": 12960000
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "no data",
+          "unit": "s",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "never scrubbed"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(snapraid_scrub_oldest_age_seconds{job=\"nas-node\"})",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "oldest"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(snapraid_blocks_unscrubbed{job=\"nas-node\"}) / max(snapraid_blocks{job=\"nas-node\"})",
+          "range": false,
+          "instant": true,
+          "refId": "B",
+          "legendFormat": "never scrubbed"
+        }
+      ],
+      "id": 12
+    },
+    {
+      "type": "row",
+      "title": "Capacity",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 12
+      },
+      "panels": [],
+      "id": 13
+    },
+    {
+      "type": "bargauge",
+      "title": "Disk usage",
+      "description": "Each disk's own filesystem. Data disks are meant to run nearly full: mergerfs stops placing new files on a disk once it's under minfreespace (250G ≈ 97.5% here), and per-disk HighDiskUsage is deliberately disabled for them. The parity disk fills to match the largest data disk.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 0,
+        "y": 13
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "valueMode": "color",
+        "namePlacement": "left",
+        "showUnfilled": true,
+        "sizing": "auto",
+        "minVizWidth": 8,
+        "minVizHeight": 16,
+        "maxVizHeight": 300
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.9
+              },
+              {
+                "color": "red",
+                "value": 0.97
+              }
+            ]
+          },
+          "mappings": [],
+          "max": 1,
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "1 - label_replace(node_filesystem_avail_bytes{job=\"nas-node\", mountpoint=~\"/mnt/media-disks/.+\"}, \"disk\", \"$1\", \"mountpoint\", \"/mnt/media-disks/(.+)\") / label_replace(node_filesystem_size_bytes{job=\"nas-node\", mountpoint=~\"/mnt/media-disks/.+\"}, \"disk\", \"$1\", \"mountpoint\", \"/mnt/media-disks/(.+)\")",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "{{disk}}"
+        }
+      ],
+      "id": 14
+    },
+    {
+      "type": "timeseries",
+      "title": "Free space per disk",
+      "description": "Space left on each disk. The dashed line is mergerfs' minfreespace: once a data disk drops below it, mergerfs puts new files on the other disks (category.create=mfs already prefers the emptiest one).",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 6,
+        "y": 13
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "bytes",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [],
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "minfreespace"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "label_replace(node_filesystem_avail_bytes{job=\"nas-node\", mountpoint=~\"/mnt/media-disks/data.+\"}, \"disk\", \"$1\", \"mountpoint\", \"/mnt/media-disks/(.+)\")",
+          "range": true,
+          "instant": false,
+          "refId": "A",
+          "legendFormat": "{{disk}}"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(mergerfs_minfreespace_bytes{job=\"nas-node\"})",
+          "range": true,
+          "instant": false,
+          "refId": "B",
+          "legendFormat": "minfreespace"
+        }
+      ],
+      "id": 15
+    },
+    {
+      "type": "timeseries",
+      "title": "Parity fit",
+      "description": "Single parity has to be at least as big as the fullest data disk. 'parity capacity' is what SnapRAID says the parity disk can hold; if 'largest data disk' climbs past it, sync fails with 'parity overflow'. minfreespace on the data disks is what keeps the two apart.",
+      "gridPos": {
+        "h": 8,
+        "w": 6,
+        "x": 14,
+        "y": 13
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "bytes",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [],
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "parity capacity"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(node_filesystem_size_bytes{job=\"nas-node\", mountpoint=~\"/mnt/media-disks/data.+\"} - node_filesystem_avail_bytes{job=\"nas-node\", mountpoint=~\"/mnt/media-disks/data.+\"})",
+          "range": true,
+          "instant": false,
+          "refId": "A",
+          "legendFormat": "largest data disk"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(snapraid_parity_bytes{job=\"nas-node\"})",
+          "range": true,
+          "instant": false,
+          "refId": "B",
+          "legendFormat": "parity file"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(snapraid_parity_max_bytes{job=\"nas-node\"})",
+          "range": true,
+          "instant": false,
+          "refId": "C",
+          "legendFormat": "parity capacity"
+        }
+      ],
+      "id": 16
+    },
+    {
+      "type": "stat",
+      "title": "Pool space",
+      "description": "The pooled view mergerfs reports for /mnt/hdd-pool/media (all data disks, parity not counted). MediaPoolHighUsage alerts at 90%.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 13
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "vertical",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.85
+              },
+              {
+                "color": "red",
+                "value": 0.9
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "no data",
+          "unit": "percentunit",
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "free"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "(node_filesystem_size_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"} - node_filesystem_avail_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}) / node_filesystem_size_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "used"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "node_filesystem_avail_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}",
+          "range": false,
+          "instant": true,
+          "refId": "B",
+          "legendFormat": "free"
+        }
+      ],
+      "id": 17
+    },
+    {
+      "type": "stat",
+      "title": "Time until 90%",
+      "description": "Straight-line projection of the last 7 days of pool growth to the 90% alert line. Meaningless while the post-migration copy-back is still filling the pool.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 17
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 2592000
+              },
+              {
+                "color": "green",
+                "value": 7776000
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": {
+                  "index": 0,
+                  "text": "not growing",
+                  "color": "green"
+                },
+                "0": {
+                  "index": 1,
+                  "text": "over 90% now",
+                  "color": "red"
+                }
+              }
+            }
+          ],
+          "noValue": "no data",
+          "unit": "s",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "clamp_min(node_filesystem_size_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"} * 0.9 - (node_filesystem_size_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"} - node_filesystem_avail_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}), 0) / (deriv((node_filesystem_size_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"} - node_filesystem_avail_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"})[7d:1h]) > 0) or (node_filesystem_size_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"} * 0 - 1)",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "media"
+        }
+      ],
+      "id": 18
+    },
+    {
+      "type": "row",
+      "title": "Disks",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 21
+      },
+      "panels": [],
+      "id": 19
+    },
+    {
+      "type": "table",
+      "title": "Media disks",
+      "description": "One row per SnapRAID disk. Mounted/Readable come from the storage-metrics collector (the same sentinel check the sync and scrub jobs refuse to run without). Files is SnapRAID's count from the last `snapraid status`, so it's blank until the initial sync. SMART columns match Disks & SMART; a rising Pending/uncorr. count on a data disk is the cue to run `snapraid -d <disk> scrub` or replace it before a second disk fails, since single parity only covers one.",
+      "gridPos": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 22
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": "",
+          "countRows": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Disk",
+            "desc": false
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false,
+            "filterable": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "index": 0,
+                  "text": "–"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Disk"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Role"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 65
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Drive"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Model"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 200
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Serial"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Mounted"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "1": {
+                        "index": 0,
+                        "text": "yes",
+                        "color": "green"
+                      },
+                      "0": {
+                        "index": 1,
+                        "text": "NO",
+                        "color": "red"
+                      }
+                    }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "nan",
+                      "result": {
+                        "index": 0,
+                        "text": "–"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 80
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Readable"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "1": {
+                        "index": 0,
+                        "text": "yes",
+                        "color": "green"
+                      },
+                      "0": {
+                        "index": 1,
+                        "text": "NO",
+                        "color": "red"
+                      }
+                    }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "nan",
+                      "result": {
+                        "index": 0,
+                        "text": "–"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.width",
+                "value": 85
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Size"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Used"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.9
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.97
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Files"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SMART"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "1": {
+                        "index": 0,
+                        "text": "PASSED",
+                        "color": "green"
+                      },
+                      "0": {
+                        "index": 1,
+                        "text": "FAILED",
+                        "color": "red"
+                      }
+                    }
+                  },
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "nan",
+                      "result": {
+                        "index": 0,
+                        "text": "–"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Temp"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "celsius"
+              },
+              {
+                "id": "custom.width",
+                "value": 70
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 45
+                    },
+                    {
+                      "color": "red",
+                      "value": 55
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Powered on"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Realloc"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 75
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pending/uncorr."
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 115
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CRC errors"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 85
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device, member, role) (homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"})",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device, model_name, serial_number) (smartctl_device{job=\"nas-smartctl\"} and on (device) homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"})",
+          "range": false,
+          "instant": true,
+          "refId": "B",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (homelab_media_disk_mounted{job=\"nas-node\"}) or (max by (device) (homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}) * NaN)",
+          "range": false,
+          "instant": true,
+          "refId": "C",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (homelab_media_disk_readable{job=\"nas-node\"}) or (max by (device) (homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}) * NaN)",
+          "range": false,
+          "instant": true,
+          "refId": "D",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (label_replace(node_filesystem_size_bytes{job=\"nas-node\", mountpoint=~\"/mnt/media-disks/.+\"}, \"device\", \"$1\", \"device\", \"/dev/([a-z]+)[0-9]+\")) or (max by (device) (homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}) * NaN)",
+          "range": false,
+          "instant": true,
+          "refId": "E",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (label_replace(1 - node_filesystem_avail_bytes{job=\"nas-node\", mountpoint=~\"/mnt/media-disks/.+\"} / node_filesystem_size_bytes{job=\"nas-node\", mountpoint=~\"/mnt/media-disks/.+\"}, \"device\", \"$1\", \"device\", \"/dev/([a-z]+)[0-9]+\")) or (max by (device) (homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}) * NaN)",
+          "range": false,
+          "instant": true,
+          "refId": "F",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (label_replace(snapraid_disk_files{job=\"nas-node\"}, \"member\", \"$1\", \"disk\", \"(.+)\") * on (member) group_left (device) homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}) or (max by (device) (homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}) * NaN)",
+          "range": false,
+          "instant": true,
+          "refId": "G",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (smartctl_device_smart_status{job=\"nas-smartctl\"} and on (device) homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}) or (max by (device) (homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}) * NaN)",
+          "range": false,
+          "instant": true,
+          "refId": "H",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (smartctl_device_temperature{job=\"nas-smartctl\", temperature_type=\"current\"} and on (device) homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}) or (max by (device) (homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}) * NaN)",
+          "range": false,
+          "instant": true,
+          "refId": "I",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (smartctl_device_power_on_seconds{job=\"nas-smartctl\"} and on (device) homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}) or (max by (device) (homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}) * NaN)",
+          "range": false,
+          "instant": true,
+          "refId": "J",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (smartctl_device_attribute{job=\"nas-smartctl\", attribute_name=\"Reallocated_Sector_Ct\", attribute_value_type=\"raw\"} and on (device) homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}) or (max by (device) (homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}) * NaN)",
+          "range": false,
+          "instant": true,
+          "refId": "K",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) ((max by (device) (smartctl_device_attribute{job=\"nas-smartctl\", attribute_name=\"Current_Pending_Sector\", attribute_value_type=\"raw\"}) + max by (device) (smartctl_device_attribute{job=\"nas-smartctl\", attribute_name=\"Offline_Uncorrectable\", attribute_value_type=\"raw\"})) and on (device) homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}) or (max by (device) (homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}) * NaN)",
+          "range": false,
+          "instant": true,
+          "refId": "L",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (smartctl_device_attribute{job=\"nas-smartctl\", attribute_name=\"UDMA_CRC_Error_Count\", attribute_value_type=\"raw\"} and on (device) homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}) or (max by (device) (homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}) * NaN)",
+          "range": false,
+          "instant": true,
+          "refId": "M",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value #A": true,
+              "Value #B": true
+            },
+            "indexByName": {
+              "member": 0,
+              "role": 1,
+              "device": 2,
+              "model_name": 3,
+              "serial_number": 4,
+              "Value #C": 5,
+              "Value #D": 6,
+              "Value #E": 7,
+              "Value #F": 8,
+              "Value #G": 9,
+              "Value #H": 10,
+              "Value #I": 11,
+              "Value #J": 12,
+              "Value #K": 13,
+              "Value #L": 14,
+              "Value #M": 15
+            },
+            "renameByName": {
+              "member": "Disk",
+              "role": "Role",
+              "device": "Drive",
+              "model_name": "Model",
+              "serial_number": "Serial",
+              "Value #C": "Mounted",
+              "Value #D": "Readable",
+              "Value #E": "Size",
+              "Value #F": "Used",
+              "Value #G": "Files",
+              "Value #H": "SMART",
+              "Value #I": "Temp",
+              "Value #J": "Powered on",
+              "Value #K": "Realloc",
+              "Value #L": "Pending/uncorr.",
+              "Value #M": "CRC errors"
+            },
+            "includeByName": {}
+          }
+        }
+      ],
+      "links": [
+        {
+          "title": "Disks & SMART",
+          "url": "/d/nas-disks?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "id": 20
+    },
+    {
+      "type": "row",
+      "title": "Activity",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 28
+      },
+      "panels": [],
+      "id": 21
+    },
+    {
+      "type": "timeseries",
+      "title": "Read throughput",
+      "description": "Bytes read from each media disk. A sync reads every data disk that changed; a scrub reads all of them plus parity at full speed for a few hours.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 29
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "Bps",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [],
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "rate(node_disk_read_bytes_total{job=\"nas-node\"}[$__rate_interval]) * on (device) group_left (member) homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}",
+          "range": true,
+          "instant": false,
+          "refId": "A",
+          "legendFormat": "{{member}} ({{device}})"
+        }
+      ],
+      "id": 22
+    },
+    {
+      "type": "timeseries",
+      "title": "Write throughput",
+      "description": "Bytes written to each media disk. New media lands on the data disk with the most free space; parity is written only by sync.",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 29
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "Bps",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [],
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "rate(node_disk_written_bytes_total{job=\"nas-node\"}[$__rate_interval]) * on (device) group_left (member) homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}",
+          "range": true,
+          "instant": false,
+          "refId": "A",
+          "legendFormat": "{{member}} ({{device}})"
+        }
+      ],
+      "id": 23
+    },
+    {
+      "type": "timeseries",
+      "title": "Busy",
+      "description": "Share of time each disk had I/O in flight. 100% for hours during a scrub is expected; 100% outside sync/scrub windows means something is thrashing a single disk (mergerfs doesn't stripe, so one busy disk can't borrow throughput from the others).",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 37
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "percentunit",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [],
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "rate(node_disk_io_time_seconds_total{job=\"nas-node\"}[$__rate_interval]) * on (device) group_left (member) homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}",
+          "range": true,
+          "instant": false,
+          "refId": "A",
+          "legendFormat": "{{member}} ({{device}})"
+        }
+      ],
+      "id": 24
+    },
+    {
+      "type": "timeseries",
+      "title": "IOPS",
+      "description": "Reads + writes completed per second.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 37
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "unit": "iops",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [],
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "(rate(node_disk_reads_completed_total{job=\"nas-node\"}[$__rate_interval]) + rate(node_disk_writes_completed_total{job=\"nas-node\"}[$__rate_interval])) * on (device) group_left (member) homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}",
+          "range": true,
+          "instant": false,
+          "refId": "A",
+          "legendFormat": "{{member}} ({{device}})"
+        }
+      ],
+      "id": 25
+    },
+    {
+      "type": "timeseries",
+      "title": "Temperature",
+      "description": "Current drive temperature from SMART. SmartDriveHighTemp alerts above 55°C; long scrubs are when these disks run hottest.",
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 37
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "unit": "celsius",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 45
+              },
+              {
+                "color": "red",
+                "value": 55
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "smartctl_device_temperature{job=\"nas-smartctl\", temperature_type=\"current\"} * on (device) group_left (member) homelab_disk_pool_info{job=\"nas-node\", pool=\"media\"}",
+          "range": true,
+          "instant": false,
+          "refId": "A",
+          "legendFormat": "{{member}} ({{device}})"
+        }
+      ],
+      "id": 26
+    },
+    {
+      "type": "row",
+      "title": "SnapRAID jobs",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 45
+      },
+      "panels": [],
+      "id": 27
+    },
+    {
+      "type": "state-timeline",
+      "title": "Sync & scrub timeline",
+      "description": "When the sync and scrub units were running (blue) or sitting failed (red), from systemd unit state. A sync with nothing to do finishes inside one scrape and doesn't show up.",
+      "gridPos": {
+        "h": 6,
+        "w": 12,
+        "x": 0,
+        "y": 46
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "never",
+        "alignValue": "left",
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 85
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "idle",
+                  "color": "rgba(128, 128, 128, 0.18)"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "running",
+                  "color": "blue"
+                },
+                "2": {
+                  "index": 2,
+                  "text": "failed",
+                  "color": "red"
+                },
+                "3": {
+                  "index": 3,
+                  "text": "failed",
+                  "color": "red"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (unit) (label_replace(node_systemd_unit_state{job=\"nas-node\", name=~\"homelab-snapraid-(sync|scrub)[.]service\", state=~\"activating|active\"}, \"unit\", \"$1\", \"name\", \"homelab-(.+)[.]service\")) + 2 * max by (unit) (label_replace(node_systemd_unit_state{job=\"nas-node\", name=~\"homelab-snapraid-(sync|scrub)[.]service\", state=\"failed\"}, \"unit\", \"$1\", \"name\", \"homelab-(.+)[.]service\"))",
+          "range": true,
+          "instant": false,
+          "refId": "A",
+          "legendFormat": "{{unit}}"
+        }
+      ],
+      "id": 28
+    },
+    {
+      "type": "table",
+      "title": "Last runs",
+      "description": "Outcome of the most recent sync and scrub, written by each unit's ExecStopPost hook. Empty until each has run once after this was deployed.",
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 12,
+        "y": 46
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": "",
+          "countRows": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Job",
+            "desc": false
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false,
+            "filterable": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "index": 0,
+                  "text": "–"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Job"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Finished"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeFromNow"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Last success"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeFromNow"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Result"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "1": {
+                        "index": 0,
+                        "text": "OK",
+                        "color": "green"
+                      },
+                      "0": {
+                        "index": 1,
+                        "text": "FAILED",
+                        "color": "red"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Took"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (task) (snapraid_job_last_run_timestamp_seconds{job=\"nas-node\"}) * 1000",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (task) (snapraid_job_last_result_success{job=\"nas-node\"})",
+          "range": false,
+          "instant": true,
+          "refId": "B",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (task) (snapraid_job_last_duration_seconds{job=\"nas-node\"})",
+          "range": false,
+          "instant": true,
+          "refId": "C",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (task) (snapraid_job_last_success_timestamp_seconds{job=\"nas-node\"}) * 1000",
+          "range": false,
+          "instant": true,
+          "refId": "D",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "task": 0,
+              "Value #B": 1,
+              "Value #A": 2,
+              "Value #C": 3,
+              "Value #D": 4
+            },
+            "renameByName": {
+              "task": "Job",
+              "Value #A": "Finished",
+              "Value #B": "Result",
+              "Value #C": "Took",
+              "Value #D": "Last success"
+            },
+            "includeByName": {}
+          }
+        }
+      ],
+      "id": 29
+    },
+    {
+      "type": "stat",
+      "title": "Collector",
+      "description": "Age of the storage-metrics textfile (homelab-storage-metrics.timer, every 15 minutes). Busy = the last run skipped `snapraid status`/`diff` because a sync, scrub or manual snapraid run held the lock, so parity panels keep their previous values until it finishes.",
+      "gridPos": {
+        "h": 6,
+        "w": 4,
+        "x": 20,
+        "y": 46
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "vertical",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1800
+              },
+              {
+                "color": "red",
+                "value": 3600
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "no data",
+          "unit": "s",
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "snapraid"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "index": 0,
+                        "text": "idle",
+                        "color": "green"
+                      },
+                      "1": {
+                        "index": 1,
+                        "text": "busy",
+                        "color": "blue"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "time() - max(homelab_storage_metrics_last_run_timestamp_seconds{job=\"nas-node\"})",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "age"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(snapraid_lock_busy{job=\"nas-node\"})",
+          "range": false,
+          "instant": true,
+          "refId": "B",
+          "legendFormat": "snapraid"
+        }
+      ],
+      "id": 30
+    },
+    {
+      "type": "logs",
+      "title": "Run history",
+      "description": "systemd's record of each sync and scrub (start, finish or failure, and the 'Consumed …' summary), plus the jobs' own output: the diff guard's removed/updated counts and SnapRAID's messages.",
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 0,
+        "y": 52
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^(homelab-snapraid-(sync|scrub)[.]service: (Consumed|Failed with result|Main process exited)|(Starting|Started|Finished|Failed to start) (Guarded daily SnapRAID parity sync|Weekly SnapRAID bitrot scrub))`",
+          "queryType": "range",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{job=\"syslog\", host=\"nas\", app=~\"homelab-snapraid-(sync|scrub)-start\"}",
+          "queryType": "range",
+          "refId": "B"
+        }
+      ],
+      "id": 31
+    },
+    {
+      "type": "logs",
+      "title": "Pool events",
+      "description": "mergerfs' own log, fsck of the media disks at boot, and Discord alerts that mention SnapRAID or the media pool. Quiet is good.",
+      "gridPos": {
+        "h": 10,
+        "w": 12,
+        "x": 12,
+        "y": 52
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "options": {
+        "showTime": true,
+        "showLabels": false,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{job=\"syslog\", host=\"nas\", app=~\"mergerfs|systemd-fsck\"}",
+          "queryType": "range",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{job=\"syslog\", host=\"nas\", app=\"homelab-notify\"} |~ `(?i)snapraid|media`",
+          "queryType": "range",
+          "refId": "B"
+        }
+      ],
+      "id": 32
+    }
+  ],
+  "fiscalYearStartMonth": null,
+  "id": null,
+  "liveNow": null,
+  "weekStart": null
+}
