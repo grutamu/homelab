@@ -85,9 +85,17 @@ in
     openssh.authorizedKeys.keys = config.users.users.admin.openssh.authorizedKeys.keys;
   };
 
-  # The T3 Code runtime (~/.t3/runtime/versions/*/t3) is a prebuilt glibc
-  # binary expecting /lib64/ld-linux-x86-64.so.2, and updates itself in place.
+  # The T3 Code runtime (~/.t3/runtime/versions/*/t3) and Antigravity CLI
+  # (~/.local/bin/agy) are prebuilt glibc binaries expecting
+  # /lib64/ld-linux-x86-64.so.2, and update themselves in place.
   programs.nix-ld.enable = true;
+
+  # Expose ~/.local/bin (t3, agy launchers) in both login shells and systemd
+  # user units (t3code.service).
+  environment.localBinInPath = true;
+  environment.etc."environment.d/90-local-bin.conf".text = ''
+    PATH="$HOME/.local/bin:$PATH"
+  '';
 
   # ── Docker + NVIDIA ───────────────────────────────────────────────────────
   # Not homelab.docker: that module is docker-01's (it claims UID 1000 for a
@@ -123,7 +131,12 @@ in
 
   environment.systemPackages = with pkgs; [
     btop
+    fd
+    gh
+    # Required by T3 Code's Antigravity provider and general JS/TS dev work.
+    nodejs
     nvtopPackages.nvidia
+    ripgrep
     rsync
     zstd
     # club-3090's scripts (settings.sh, qengine-up.sh, launch.sh, ...) shell
