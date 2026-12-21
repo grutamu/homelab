@@ -31,6 +31,7 @@ Docker Compose configurations for the self-hosted homelab (`grutamu/homelab`). E
 | [Blackbox Exporter](https://github.com/prometheus/blackbox_exporter) | HTTP/TCP/ICMP probes for service reachability and TLS cert expiry |
 | [Loki](https://grafana.com/oss/loki/) | Log aggregation — 30-day retention, queryable from Grafana |
 | [Alloy](https://grafana.com/oss/alloy-opentelemetry-collector/) | Ships container logs, host journald, and network syslog (port 1514) to Loki — see [docs/runbooks/logging.md](../docs/runbooks/logging.md) |
+| [ai-ops](./ai-ops/) | gpu-host LLM helpers: AI triage follow-ups for Alertmanager alerts, plus daily Loki error and AdGuard/UniFi network digests to Discord (advisory only) |
 
 ### Media
 | Service | Description |

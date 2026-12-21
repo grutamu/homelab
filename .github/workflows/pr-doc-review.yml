@@ -1,0 +1,84 @@
+name: PR AI Doc Review
+
+# Advisory doc-staleness / comment-drift check for human PRs, on the local
+# gpu-host model (the Renovate reviewer covers renovate[bot] PRs).
+#
+# Same trust model as renovate-review.yml:
+# - Triggered by `workflow_run` after Validate succeeds, so it runs with the
+#   workflow and script from `main`, never from the PR branch — a PR cannot
+#   change what reviews it.
+# - Same-repo PRs only (never forks).
+# - Reads the PR diff and docs through the API as data; executes nothing from
+#   the PR.
+# - Writes one upserted PR comment. It is not a required check, applies no
+#   labels, and cannot approve or merge.
+#
+# Opt out per PR with the `skip-ai-review` label. Turn off entirely by setting
+# repo variable PR_AI_DOC_REVIEW=false.
+on:
+  workflow_run:
+    workflows: ["Validate"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "PR number to review"
+        required: true
+        type: string
+      dry_run:
+        description: "Dry run (job summary only, no PR comment)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  pull-requests: write  # upsert the review comment
+  issues: write         # PR comments go through the issues API
+
+concurrency:
+  group: pr-doc-review-${{ github.event.workflow_run.head_branch || inputs.pr_number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: >-
+      vars.PR_AI_DOC_REVIEW != 'false' && (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event.workflow_run.event == 'pull_request' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          github.event.workflow_run.actor.login != 'renovate[bot]'
+        )
+      )
+    runs-on: [self-hosted, docker01]
+    timeout-minutes: 6
+    steps:
+      - name: Checkout trusted main branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: main
+
+      - name: Run AI doc review
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          LLM_BASE_URL: ${{ vars.GPU_HOST_LLM_URL || 'http://100.123.167.70:8090' }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number || inputs.pr_number }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          ARGS=()
+          if [ -n "$PR_NUMBER" ]; then
+            ARGS+=(--pr "$PR_NUMBER")
+          elif [ -n "$HEAD_BRANCH" ]; then
+            ARGS+=(--head-branch "$HEAD_BRANCH")
+          else
+            echo "No PR number or head branch available; skipping."
+            exit 0
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          python3 .github/scripts/review-pr-docs.py "${ARGS[@]}"

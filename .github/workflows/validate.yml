@@ -415,6 +415,17 @@ jobs:
             exit 1
           fi
 
+      # ai-ops is stdlib-only Python; its deterministic parts (log templating,
+      # baselines, DNS anomaly rules, evidence verification) have offline tests.
+      - name: Test ai-ops
+        run: |
+          BASE="origin/${{ github.base_ref }}"
+          if git diff --quiet "$BASE"...HEAD -- docker/ai-ops/; then
+            echo "No ai-ops changes."
+            exit 0
+          fi
+          cd docker/ai-ops && python3 -m unittest discover -s tests -v
+
       - name: Validate Alertmanager config
         run: |
           BASE="origin/${{ github.base_ref }}"
