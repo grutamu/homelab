@@ -276,8 +276,23 @@ services back:
 make deploy-gpu-host
 ssh root@gpu-host 'passwd zbardwell'   # console login, for when Tailscale is down
 ssh root@gpu-host 'runuser -u zbardwell -- env XDG_RUNTIME_DIR=/run/user/1000 sh -c "systemctl --user daemon-reload && systemctl --user restart t3code"'
-ssh zbardwell@gpu-host '~/qengine-up.sh up -d'   # re-pulls ghcr.io/bpx03/qengine by digest
+ssh zbardwell@gpu-host 'bash ~/qengine-up.sh up -d'   # re-pulls ghcr.io/bpx03/qengine by digest
 ```
+
+`qengine-up.sh` starts with `#!/bin/bash`, which does not exist on NixOS
+(only `/bin/sh` and `/usr/bin/env`), so call it through `bash` — or change
+its shebang to `#!/usr/bin/env bash` like the rest of club-3090's scripts.
+
+The restore tar does not carry the parent directories `~/.config`,
+`~/.local` and `~/.cache`, so they come back owned by root; hand them back:
+
+```bash
+ssh root@gpu-host 'cd /home/zbardwell && chown zbardwell: .cache .local .local/share .config .config/systemd .config/systemd/user .config/systemd/user/default.target.wants'
+```
+
+nas pulling from / pushing to gpu-host's LAN address directly is ~5× faster
+than relaying through the workstation over Tailscale (~100 vs ~20 MB/s);
+a throwaway key on nas in root's `~/.ssh/authorized_keys` on gpu-host does it.
 
 ## 4. Verify
 
