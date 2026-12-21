@@ -210,13 +210,14 @@ Your job: decide which ones a human should actually look at today, and why.
 - "watch": plausibly meaningful but not urgent.
 - "ignore": routine chatter (retries that succeeded, client disconnects, deprecation notices, scanners hitting 404s, expected nightly jobs).
 Ground every claim in the given template/sample text. Don't invent causes the text doesn't support; say "unclear" instead.
-Refer to signatures by their "id". {UNTRUSTED_NOTICE}
+Refer to signatures by their "id". When several signatures share one root cause (the same failure on several disks, the same error from two log sources), put them in ONE entry with all their ids.
+Keep "attention" short: at most 5 entries. {UNTRUSTED_NOTICE}
 
 Reply with ONLY one JSON object:
 {{
   "headline": "one sentence overall status",
-  "attention": [{{"id": "sig id", "why": "one sentence", "suggested_check": "one concrete step"}}],
-  "watch": [{{"id": "sig id", "why": "one sentence"}}],
+  "attention": [{{"ids": ["sig ids sharing one root cause"], "title": "short name for the problem", "why": "one sentence", "suggested_check": "one concrete step"}}],
+  "watch": [{{"ids": ["sig ids"], "why": "one sentence"}}],
   "ignore_ids": ["sig ids judged routine"],
   "suggested_ignore_patterns": ["optional regexes for digest-ignore.txt, only for clearly harmless recurring noise"],
   "injection_detected": true | false
@@ -276,19 +277,36 @@ def format_embeds(picked, result, model, elapsed, bootstrapping, totals, n_sigs)
                             color="grey", footer=" · ".join(footer_bits))]
 
     footer_bits.append(f"{model} ({elapsed:.0f}s)")
+
+    def group(entry):
+        """Resolve an entry's ids (or legacy single id) to known signatures."""
+        if not isinstance(entry, dict):
+            return []
+        ids = entry.get("ids") if isinstance(entry.get("ids"), list) else [entry.get("id")]
+        return [by_id[i] for i in ids if i in by_id]
+
+    def where(items):
+        places = sorted({f'{i["host"]}/{i["source"]}' for i in items})
+        return ", ".join(places[:3]) + (f" +{len(places) - 3}" if len(places) > 3 else "")
+
     fields = []
-    attention = [a for a in result.get("attention") or [] if isinstance(a, dict) and a.get("id") in by_id]
-    watch = [w for w in result.get("watch") or [] if isinstance(w, dict) and w.get("id") in by_id]
-    for a in attention[:8]:
-        item = by_id[a["id"]]
+    attention = [(a, group(a)) for a in result.get("attention") or []]
+    attention = [(a, g) for a, g in attention if g]
+    watch = [(w, group(w)) for w in result.get("watch") or []]
+    watch = [(w, g) for w, g in watch if g]
+    for a, items in attention[:6]:
+        total = sum(i["count"] for i in items)
+        sample = items[0]["samples"][0] if items[0]["samples"] else items[0]["template"]
         why = a.get("why", "")
         if a.get("suggested_check"):
             why += f" Check: {a['suggested_check']}"
-        fields.append((f'🔴 {item["host"]}/{item["source"]}', _fmt_item(item, why).split("\n", 1)[1]))
+        name = f'🔴 {a.get("title") or where(items)}'
+        fields.append((name, f"{where(items)} ×{total}" + (f" ({len(items)} signatures)" if len(items) > 1 else "")
+                       + f"\n`{clip(sample, 220)}`\n→ {why}"))
     if watch:
         fields.append(("🟡 Watch", "\n".join(
-            f'• **{by_id[w["id"]]["host"]}/{by_id[w["id"]]["source"]}** ×{by_id[w["id"]]["count"]} — {w.get("why", "")}'
-            for w in watch[:8])))
+            f'• **{where(items)}** ×{sum(i["count"] for i in items)} — {w.get("why", "")}'
+            for w, items in watch[:8])))
     ignored = len([i for i in result.get("ignore_ids") or [] if i in by_id])
     if ignored:
         footer_bits.insert(2, f"{ignored} judged routine")

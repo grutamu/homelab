@@ -52,6 +52,10 @@ UNIFI_HOST = env("UNIFI_HOST")
 UNIFI_USER = env("UNIFI_USERNAME")
 UNIFI_PASS = env("UNIFI_PASSWORD")
 UNIFI_SITE = env("UNIFI_SITE", "default")
+# Same default as unifi-mcp (UNIFI_VERIFY_SSL=false): the UDM serves a
+# self-signed cert. Set "true" with a trusted cert, or UNIFI_CA_FILE to pin it.
+UNIFI_VERIFY_SSL = env("UNIFI_VERIFY_SSL", "false").lower() == "true"
+UNIFI_CA_FILE = env("UNIFI_CA_FILE")
 
 # Second-level labels under which the registrable domain is one label deeper.
 _MULTI_TLD = {"co", "com", "net", "org", "gov", "ac", "edu", "ne", "or"}
@@ -67,7 +71,7 @@ def base_domain(name):
 
 
 def load_allowlist():
-    """digest-allowlist.json: {"clients": [...], "domains": [...]} (regexes)."""
+    """dns-allowlist.json: {"clients": [...], "domains": [...]} (regexes)."""
     path = Path(env("AI_OPS_DNS_ALLOWLIST_FILE", "/app/dns-allowlist.json"))
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
@@ -149,7 +153,12 @@ def fetch_unifi_clients():
         return None
     base = UNIFI_HOST if UNIFI_HOST.startswith("http") else f"https://{UNIFI_HOST}"
     base = base.rstrip("/")
-    ctx = ssl._create_unverified_context()  # noqa: S323 — UDM self-signed cert on the LAN
+    if UNIFI_CA_FILE:
+        ctx = ssl.create_default_context(cafile=UNIFI_CA_FILE)
+    elif UNIFI_VERIFY_SSL:
+        ctx = ssl.create_default_context()
+    else:
+        ctx = ssl._create_unverified_context()  # noqa: S323 — see UNIFI_VERIFY_SSL
     jar = CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar),
                                          urllib.request.HTTPSHandler(context=ctx))

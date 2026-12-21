@@ -81,3 +81,7 @@ and the AdGuard and UniFi credentials from the `mcp-servers` item. Both are
 used read-only (AdGuard query log; UniFi client lists), but both accounts are
 admin-level because neither product has scoped read-only tokens. A UniFi
 **View Only** local admin would be a good swap.
+
+The UniFi login skips TLS verification by default, as `unifi-mcp` does, because
+the UDM serves a self-signed certificate. To verify it, set `UNIFI_CA_FILE`
+(mount the UDM's certificate) or `UNIFI_VERIFY_SSL=true`.
