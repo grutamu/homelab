@@ -18,11 +18,22 @@ The model is a 35B MoE with ~3B active parameters: quick and good at grounded
 summarising, weaker at finding a needle in 50k raw lines. So:
 
 - **Log digest.** Loki gives exact per-stream counts. Up to 3000 lines per
-  stream are sampled and collapsed into templates (timestamps, numbers, IPs,
-  UUIDs, hex, paths → placeholders; quoted messages kept). Each
-  `(host, source, template)` signature is compared with its own 7-day history
-  in `/state`. Only the top ~35 **new** or **≥3× spiked** signatures go to the
-  model, with two sample lines each.
+  stream are sampled and collapsed into templates (timestamps, numbers,
+  durations, IPs, UUIDs, hex, paths, disk names → placeholders; quoted
+  messages kept). Signatures are keyed by `(host, template)`: a line shipped
+  twice (container stdout + syslog) or the same message about three disks is
+  one signature, counted once, with the streams and disks listed. Each is
+  compared with its own 7-day history in `/state`, and the **new**, **≥3×
+  spiked** and no-history candidates get an 8-day per-day count straight from
+  Loki, so "has this been here all week at this rate?" is answered even when
+  `/state` is empty or the host only recently started shipping logs. The top
+  ~35 go to the model with that trend, when they were last seen, and two
+  sample lines each.
+- **Log digest guardrails.** A 🔴 entry needs a verbatim quote from its own
+  signatures and a named consequence of waiting a day; an entry that is
+  essentially signatures unchanged for ≥2 days is shown under 🟡 Watch with
+  "unchanged for Nd". The digest reports what changed; long-standing problems
+  stay visible in Watch, and Prometheus alerts stay the paging channel.
 - **Network digest.** Every anomaly is a fixed statistical rule (see
   `aiops/dns_digest.py`). The model is told most items are benign CDN /
   telemetry / IoT noise and must cite the specific detail behind any
@@ -50,13 +61,17 @@ at 3 alerts per notification group and 20 per hour.
 ## Tuning
 
 - `digest-ignore.txt`: regexes for log lines that should never appear in the
-  digest. The digest suggests candidates; review before adding.
+  digest. The digest suggests candidates; review before adding. Prefer
+  pairing an ignore with a Prometheus alert on the underlying metric (as the
+  SMART error-log lines are paired with `SmartErrorLogGrew`).
 - `dns-allowlist.json`: client and domain regexes to exclude from the network
   digest.
 - Environment (compose): `AI_OPS_LOG_DIGEST_AT` / `AI_OPS_DNS_DIGEST_AT`
   (`HH:MM` local, or `off`), `LLM_MODEL` to pin a model instead of taking the
   first one in `/v1/models`, `AI_OPS_ENRICH_MAX_PER_HOUR`,
-  `AI_OPS_DIGEST_SAMPLE_PER_STREAM`.
+  `AI_OPS_DIGEST_SAMPLE_PER_STREAM`, `AI_OPS_DIGEST_TREND_CANDIDATES` (Loki
+  trend lookups per run, default 50) and `AI_OPS_DIGEST_TREND_BUDGET_S`
+  (time cap for them, default 180).
 
 Both tuning files are baked into the image, so a change deploys like any other
 stack change.

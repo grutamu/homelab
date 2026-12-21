@@ -248,6 +248,21 @@ def save_state(name, data):
     os.replace(tmp, path)
 
 
+_WS = re.compile(r"\s+")
+
+
+def verify_evidence(evidence, log_lines):
+    """Split model 'evidence' into quotes that really are in the logs and ones that aren't."""
+    haystack = _WS.sub(" ", "\n".join(log_lines)).lower()
+    kept, dropped = [], []
+    for item in evidence or []:
+        if not isinstance(item, str) or not item.strip():
+            continue
+        needle = _WS.sub(" ", item.strip()).lower()
+        (kept if len(needle) >= 8 and needle in haystack else dropped).append(item.strip())
+    return kept, dropped
+
+
 def short_hash(*parts):
     return hashlib.sha1("\x1f".join(parts).encode("utf-8")).hexdigest()[:10]
 
