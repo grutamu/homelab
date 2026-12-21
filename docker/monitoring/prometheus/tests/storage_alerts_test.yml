@@ -121,6 +121,64 @@ tests:
               summary: "NAS exporter unreachable (nas-smartctl)"
               description: "Prometheus cannot scrape 192.168.99.10:9633 (nas-smartctl) for >=5m."
 
+  # sdb carries a constant historic error log (as on nas today) and must stay
+  # quiet; sdc gains one entry and one pending sector at 7h. The alerts fire
+  # while the 6h-ago value is lower, then resolve without intervention.
+  - interval: 1h
+    name: SMART error log and sector counters alert on growth only
+    input_series:
+      - series: 'smartctl_device_error_log_count{device="sdb",error_log_type="summary",host="nas",job="nas-smartctl",instance="192.168.99.10:9633"}'
+        values: '4+0x13'
+      - series: 'smartctl_device_error_log_count{device="sdc",error_log_type="summary",host="nas",job="nas-smartctl",instance="192.168.99.10:9633"}'
+        values: '1+0x6 2+0x6'
+      - series: 'smartctl_device_attribute{device="sdb",attribute_name="Reallocated_Sector_Ct",attribute_value_type="raw",host="nas",job="nas-smartctl",instance="192.168.99.10:9633"}'
+        values: '3+0x13'
+      - series: 'smartctl_device_attribute{device="sdc",attribute_name="Current_Pending_Sector",attribute_value_type="raw",host="nas",job="nas-smartctl",instance="192.168.99.10:9633"}'
+        values: '0+0x6 1+0x6'
+      # Normalized values move for reasons unrelated to errors; only raw counts.
+      - series: 'smartctl_device_attribute{device="sdc",attribute_name="UDMA_CRC_Error_Count",attribute_value_type="value",host="nas",job="nas-smartctl",instance="192.168.99.10:9633"}'
+        values: '100+0x6 200+0x6'
+    alert_rule_test:
+      - eval_time: 6h
+        alertname: SmartErrorLogGrew
+        exp_alerts: []
+      - eval_time: 6h
+        alertname: SmartDiskErrorCountersIncreased
+        exp_alerts: []
+      - eval_time: 8h
+        alertname: SmartErrorLogGrew
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              device: sdc
+              error_log_type: summary
+              host: nas
+              job: nas-smartctl
+              instance: 192.168.99.10:9633
+            exp_annotations:
+              summary: "New SMART error log entry (/dev/sdc on nas)"
+              description: "/dev/sdc on nas logged a new ATA error (error log now has 2 entries). Check `smartctl -l error /dev/sdc` for the power-on hour of the newest entry, and the reallocated/pending counters."
+      - eval_time: 8h
+        alertname: SmartDiskErrorCountersIncreased
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              device: sdc
+              attribute_name: Current_Pending_Sector
+              attribute_value_type: raw
+              host: nas
+              job: nas-smartctl
+              instance: 192.168.99.10:9633
+            exp_annotations:
+              summary: "SMART Current_Pending_Sector increased (/dev/sdc on nas)"
+              description: "Current_Pending_Sector on /dev/sdc (nas) rose to 1 within 6h. Reallocated/pending/uncorrectable growth points at the media; UDMA_CRC growth points at the cable or backplane. Check `smartctl -a /dev/sdc` and `zpool status -v`."
+      - eval_time: 13h
+        alertname: SmartErrorLogGrew
+        exp_alerts: []
+      - eval_time: 13h
+        alertname: SmartDiskErrorCountersIncreased
+        exp_alerts: []
+
   - interval: 1m
     name: healthy mergerfs media pool stays quiet while high usage and missing mount fire
     input_series:

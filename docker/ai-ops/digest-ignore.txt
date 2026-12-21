@@ -6,3 +6,22 @@
 # Examples (uncomment / adapt):
 # level=warn .*deprecated
 # tailscaled: logtail: upload succeeded after \d+ failures?
+
+# smartctl exit bit 6 (64) alone: "the device error log contains records".
+# The log is lifetime history (on nas: entries from years ago), and
+# smartctl_exporter / Scrutiny repeat it on every scan (~2k lines/day per
+# disk). Growth in the error log or in the sector/CRC counters is alerted by
+# Prometheus instead (SmartErrorLogGrew, SmartDiskErrorCountersIncreased in
+# docker/monitoring/prometheus/rules/storage_alerts.yml). Any other exit
+# status, including 64 combined with another bit, still reaches the digest.
+msg="The device error log contains records of errors"
+msg="S\.M\.A\.R\.T\. output reading" err="exit status 64"
+msg="smartctl detected an error log with errors"
+msg="smartctl returned an error code \(64\) while processing
+
+# tailscaled shipping its OWN diagnostics to Tailscale's log service (logtail,
+# not Loki). 429s from their backend are retried automatically, and the
+# "succeeded after N failures" line is the retry working. Every tailnet host
+# logs these; they say nothing about the homelab.
+logtail: upload: log upload of \d+ bytes (?:not-)?compressed failed 429: rate limited on overloaded service
+logtail: upload succeeded after \d+ failures?

@@ -76,6 +76,32 @@ def prom_like_loki_counts(line_regex, rng, at_s):
     return out
 
 
+def loki_daily_counts(selector, line_regexes, days, end_s):
+    """Lines per 24h in selector matching every regex in line_regexes, oldest first.
+
+    Returns days+1 counts: the last one is the 24h ending at end_s (rounded
+    down to the hour), the ones before it are the preceding days. One metric
+    range query, so it reaches back past the digest's own /state into Loki's
+    retention.
+
+    The step is 1h, not 1d, on purpose: Loki aligns range-query steps to
+    multiples of the step since the epoch, so a 1d step lands on UTC midnight
+    (plus a partial point after `end`) instead of on the digest's window.
+    Starting and ending on whole hours makes both alignments agree.
+    """
+    anchor = int(end_s // 3600 * 3600)
+    filters = "".join(f" |~ `{r}`" for r in line_regexes)
+    query = f"sum(count_over_time({selector}{filters} [24h]))"
+    params = {"query": query, "start": (anchor - days * 86400) * NS,
+              "end": anchor * NS, "step": "3600s"}
+    data = get_json(LOKI_URL, "/loki/api/v1/query_range", params, timeout=60)
+    at = {}
+    for r in data.get("data", {}).get("result", []):
+        for t, v in r.get("values", []):
+            at[int(round(float(t)))] = int(float(v))
+    return [at.get(anchor - k * 86400, 0) for k in range(days, -1, -1)]
+
+
 def prom_query(expr, at=None):
     params = {"query": expr}
     if at is not None:
