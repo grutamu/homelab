@@ -2,7 +2,7 @@ name: immich
 services:
   immich-server:
     container_name: immich_server
-    image: ghcr.io/immich-app/immich-server:v3.4.3
+    image: ghcr.io/immich-app/immich-server:v4.0.1
     user: 1000:1000
     devices:
       - /dev/dri:/dev/dri
@@ -46,7 +46,7 @@ services:
     # Upstream did not publish a v3.4.2-openvino tag; v3.4.1-openvino is the
     # latest published OpenVINO build (what `release-openvino` resolves to) and
     # is API-compatible with immich-server v3.4.2.
-    image: ghcr.io/immich-app/immich-machine-learning:v3.4.3-openvino
+    image: ghcr.io/immich-app/immich-machine-learning:v4.0.1-openvino
     device_cgroup_rules:
       - 'c 189:* rmw'
     devices:
