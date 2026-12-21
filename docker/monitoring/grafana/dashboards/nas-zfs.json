@@ -680,7 +680,390 @@
       ]
     },
     {
-      "id": 3,
+      "type": "table",
+      "title": "Devices",
+      "description": "Every leaf device in the selected pools with zpool status' own READ/WRITE/CKSUM counters (collected every 15 minutes by the nas storage-metrics collector). Nonzero counters mean ZFS caught and repaired something: run `zpool status -v` on nas, then `zpool clear` once the cause is understood. The SnapRAID media disks aren't ZFS and live on the Media pool dashboard.",
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": "",
+          "countRows": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Pool",
+            "desc": false
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false,
+            "filterable": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "index": 0,
+                  "text": "–"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pool"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Vdev"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Drive"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Model"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 230
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Serial"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 170
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "State"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "ONLINE": {
+                        "index": 0,
+                        "color": "green"
+                      },
+                      "AVAIL": {
+                        "index": 1,
+                        "color": "green"
+                      }
+                    }
+                  },
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": ".+",
+                      "result": {
+                        "index": 2,
+                        "color": "red"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Read errors"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Write errors"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Checksum errors"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device, pool, member) (homelab_zfs_device_online{job=\"nas-node\", pool=~\"$pool\"})",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device, state) (homelab_zfs_device_online{job=\"nas-node\", pool=~\"$pool\"})",
+          "range": false,
+          "instant": true,
+          "refId": "B",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device, model_name, serial_number) (smartctl_device{job=\"nas-smartctl\"} and on (device) homelab_zfs_device_online{job=\"nas-node\", pool=~\"$pool\"})",
+          "range": false,
+          "instant": true,
+          "refId": "C",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (homelab_zfs_device_errors{job=\"nas-node\", pool=~\"$pool\", type=\"read\"})",
+          "range": false,
+          "instant": true,
+          "refId": "D",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (homelab_zfs_device_errors{job=\"nas-node\", pool=~\"$pool\", type=\"write\"})",
+          "range": false,
+          "instant": true,
+          "refId": "E",
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (homelab_zfs_device_errors{job=\"nas-node\", pool=~\"$pool\", type=\"checksum\"})",
+          "range": false,
+          "instant": true,
+          "refId": "F",
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value #A": true,
+              "Value #B": true,
+              "Value #C": true
+            },
+            "indexByName": {
+              "pool": 0,
+              "member": 1,
+              "device": 2,
+              "model_name": 3,
+              "serial_number": 4,
+              "state": 5,
+              "Value #D": 6,
+              "Value #E": 7,
+              "Value #F": 8
+            },
+            "renameByName": {
+              "pool": "Pool",
+              "member": "Vdev",
+              "device": "Drive",
+              "model_name": "Model",
+              "serial_number": "Serial",
+              "state": "State",
+              "Value #D": "Read errors",
+              "Value #E": "Write errors",
+              "Value #F": "Checksum errors"
+            },
+            "includeByName": {}
+          }
+        }
+      ],
+      "links": [
+        {
+          "title": "Disks & SMART",
+          "url": "/d/nas-disks?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "id": 3
+    },
+    {
+      "id": 4,
       "type": "timeseries",
       "title": "Allocated over time",
       "description": "Raw allocation. Dashed lines: 80% planning line and the 85% ZfsPoolHighUsage alert.",
@@ -688,7 +1071,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 6
+        "y": 13
       },
       "datasource": {
         "type": "prometheus",
@@ -770,7 +1153,7 @@
       ]
     },
     {
-      "id": 4,
+      "id": 5,
       "type": "timeseries",
       "title": "Free space",
       "description": "Raw free space next to what `zfs list` says is available. On RAIDZ the raw figure includes the parity that new data will need, so available is the number to plan with.",
@@ -778,7 +1161,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 6
+        "y": 13
       },
       "datasource": {
         "type": "prometheus",
@@ -857,7 +1240,7 @@
       ]
     },
     {
-      "id": 5,
+      "id": 6,
       "type": "stat",
       "title": "Time until 85%",
       "description": "Straight-line projection of the last 7 days of raw allocation growth to the 85% alert line. 'Not growing' means the 7-day trend is flat or shrinking. Noisy until nas has a week of history.",
@@ -865,7 +1248,7 @@
         "h": 8,
         "w": 4,
         "x": 16,
-        "y": 6
+        "y": 13
       },
       "datasource": {
         "type": "prometheus",
@@ -946,7 +1329,7 @@
       ]
     },
     {
-      "id": 6,
+      "id": 7,
       "type": "timeseries",
       "title": "Fragmentation",
       "description": "Free-space fragmentation (zpool FRAG): how chopped up the remaining free space is, not file fragmentation. It climbs as a pool fills and makes new writes slower, especially on HDDs.",
@@ -954,7 +1337,7 @@
         "h": 8,
         "w": 4,
         "x": 20,
-        "y": 6
+        "y": 13
       },
       "datasource": {
         "type": "prometheus",
@@ -1020,7 +1403,7 @@
       ]
     },
     {
-      "id": 7,
+      "id": 8,
       "type": "row",
       "title": "Datasets",
       "collapsed": false,
@@ -1028,12 +1411,12 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 14
+        "y": 21
       },
       "panels": []
     },
     {
-      "id": 8,
+      "id": 9,
       "type": "table",
       "title": "Datasets",
       "description": "Every dataset zfs_exporter sees. Used = the dataset plus its snapshots and children. Live data = the dataset alone. Snapshots + children is the difference, which is pure snapshot space for datasets with no children. Compression = logicalused ÷ used. Written since snapshot = data changed since the dataset's newest snapshot (all of it if there are none). TrueNAS's leftover ix-* datasets are hidden by default; toggle them above.",
@@ -1041,7 +1424,7 @@
         "h": 12,
         "w": 24,
         "x": 0,
-        "y": 15
+        "y": 22
       },
       "datasource": {
         "type": "prometheus",
@@ -1386,7 +1769,7 @@
       ]
     },
     {
-      "id": 9,
+      "id": 10,
       "type": "table",
       "title": "Live data growth (time range)",
       "description": "Datasets whose live data (usedbydataset) grew the most over the selected time range. Data deleted but still held by snapshots isn't counted here; see the panel to the right.",
@@ -1394,7 +1777,7 @@
         "h": 10,
         "w": 8,
         "x": 0,
-        "y": 27
+        "y": 34
       },
       "datasource": {
         "type": "prometheus",
@@ -1510,7 +1893,7 @@
       ]
     },
     {
-      "id": 10,
+      "id": 11,
       "type": "table",
       "title": "Snapshot & child growth (time range)",
       "description": "Growth of Used minus Live data over the time range. For a dataset without children this is pure snapshot space: files deleted since a snapshot that the snapshot still holds. A steady climb means a snapshot is pinning churn, such as rotated recordings or backups, and the pool keeps filling until that snapshot is destroyed. Parents also include their children's growth. Pool roots are left out.",
@@ -1518,7 +1901,7 @@
         "h": 10,
         "w": 8,
         "x": 8,
-        "y": 27
+        "y": 34
       },
       "datasource": {
         "type": "prometheus",
@@ -1634,7 +2017,7 @@
       ]
     },
     {
-      "id": 11,
+      "id": 12,
       "type": "timeseries",
       "title": "Live data over time",
       "description": "Datasets holding more than 10 GiB, on a log scale so big and small ones both stay readable.",
@@ -1642,7 +2025,7 @@
         "h": 10,
         "w": 8,
         "x": 16,
-        "y": 27
+        "y": 34
       },
       "datasource": {
         "type": "prometheus",
@@ -1710,7 +2093,7 @@
       ]
     },
     {
-      "id": 12,
+      "id": 13,
       "type": "row",
       "title": "Dataset I/O",
       "collapsed": false,
@@ -1718,12 +2101,12 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 37
+        "y": 44
       },
       "panels": []
     },
     {
-      "id": 13,
+      "id": 14,
       "type": "timeseries",
       "title": "Reads by dataset",
       "description": "Logical bytes read per dataset, including reads answered from ARC.",
@@ -1731,7 +2114,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 38
+        "y": 45
       },
       "datasource": {
         "type": "prometheus",
@@ -1795,7 +2178,7 @@
       ]
     },
     {
-      "id": 14,
+      "id": 15,
       "type": "timeseries",
       "title": "Writes by dataset",
       "description": "Logical bytes written per dataset.",
@@ -1803,7 +2186,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 38
+        "y": 45
       },
       "datasource": {
         "type": "prometheus",
@@ -1867,7 +2250,7 @@
       ]
     },
     {
-      "id": 15,
+      "id": 16,
       "type": "timeseries",
       "title": "Operations by dataset",
       "description": "Read plus write operations per second per dataset.",
@@ -1875,7 +2258,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 38
+        "y": 45
       },
       "datasource": {
         "type": "prometheus",
@@ -1939,7 +2322,7 @@
       ]
     },
     {
-      "id": 16,
+      "id": 17,
       "type": "row",
       "title": "ARC",
       "collapsed": false,
@@ -1947,12 +2330,12 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 46
+        "y": 53
       },
       "panels": []
     },
     {
-      "id": 17,
+      "id": 18,
       "type": "timeseries",
       "title": "ARC size",
       "description": "The ARC fills spare RAM with cached blocks and shrinks when the kernel needs memory. Target is where ZFS is currently steering it; max is its ceiling.",
@@ -1960,7 +2343,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 47
+        "y": 54
       },
       "datasource": {
         "type": "prometheus",
@@ -2107,7 +2490,7 @@
       ]
     },
     {
-      "id": 18,
+      "id": 19,
       "type": "timeseries",
       "title": "ARC hit ratio",
       "description": "Share of reads answered from RAM. Demand = reads something asked for; prefetch = ZFS reading ahead on its own. Streaming media and offsite syncs read data once, so dips during them are normal.",
@@ -2115,7 +2498,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 47
+        "y": 54
       },
       "datasource": {
         "type": "prometheus",
@@ -2217,7 +2600,7 @@
       ]
     },
     {
-      "id": 19,
+      "id": 20,
       "type": "timeseries",
       "title": "ARC contents",
       "description": "What the ARC is holding: file data versus metadata and ZFS's own bookkeeping.",
@@ -2225,7 +2608,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 47
+        "y": 54
       },
       "datasource": {
         "type": "prometheus",
@@ -2323,7 +2706,7 @@
       ]
     },
     {
-      "id": 20,
+      "id": 21,
       "type": "row",
       "title": "Write path",
       "collapsed": false,
@@ -2331,12 +2714,12 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 55
+        "y": 62
       },
       "panels": []
     },
     {
-      "id": 21,
+      "id": 22,
       "type": "timeseries",
       "title": "Write throttle",
       "description": "Transactions ZFS delayed or held back. All zero is normal. Writes arriving faster than the pool can flush them make ZFS throttle the writers, and that's when clients see stalls. 'pool suspended' means I/O to a pool stopped entirely.",
@@ -2344,7 +2727,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 56
+        "y": 63
       },
       "datasource": {
         "type": "prometheus",
@@ -2468,7 +2851,7 @@
       ]
     },
     {
-      "id": 22,
+      "id": 23,
       "type": "timeseries",
       "title": "Sync writes by dataset",
       "description": "ZIL commits: fsync-style writes that must reach stable storage before returning. The NFS exports use sync, so NFS client writes land here. nas has no separate log device (the SLOG counters are zero), so these commits are written to the pool's own vdevs.",
@@ -2476,7 +2859,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 56
+        "y": 63
       },
       "datasource": {
         "type": "prometheus",

@@ -116,6 +116,12 @@ in
       description = "Per-disk sentinel file created on each formatted disk and read to verify live filesystem health.";
     };
 
+    lockFile = lib.mkOption {
+      type = lib.types.str;
+      default = "/run/homelab-snapraid.lock";
+      description = "flock(1) file serialising the sync/scrub jobs with the metrics collector (each runs snapraid, which refuses to start while another instance holds its own lock).";
+    };
+
     dataMountPoints = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       readOnly = true;
@@ -261,6 +267,10 @@ in
       };
       script = ''
         set -euo pipefail
+        # Wait for the metrics collector's status/diff to finish instead of
+        # failing on SnapRAID's own "lock file already in use" error.
+        exec 9>${lib.escapeShellArg cfg.lockFile}
+        ${pkgs.util-linux}/bin/flock 9
         ${mountCheckScript}
 
         # Refuse to run an unattended initial sync before the operator builds
@@ -340,6 +350,10 @@ in
       };
       script = ''
         set -euo pipefail
+        # Wait for the metrics collector's status/diff to finish instead of
+        # failing on SnapRAID's own "lock file already in use" error.
+        exec 9>${lib.escapeShellArg cfg.lockFile}
+        ${pkgs.util-linux}/bin/flock 9
         ${mountCheckScript}
 
         if [[ ! -s /var/snapraid.content ]]; then
