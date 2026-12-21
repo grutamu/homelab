@@ -43,6 +43,7 @@ in
       "nvidia-x11"
       "nvidia-persistenced"
       "nvidia-settings"
+      "claude-code" # default.nix: Claude Code CLI, pointed at cliproxy
     ];
   hardware.graphics.enable = true;
 
