@@ -136,7 +136,7 @@ run_test "Core services active (smbd, wsdd, avahi, nfs, zed, smartd, tailscale, 
   done
 '
 
-run_test "Timers active (sanoid, zfs-scrub, zfs-trim, scrutiny-collector, snapraid, 4x rclone)" on_nas '
+run_test "Timers active (sanoid, zfs-scrub, zfs-trim, scrutiny-collector, snapraid, storage-metrics, 4x rclone)" on_nas '
   for t in \
     sanoid.timer \
     zfs-scrub.timer \
@@ -144,6 +144,7 @@ run_test "Timers active (sanoid, zfs-scrub, zfs-trim, scrutiny-collector, snapra
     scrutiny-collector.timer \
     homelab-snapraid-sync.timer \
     homelab-snapraid-scrub.timer \
+    homelab-storage-metrics.timer \
     rclone-sync-ssd-chame.timer \
     rclone-sync-hdd-chame.timer \
     rclone-sync-ssd-b2.timer \
@@ -213,6 +214,17 @@ run_test "NUT client reads live status from rack-ups and homelab-notify is prese
   ups_status=$(upsc rack-ups@192.168.99.204:3493 ups.status)
   grep -qE "OL|OB" <<< "$ups_status"
   command -v homelab-notify >/dev/null
+'
+
+run_test "Storage metrics collector publishes pool membership, media disk and mergerfs metrics" on_nas '
+  systemctl start homelab-storage-metrics.service
+  m=$(curl -sf -m 10 http://127.0.0.1:9100/metrics)
+  for pool in hdd-pool ssd-pool media; do
+    grep -q "^homelab_disk_pool_info{.*pool=\"$pool\"" <<< "$m" || { echo "no homelab_disk_pool_info for $pool" >&2; exit 1; }
+  done
+  grep -q "^mergerfs_mounted{.*} 1$" <<< "$m" || { echo "mergerfs_mounted is not 1" >&2; exit 1; }
+  if grep -q "^homelab_media_disk_readable{.*} 0$" <<< "$m"; then echo "a media disk is unreadable" >&2; exit 1; fi
+  if grep -q "^node_textfile_scrape_error 1$" <<< "$m"; then echo "node_exporter failed to parse a textfile" >&2; exit 1; fi
 '
 
 run_test "Prometheus node (9100), ZFS (9134), and smartctl (9633) exporters serve metrics on VLAN 99" on_pve "

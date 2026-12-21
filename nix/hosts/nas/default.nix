@@ -106,6 +106,10 @@
 
     snapshots.enable = true;
 
+    # Textfile metrics behind the nas · Media pool dashboard and the
+    # pool/role columns on nas · Disks & SMART.
+    metrics.enable = true;
+
     backups = {
       enable = true;
       rcloneConfigFile = config.sops.templates."rclone.conf".path;

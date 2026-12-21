@@ -1,7 +1,7 @@
 {
   "uid": "nas-overview",
   "title": "nas · Overview",
-  "description": "nas (NixOS ZFS storage VM 105 on pve-01, 192.168.99.10) at a glance: pool and drive health, whether offsite syncs, snapshots and scrubs are running, capacity, and what the box is busy with. Metrics come from node_exporter :9100, zfs_exporter :9134 and smartctl_exporter :9633 (jobs nas-*); job runs and ZFS/SMART events come from the nas VM's syslog in Loki. The links at the top open the detail dashboards.",
+  "description": "nas (NixOS ZFS storage VM 105 on pve-01, 192.168.99.10) at a glance: pool and drive health (ZFS hdd-pool and ssd-pool plus the SnapRAID + mergerfs media pool), whether offsite syncs, snapshots and scrubs are running, capacity, and what the box is busy with. Metrics come from node_exporter :9100, zfs_exporter :9134 and smartctl_exporter :9633 (jobs nas-*); job runs and ZFS/SMART events come from the nas VM's syslog in Loki. The links at the top open the detail dashboards.",
   "tags": [
     "nas",
     "storage",
@@ -57,7 +57,7 @@
         "hide": false,
         "iconColor": "blue",
         "name": "Sync & scrub runs",
-        "expr": "{job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^((Starting|Started|Finished|Failed to start) ((Daily|Weekly) rclone sync|ZFS pools scrubbing)|zfs-scrub[.]service: (Deactivated successfully|Failed with result))`",
+        "expr": "{job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^((Starting|Started|Finished|Failed to start) ((Daily|Weekly) rclone sync|ZFS pools scrubbing|Guarded daily SnapRAID parity sync|Weekly SnapRAID bitrot scrub)|(zfs-scrub|homelab-snapraid-(sync|scrub))[.]service: (Deactivated successfully|Failed with result))`",
         "instant": false,
         "titleFormat": "",
         "textFormat": "",
@@ -101,7 +101,7 @@
       "id": 2,
       "type": "stat",
       "title": "Pool health",
-      "description": "ZFS pool state from zfs_exporter. Anything but ONLINE means a vdev is missing or faulted: run `zpool status -x` on nas. Same signal as the ZfsPoolUnhealthy alert.",
+      "description": "ZFS pool state from zfs_exporter. Anything but ONLINE means a vdev is missing or faulted: run `zpool status -x` on nas. Same signal as the ZfsPoolUnhealthy alert. The media row is the SnapRAID + mergerfs pool, not ZFS: FAULTED = not mounted, DEGRADED = a disk unreadable or a branch missing (see Media pool).",
       "gridPos": {
         "h": 4,
         "w": 4,
@@ -206,6 +206,17 @@
           "instant": true,
           "legendFormat": "{{pool}}",
           "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "clamp_max(2 * (1 - (count(node_filesystem_size_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}) or vector(0))) + clamp_max(count(homelab_media_disk_readable{job=\"nas-node\"} == 0) or vector(0), 1) + clamp_max((max(mergerfs_branches_expected{job=\"nas-node\"}) - max(mergerfs_branches{job=\"nas-node\"}) > 0) or vector(0), 1), 2)",
+          "range": false,
+          "instant": true,
+          "refId": "B",
+          "legendFormat": "media"
         }
       ]
     },
@@ -213,7 +224,7 @@
       "id": 3,
       "type": "bargauge",
       "title": "Pool allocated",
-      "description": "Raw allocation as `zpool list` reports it, parity included. ZfsPoolHighUsage alerts at 85%. ZFS gets slower as free space runs out, so treat 80% as the planning line.",
+      "description": "Raw allocation as `zpool list` reports it, parity included. ZfsPoolHighUsage alerts at 85%. ZFS gets slower as free space runs out, so treat 80% as the planning line. media is the mergerfs pool's used share of its data disks (parity not counted); MediaPoolHighUsage alerts at 90%.",
       "gridPos": {
         "h": 4,
         "w": 4,
@@ -277,7 +288,36 @@
           },
           "mappings": []
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "media"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.85
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.9
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
       },
       "targets": [
         {
@@ -290,6 +330,17 @@
           "instant": true,
           "legendFormat": "{{pool}}",
           "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "label_replace((node_filesystem_size_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"} - node_filesystem_avail_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}) / node_filesystem_size_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}, \"pool\", \"media\", \"\", \"\")",
+          "range": false,
+          "instant": true,
+          "refId": "B",
+          "legendFormat": "{{pool}}"
         }
       ]
     },
@@ -1170,9 +1221,8 @@
       ]
     },
     {
-      "id": 15,
       "type": "row",
-      "title": "Capacity",
+      "title": "Media pool",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -1180,18 +1230,589 @@
         "x": 0,
         "y": 10
       },
+      "panels": [],
+      "id": 15
+    },
+    {
+      "type": "stat",
+      "title": "Unprotected changes",
+      "description": "Files added, removed or updated since the last SnapRAID sync, from `snapraid diff` (every 15 minutes). Added files aren't covered by parity until tonight's 04:00 sync.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 11
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "sum(snapraid_diff_files{job=\"nas-node\", change=~\"added|removed|updated\"})",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "files"
+        }
+      ],
+      "links": [
+        {
+          "title": "Media pool",
+          "url": "/d/nas-media?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "id": 16
+    },
+    {
+      "type": "stat",
+      "title": "Branches",
+      "description": "Data disks mergerfs is pooling right now, from its .mergerfs control file, against the number configured in media-pool.nix. A missing branch means new files can't land on that disk and files on it are invisible over NFS.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 11
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "no data"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "pooled"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(mergerfs_branches{job=\"nas-node\"})",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "pooled"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(mergerfs_branches_expected{job=\"nas-node\"}) - max(mergerfs_branches{job=\"nas-node\"})",
+          "range": false,
+          "instant": true,
+          "refId": "B",
+          "legendFormat": "missing"
+        }
+      ],
+      "links": [
+        {
+          "title": "Media pool",
+          "url": "/d/nas-media?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "id": 17
+    },
+    {
+      "type": "stat",
+      "title": "Disks",
+      "description": "Parity + data disks. Readable = mounted and its .mergerfs.branch sentinel reads back, which catches an XFS filesystem that shut itself down after I/O errors while still showing as mounted. Missing = the filesystem label doesn't resolve to a block device (drive dropped off the HBA).",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 11
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "no data"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "readable"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "count(homelab_media_disk_readable{job=\"nas-node\"} == 1)",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "readable"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "count(homelab_media_disk_readable{job=\"nas-node\"} == 0) or vector(0)",
+          "range": false,
+          "instant": true,
+          "refId": "B",
+          "legendFormat": "unreadable"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "count(homelab_media_disk_present{job=\"nas-node\"} == 0) or vector(0)",
+          "range": false,
+          "instant": true,
+          "refId": "C",
+          "legendFormat": "missing"
+        }
+      ],
+      "links": [
+        {
+          "title": "Media pool",
+          "url": "/d/nas-media?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "id": 18
+    },
+    {
+      "type": "stat",
+      "title": "Parity",
+      "description": "SnapRAID parity state from `snapraid status` and `snapraid diff`, refreshed every 15 minutes. 'changes pending' is normal between nightly syncs: files added since the last sync aren't protected yet. 'sync interrupted' means some blocks have no valid parity; the next sync fixes it. 'not built' means the initial `snapraid sync` hasn't been run, so nothing on the media pool is protected.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 11
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "in sync",
+                  "color": "green"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "changes pending",
+                  "color": "blue"
+                },
+                "2": {
+                  "index": 2,
+                  "text": "sync interrupted",
+                  "color": "orange"
+                },
+                "3": {
+                  "index": 3,
+                  "text": "not built",
+                  "color": "orange"
+                }
+              }
+            }
+          ],
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "(3 * (max(snapraid_content_present{job=\"nas-node\"}) == bool 0) > 0) or (2 * (max(snapraid_blocks_unsynced{job=\"nas-node\"}) > bool 0) > 0) or max(snapraid_sync_needed{job=\"nas-node\"})",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "parity"
+        }
+      ],
+      "links": [
+        {
+          "title": "Media pool",
+          "url": "/d/nas-media?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "id": 19
+    },
+    {
+      "type": "stat",
+      "title": "Last sync",
+      "description": "When homelab-snapraid-sync last finished successfully (recorded by its ExecStopPost hook). Runs daily at 04:00 and skips itself when nothing changed, which still counts as success. A run the diff guard aborted shows as failed in the Jobs row below and alerts via Discord.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 11
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "never",
+                  "color": "orange"
+                }
+              }
+            }
+          ],
+          "noValue": "no data",
+          "unit": "dateTimeFromNow"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(snapraid_job_last_success_timestamp_seconds{job=\"nas-node\", task=\"sync\"}) * 1000 or vector(0)",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "sync"
+        }
+      ],
+      "links": [
+        {
+          "title": "Media pool",
+          "url": "/d/nas-media?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "id": 20
+    },
+    {
+      "type": "stat",
+      "title": "Last scrub",
+      "description": "When homelab-snapraid-scrub last finished successfully. Runs Sundays 05:00 and verifies 8% of the array (blocks not checked in 10+ days), so the whole array is re-read about every 12 weeks.",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 11
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "never",
+                  "color": "orange"
+                }
+              }
+            }
+          ],
+          "noValue": "no data",
+          "unit": "dateTimeFromNow"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(snapraid_job_last_success_timestamp_seconds{job=\"nas-node\", task=\"scrub\"}) * 1000 or vector(0)",
+          "range": false,
+          "instant": true,
+          "refId": "A",
+          "legendFormat": "scrub"
+        }
+      ],
+      "links": [
+        {
+          "title": "Media pool",
+          "url": "/d/nas-media?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "id": 21
+    },
+    {
+      "id": 22,
+      "type": "row",
+      "title": "Capacity",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 15
+      },
       "panels": []
     },
     {
-      "id": 16,
+      "id": 23,
       "type": "timeseries",
       "title": "Pool allocated",
-      "description": "Raw allocation over time. Dashed lines: 80% planning line and the 85% alert.",
+      "description": "Raw allocation over time. Dashed lines: 80% planning line and the 85% alert. media is the mergerfs pool's used share of its data disks (parity not counted); MediaPoolHighUsage alerts at 90%.",
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 11
+        "y": 16
       },
       "datasource": {
         "type": "prometheus",
@@ -1263,7 +1884,36 @@
           },
           "mappings": []
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "media"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.85
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.9
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
       },
       "targets": [
         {
@@ -1276,11 +1926,22 @@
           "instant": false,
           "legendFormat": "{{pool}}",
           "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "label_replace((node_filesystem_size_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"} - node_filesystem_avail_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}) / node_filesystem_size_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}, \"pool\", \"media\", \"\", \"\")",
+          "range": true,
+          "instant": false,
+          "refId": "B",
+          "legendFormat": "{{pool}}"
         }
       ]
     },
     {
-      "id": 17,
+      "id": 24,
       "type": "bargauge",
       "title": "Space by dataset",
       "description": "The 8 datasets holding the most live data (usedbydataset). Snapshots and child datasets are excluded, so nothing is counted twice; snapshot space per dataset is in the Datasets table on ZFS & Capacity.",
@@ -1288,7 +1949,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 11
+        "y": 16
       },
       "datasource": {
         "type": "prometheus",
@@ -1355,7 +2016,7 @@
       ]
     },
     {
-      "id": 18,
+      "id": 25,
       "type": "row",
       "title": "Activity",
       "collapsed": false,
@@ -1363,12 +2024,12 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 19
+        "y": 24
       },
       "panels": []
     },
     {
-      "id": 19,
+      "id": 26,
       "type": "timeseries",
       "title": "ZFS throughput",
       "description": "Logical bytes read and written through ZFS, summed over each pool's datasets: what clients and local jobs asked for, including reads answered from ARC. Writes are drawn below zero. Physical per-disk I/O is on Disks & SMART.",
@@ -1376,7 +2037,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 20
+        "y": 25
       },
       "datasource": {
         "type": "prometheus",
@@ -1455,7 +2116,7 @@
       ]
     },
     {
-      "id": 20,
+      "id": 27,
       "type": "timeseries",
       "title": "Network",
       "description": "ens18 is the VLAN 99 NIC and carries everything, including tailscale0's encrypted traffic (the offsite sync to nas-01), so don't add the two. There's no SMB exporter, so SMB load only shows up here.",
@@ -1463,7 +2124,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 20
+        "y": 25
       },
       "datasource": {
         "type": "prometheus",
@@ -1542,7 +2203,7 @@
       ]
     },
     {
-      "id": 21,
+      "id": 28,
       "type": "timeseries",
       "title": "NFS operations",
       "description": "NFSv4 operations per second by type, leaving out compound plumbing such as PutFH. Clients are on VLAN 99: docker-01, pve-01 and friends.",
@@ -1550,7 +2211,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 28
+        "y": 33
       },
       "datasource": {
         "type": "prometheus",
@@ -1614,7 +2275,7 @@
       ]
     },
     {
-      "id": 22,
+      "id": 29,
       "type": "timeseries",
       "title": "NFS throughput",
       "description": "Bytes NFS clients read from and wrote to nas. Writes are drawn below zero.",
@@ -1622,7 +2283,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 28
+        "y": 33
       },
       "datasource": {
         "type": "prometheus",
@@ -1701,7 +2362,7 @@
       ]
     },
     {
-      "id": 23,
+      "id": 30,
       "type": "row",
       "title": "System",
       "collapsed": false,
@@ -1709,12 +2370,12 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 36
+        "y": 41
       },
       "panels": []
     },
     {
-      "id": 24,
+      "id": 31,
       "type": "timeseries",
       "title": "CPU by mode",
       "description": "Share of all vCPUs by mode. iowait climbs during scrubs and big syncs; softirq is mostly network receive work. Divided by the total of all modes rather than the CPU count, so a missed scrape doesn't show up as a fake spike.",
@@ -1722,7 +2383,7 @@
         "h": 8,
         "w": 6,
         "x": 0,
-        "y": 37
+        "y": 42
       },
       "datasource": {
         "type": "prometheus",
@@ -1787,7 +2448,7 @@
       ]
     },
     {
-      "id": 25,
+      "id": 32,
       "type": "timeseries",
       "title": "Busy by core",
       "description": "On this VM almost all network receive work (softirq) lands on cpu0. If cpu0 sits near 100% while the others idle during a big transfer, the network path is CPU-bound, not the disks.",
@@ -1795,7 +2456,7 @@
         "h": 8,
         "w": 6,
         "x": 6,
-        "y": 37
+        "y": 42
       },
       "datasource": {
         "type": "prometheus",
@@ -1861,7 +2522,7 @@
       ]
     },
     {
-      "id": 26,
+      "id": 33,
       "type": "timeseries",
       "title": "Memory",
       "description": "The ARC is ZFS's read cache. Linux counts it as used memory even though ZFS hands it back under pressure, so it gets its own band (HighMemoryLoad subtracts it too). The three bands add up to total RAM.",
@@ -1869,7 +2530,7 @@
         "h": 8,
         "w": 6,
         "x": 12,
-        "y": 37
+        "y": 42
       },
       "datasource": {
         "type": "prometheus",
@@ -2004,7 +2665,7 @@
       ]
     },
     {
-      "id": 27,
+      "id": 34,
       "type": "timeseries",
       "title": "Pressure",
       "description": "Linux pressure stall information: the share of time tasks were stuck waiting. 'some' = at least one task waiting, 'full' = every runnable task waiting. io pressure is expected during scrubs and syncs; sustained io pressure outside them means the disks are the bottleneck.",
@@ -2012,7 +2673,7 @@
         "h": 8,
         "w": 6,
         "x": 18,
-        "y": 37
+        "y": 42
       },
       "datasource": {
         "type": "prometheus",
@@ -2121,7 +2782,7 @@
       ]
     },
     {
-      "id": 28,
+      "id": 35,
       "type": "row",
       "title": "Events",
       "collapsed": false,
@@ -2129,20 +2790,20 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 45
+        "y": 50
       },
       "panels": []
     },
     {
-      "id": 29,
+      "id": 36,
       "type": "logs",
       "title": "Storage events",
-      "description": "ZFS events from ZED (without the history_event line every snapshot create/destroy logs), smartd findings (without its routine temperature-attribute changes), UPS events, alerts nas sent to Discord via homelab-notify, and failed systemd units. Quiet is good.",
+      "description": "ZFS events from ZED (without the history_event line every snapshot create/destroy logs), smartd findings (without its routine temperature-attribute changes), UPS events, mergerfs messages, alerts nas sent to Discord via homelab-notify, and failed systemd units. Quiet is good.",
       "gridPos": {
         "h": 9,
         "w": 24,
         "x": 0,
-        "y": 46
+        "y": 51
       },
       "datasource": {
         "type": "loki",
@@ -2164,7 +2825,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{job=\"syslog\", host=\"nas\", app=~\"zed|smartd|homelab-notify|upsmon\"} != `class=history_event` !~ `(Temperature_Celsius|Airflow_Temperature_Cel) changed`",
+          "expr": "{job=\"syslog\", host=\"nas\", app=~\"zed|smartd|homelab-notify|upsmon|mergerfs\"} != `class=history_event` !~ `(Temperature_Celsius|Airflow_Temperature_Cel) changed`",
           "queryType": "range",
           "refId": "A"
         },
