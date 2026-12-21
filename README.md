@@ -39,7 +39,7 @@ Unified homelab monorepo for `pve-01.calzone.zone` using **OpenTofu** (Proxmox V
 │   ├── adguard.tf              # VM 108 (AdGuard Home DNS)
 │   └── games.tf                # VM 109 (CubeCoders AMP game server host)
 ├── nix/
-│   ├── modules/common/         # Shared base OS, Discord alerts, Prometheus exporters, NUT client
+│   ├── modules/common/         # Shared base OS, Discord alerts, auto-upgrades, Prometheus exporters, NUT client
 │   ├── modules/storage/        # ZFS, SMB/NFS shares, Sanoid, rclone backups, Scrutiny
 │   ├── modules/docker/         # Docker Engine, Intel Arc GPU, docker/deploy.sh plumbing
 │   ├── modules/amp/            # CubeCoders AMP (ampinstmgr .deb, nix-ld, Docker, nginx/ACME)
@@ -69,6 +69,13 @@ Unified homelab monorepo for `pve-01.calzone.zone` using **OpenTofu** (Proxmox V
 3. **OpenTofu Remote State & Encryption (Cloudflare R2):**
    - State is stored remotely in Cloudflare R2 bucket `homelab-iac-tofu-state` (`proxmox/terraform.tfstate`) with native S3 lockfile (`use_lockfile = true`), independent of the homelab/NAS.
    - OpenTofu native AES-GCM client-side state & plan encryption is enforced in `tofu/versions.tf` using `TF_VAR_state_passphrase` from `secrets/tofu.yaml`, alongside the bucket-scoped R2 S3 endpoint and credentials (`AWS_ENDPOINT_URL_S3` / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`).
+
+## Automated OS Updates
+
+- **Flake updates:** Renovate's `nix` manager (`lockFileMaintenance` in `renovate.json`) opens one PR on the 1st of each month to refresh `flake.lock` (`nixos-26.11`, `disko`, `sops-nix`). `.github/workflows/validate.yml` evaluates all NixOS host configurations on every PR touching `flake.nix`, `flake.lock`, or `nix/`, and Renovate auto-merges the PR via GitHub once `validate` and `lint` pass (skipping the Docker AI review workflow).
+- **Host rollout:** Every host enables `homelab.autoUpgrade` (`nix/modules/common/autoupgrade.nix`), which runs `nixos-rebuild` against the pinned `github:grutamu/homelab/main#<host>` flake on a staggered Wednesday morning schedule (`America/Chicago`) with Discord `OnFailure` alerts:
+  - `adguard` `04:00` → `tailscale-home` `04:15` → `games` `04:30` → `nas` `04:45` → `docker-01` `05:00` (auto-reboot within `04:00–05:30` only when kernel/initrd/modules change)
+  - `gpu-host` `05:15` (`allowReboot = false` to avoid surprising reboots on the Windows dual-boot / inference box; `persistent = true` catches up next time it boots into NixOS)
 
 ## Common Commands
 

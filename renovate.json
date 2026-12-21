@@ -13,13 +13,25 @@
   "labels": ["renovate"],
   "automerge": false,
   "description": [
-    "All Renovate PRs go through .github/workflows/renovate-review.yml for AI risk",
-    "triage, which handles guarded squash auto-merge on eligible LOW-risk patch/minor",
-    "updates. rebaseWhen=conflicted avoids force-push churn across disjoint stacks",
-    "whenever another Renovate PR merges to main."
+    "Docker Compose Renovate PRs go through .github/workflows/renovate-review.yml",
+    "for AI risk triage, which handles guarded squash auto-merge on eligible",
+    "LOW-risk patch/minor updates. Monthly Nix flake.lock updates use GitHub",
+    "auto-merge directly once NixOS evaluation passes in validate.yml (skipping",
+    "AI review). rebaseWhen=conflicted avoids force-push churn across disjoint",
+    "stacks whenever another Renovate PR merges to main."
   ],
   "rebaseWhen": "conflicted",
-  "enabledManagers": ["docker-compose", "dockerfile"],
+  "enabledManagers": ["docker-compose", "dockerfile", "nix"],
+  "nix": {
+    "enabled": true
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on the first day of the month"],
+    "automerge": true,
+    "automergeType": "pr",
+    "platformAutomerge": true
+  },
   "docker-compose": {
     "managerFilePatterns": [
       "/^docker\\/[^/]+\\/docker-compose\\.ya?ml$/"
@@ -112,7 +124,8 @@
       "groupName": "cliproxyapi stack"
     },
     {
-      "description": "Never open digest-only PRs — upstream image rebuilds create constant churn with no version change. All images are pinned to real tags.",
+      "description": "Never open digest-only Docker PRs — upstream image rebuilds create constant churn with no version change. All images are pinned to real tags.",
+      "matchDatasources": ["docker"],
       "matchUpdateTypes": ["digest"],
       "enabled": false
     },

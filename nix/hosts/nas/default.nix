@@ -114,4 +114,12 @@
       apiEndpoint = "http://192.168.99.41:8080";
     };
   };
+
+  # Runs Wednesday 04:45 — clear of daily 00:00/02:00 ChaMe syncs and Sunday
+  # Backblaze B2 backups, and 15 minutes ahead of docker-01 (NFS client).
+  homelab.autoUpgrade = {
+    enable = true;
+    dates = "Wed *-*-* 04:45:00";
+    allowReboot = true;
+  };
 }

@@ -126,4 +126,10 @@
     user = "observer";
     passwordFile = config.sops.secrets.nut_observer_password.path;
   };
+
+  homelab.autoUpgrade = {
+    enable = true;
+    dates = "Wed *-*-* 04:15:00";
+    allowReboot = true;
+  };
 }

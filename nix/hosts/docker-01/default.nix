@@ -111,4 +111,12 @@ in
       opConnectEnvFile = config.sops.templates."op-connect.env".path;
     };
   };
+
+  # Runs after nas (04:45) so NFS mounts are back before any reboot;
+  # dockerd live-restore keeps containers running across userspace-only bumps.
+  homelab.autoUpgrade = {
+    enable = true;
+    dates = "Wed *-*-* 05:00:00";
+    allowReboot = true;
+  };
 }

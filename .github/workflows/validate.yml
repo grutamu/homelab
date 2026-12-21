@@ -426,6 +426,35 @@ jobs:
           fi
           cd docker/ai-ops && python3 -m unittest discover -s tests -v
 
+      - name: Check if NixOS flake files changed
+        id: nix-changes
+        run: |
+          BASE="origin/${{ github.base_ref }}"
+          if git diff --quiet "$BASE"...HEAD -- flake.nix flake.lock nix/; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Nix
+        if: steps.nix-changes.outputs.changed == 'true'
+        uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Evaluate NixOS host configurations
+        if: steps.nix-changes.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          HOSTS=$(nix eval --json .#nixosConfigurations --apply builtins.attrNames | jq -r '.[]')
+          for host in $HOSTS; do
+            printf "Evaluating %s... " "$host"
+            nix eval --raw ".#nixosConfigurations.$host.config.system.build.toplevel.drvPath"
+            echo
+          done
+
       - name: Validate Alertmanager config
         run: |
           BASE="origin/${{ github.base_ref }}"
