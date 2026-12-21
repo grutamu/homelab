@@ -41,6 +41,32 @@ groups:
       summary: "Drive temperature high (/dev/{{ $labels.device }} on {{ $labels.host }})"
       description: "/dev/{{ $labels.device }} on {{ $labels.host }} is at {{ $value }}C (> 55C)."
 
+  # The ATA error log is lifetime history: sdb/sdj on nas carry entries from
+  # years ago, so a non-zero count is normal and the ai-ops log digest ignores
+  # smartctl's "error log contains records" lines (docker/ai-ops/digest-ignore.txt).
+  # What matters is a NEW entry. Comparing with 6h ago keeps the alert firing
+  # for 6h after the count grows, then it resolves on its own. A gap in the
+  # data 6h ago yields no comparison, so exporter restarts don't fire it.
+  - alert: SmartErrorLogGrew
+    expr: smartctl_device_error_log_count > (smartctl_device_error_log_count offset 6h)
+    labels:
+      severity: warning
+    annotations:
+      summary: "New SMART error log entry (/dev/{{ $labels.device }} on {{ $labels.host }})"
+      description: "/dev/{{ $labels.device }} on {{ $labels.host }} logged a new ATA error (error log now has {{ $value }} entries). Check `smartctl -l error /dev/{{ $labels.device }}` for the power-on hour of the newest entry, and the reallocated/pending counters."
+
+  # Same growth-only logic for the counters that do track media and link
+  # health. Historic non-zero values stay quiet; any increase fires.
+  - alert: SmartDiskErrorCountersIncreased
+    expr: |
+      smartctl_device_attribute{attribute_value_type="raw",attribute_name=~"Reallocated_Sector_Ct|Current_Pending_Sector|Offline_Uncorrectable|Reported_Uncorrect|UDMA_CRC_Error_Count"}
+        > (smartctl_device_attribute{attribute_value_type="raw",attribute_name=~"Reallocated_Sector_Ct|Current_Pending_Sector|Offline_Uncorrectable|Reported_Uncorrect|UDMA_CRC_Error_Count"} offset 6h)
+    labels:
+      severity: warning
+    annotations:
+      summary: "SMART {{ $labels.attribute_name }} increased (/dev/{{ $labels.device }} on {{ $labels.host }})"
+      description: "{{ $labels.attribute_name }} on /dev/{{ $labels.device }} ({{ $labels.host }}) rose to {{ $value }} within 6h. Reallocated/pending/uncorrectable growth points at the media; UDMA_CRC growth points at the cable or backplane. Check `smartctl -a /dev/{{ $labels.device }}` and `zpool status -v`."
+
   - alert: NasExporterDown
     expr: up{job=~"nas-(node|zfs|smartctl)"} == 0
     for: 5m

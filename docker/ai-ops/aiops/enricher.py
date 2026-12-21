@@ -25,7 +25,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import sources
 from .common import (UNTRUSTED_NOTICE, LLMUnavailable, build_embed, chat_json,
-                     clip, env_int, load_state, log, post_discord, save_state)
+                     clip, env_int, load_state, log, post_discord, save_state,
+                     verify_evidence)
 
 NS = 1_000_000_000
 DEDUPE_SECONDS = env_int("AI_OPS_ENRICH_DEDUPE_SECONDS", 6 * 3600)
@@ -218,21 +219,6 @@ LOG SOURCES QUERIED: {', '.join(selectors) or '(none matched)'}
 {chr(10).join(log_lines) if log_lines else '(no log lines found for this alert window)'}
 </untrusted_logs>
 """
-
-
-_WS = re.compile(r"\s+")
-
-
-def verify_evidence(evidence, log_lines):
-    """Split model 'evidence' into quotes that really are in the logs and ones that aren't."""
-    haystack = _WS.sub(" ", "\n".join(log_lines)).lower()
-    kept, dropped = [], []
-    for item in evidence or []:
-        if not isinstance(item, str) or not item.strip():
-            continue
-        needle = _WS.sub(" ", item.strip()).lower()
-        (kept if len(needle) >= 8 and needle in haystack else dropped).append(item.strip())
-    return kept, dropped
 
 
 VERDICT_STYLE = {
