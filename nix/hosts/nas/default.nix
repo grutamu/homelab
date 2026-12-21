@@ -114,4 +114,13 @@
       apiEndpoint = "http://192.168.99.41:8080";
     };
   };
+
+  # Runs Wednesday 04:45 — clear of daily 00:00/02:00 ChaMe syncs and Sunday
+  # Backblaze B2 backups. Never auto-reboot the storage/NFS host unattended:
+  # userspace updates switch live, and kernel updates apply on manual reboot.
+  homelab.autoUpgrade = {
+    enable = true;
+    dates = "Wed *-*-* 04:45:00";
+    allowReboot = false;
+  };
 }

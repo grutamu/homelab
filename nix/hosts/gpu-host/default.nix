@@ -196,4 +196,13 @@ in
       "char-nvidia-uvm rw"
     ];
   };
+
+  # Never auto-reboot bare-metal Windows dual-boot / interactive inference box.
+  # Userspace updates switch live; kernel updates take effect on next manual reboot.
+  # persistent = true catches up automatically the next time it boots into NixOS.
+  homelab.autoUpgrade = {
+    enable = true;
+    dates = "Wed *-*-* 05:15:00";
+    allowReboot = false;
+  };
 }

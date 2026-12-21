@@ -111,4 +111,12 @@ in
       opConnectEnvFile = config.sops.templates."op-connect.env".path;
     };
   };
+
+  # dockerd live-restore keeps containers running across userspace-only bumps;
+  # kernel/initrd updates reboot only inside the 04:00–05:30 maintenance window.
+  homelab.autoUpgrade = {
+    enable = true;
+    dates = "Wed *-*-* 05:00:00";
+    allowReboot = true;
+  };
 }

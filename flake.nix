@@ -36,6 +36,7 @@
             sops-nix.nixosModules.sops
             ./nix/modules/common/base.nix
             ./nix/modules/common/alerts.nix
+            ./nix/modules/common/autoupgrade.nix
             ./nix/modules/common/monitoring.nix
             ./nix/modules/common/ups.nix
             hostPath

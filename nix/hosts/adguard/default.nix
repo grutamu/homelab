@@ -253,4 +253,12 @@
     user = "observer";
     passwordFile = config.sops.secrets.nut_observer_password.path;
   };
+
+  # Upgrades first in the Wednesday maintenance window so DNS is back up before
+  # the remaining hosts pull from GitHub (uses static 1.1.1.1 resolv.conf).
+  homelab.autoUpgrade = {
+    enable = true;
+    dates = "Wed *-*-* 04:00:00";
+    allowReboot = true;
+  };
 }
