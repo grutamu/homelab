@@ -134,6 +134,11 @@ t_user_services() {
   id -nG zbardwell | tr ' ' '\n' | grep -qx docker
   test -f /var/lib/systemd/linger/zbardwell
   test -e /lib64/ld-linux-x86-64.so.2
+  command -v node >/dev/null
+  command -v rg >/dev/null
+  command -v fd >/dev/null
+  command -v gh >/dev/null
+  runuser -l zbardwell -c 'printf "%s\n" "$PATH"' | tr ':' '\n' | grep -qx /home/zbardwell/.local/bin
   XDG_RUNTIME_DIR=/run/user/1000 runuser -u zbardwell -- systemctl --user is-active --quiet t3code.service
   test -d /home/zbardwell/club-3090/.git
 }
