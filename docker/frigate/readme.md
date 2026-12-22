@@ -95,6 +95,14 @@ Every camera pulls two go2rtc streams, low-res for `detect` and high-res for
 | `frigate_garage` | 640×360 | 2688×1512 |
 | `frigate_packagecam` | 800×600 (scaled from 1600×1200) | 1600×1200 |
 
+`packagecam` has its own `motion` settings because it is pitch black at night.
+Frigate's default `improve_contrast` stretches each frame to full range, so on a
+black frame it amplified sensor noise into motion on every frame, and Frigate
+used about twice its usual CPU from 00:00 to 07:00. With contrast stretching off,
+the default `threshold: 30` is too coarse: at 20, a replay of recorded footage
+already missed a person in daylight. At 12 it caught all 56 person events tested,
+with no motion in the dark.
+
 Stream URLs use `rtspx://`, which is go2rtc's UniFi Protect scheme. It is the
 equivalent of the `rtsps://…?enableSrtp` URL that the Protect UI hands out —
 drop the scheme's `s`, drop the query string. Both forms work, but keep the
