@@ -62,7 +62,7 @@
       },
       "targets": [
         {
-          "expr": "clamp_max(pikiosk_cog_running{device=\"pikiosk\"} + pikiosk_mpv_running{device=\"pikiosk\"}, 1)",
+          "expr": "clamp_max(sum({__name__=~\"pikiosk_(frame|cog|mpv)_running\", device=\"pikiosk\"}), 1)",
           "instant": true
         }
       ]
@@ -266,9 +266,9 @@
       "panels": []
     },
     {
-      "title": "Cog RSS Memory",
+      "title": "Player RSS Memory",
       "type": "gauge",
-      "description": "Full cog browser stack (cog + WPEWebProcess + WPENetworkProcess). The pikiosk-metrics watchdog restarts it above 250 MB; the pikiosk-player cgroup hard-caps the tree at 300 MB (gauge max).",
+      "description": "RSS of whichever player is running: pikiosk-frame (about 25 MB, restarted above 80 MB), the cog browser stack (restarted above 250 MB) or mpv (above 200 MB); the pikiosk-player cgroup hard-caps the tree at 300 MB (gauge max).",
       "gridPos": {
         "h": 8,
         "w": 6,
@@ -304,7 +304,7 @@
       },
       "targets": [
         {
-          "expr": "pikiosk_cog_rss_bytes{device=\"pikiosk\"}",
+          "expr": "sum({__name__=~\"pikiosk_(frame|cog|mpv)_rss_bytes\", device=\"pikiosk\"})",
           "instant": true
         }
       ]
@@ -392,8 +392,12 @@
       },
       "targets": [
         {
+          "expr": "pikiosk_frame_rss_bytes{device=\"pikiosk\"}",
+          "legendFormat": "Frame (Immich)"
+        },
+        {
           "expr": "pikiosk_cog_rss_bytes{device=\"pikiosk\"}",
-          "legendFormat": "Cog (Immich)"
+          "legendFormat": "Cog browser (Immich)"
         },
         {
           "expr": "pikiosk_mpv_rss_bytes{device=\"pikiosk\"}",
@@ -404,7 +408,7 @@
           "legendFormat": "Watchdog restart"
         }
       ],
-      "description": "RSS of the cog browser stack (immich mode) and mpv (youtube mode). Horizontal red line = 250 MB cog watchdog trigger (yellow = 200 MB); mpv recycles at 200 MB. Orange bars (right axis) mark watchdog restarts (increase of pikiosk_watchdog_restarts_total) - watch a series climb to its limit, get killed, and a bar appear."
+      "description": "RSS of pikiosk-frame (frame mode), the cog browser stack (immich mode, or the fallback for frame mode) and mpv (youtube mode). pikiosk-frame recycles at 80 MB. Horizontal red line = 250 MB cog watchdog trigger (yellow = 200 MB); mpv recycles at 200 MB. Orange bars (right axis) mark watchdog restarts (increase of pikiosk_watchdog_restarts_total) - watch a series climb to its limit, get killed, and a bar appear."
     },
     {
       "title": "Memory Usage",
