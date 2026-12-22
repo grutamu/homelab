@@ -43,8 +43,7 @@ ssh root@docker-01
 # Stop the app (not the database) to avoid conflicts
 docker compose -f /root/homelab/docker/[stack]/docker-compose.yaml stop [app-service]
 
-# Immich
-docker exec -i immich_postgres psql -U postgres immich < /tmp/immich.sql
+# Immich: see "Immich" below
 
 # NetBox
 docker exec -i netbox-postgres psql -U netbox netbox < /tmp/netbox.sql
@@ -55,6 +54,23 @@ docker exec -i paperless-db-1 psql -U paperless paperless < /tmp/paperless.sql
 # Restart the app
 docker compose -f /root/homelab/docker/[stack]/docker-compose.yaml start [app-service]
 ```
+
+### Immich
+
+The dump has no `DROP` statements, so loading it over an existing schema fails with hundreds of "already exists" errors. Recreate the database first. This **discards everything in the current Immich database**; photos on the NAS are not touched.
+
+```bash
+docker stop immich_server
+
+docker exec immich_postgres sh -c 'psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 \
+  -c "DROP DATABASE immich WITH (FORCE)" -c "CREATE DATABASE immich"'
+docker exec -i immich_postgres sh -c 'psql -U "$POSTGRES_USER" -d immich \
+  --single-transaction -v ON_ERROR_STOP=1' < /tmp/immich.sql
+
+docker start immich_server
+```
+
+**Rolling back an Immich upgrade:** Immich does not support downgrades. Once a newer version has migrated the database, the older server exits at startup with `Migration "..." was already applied to this database`. Revert the image tags and let the deploy finish (`immich_server` will crash-loop), then run the steps above with a dump taken before the upgrade. Anything uploaded after that dump stays on the NAS but is missing from the restored database.
 
 ---
 
@@ -111,7 +127,7 @@ umount /mnt/restore
 
 # Restore databases from dumps
 bash -l -c "/root/homelab/docker/deploy.sh immich"
-docker exec -i immich_postgres psql -U postgres immich < /docker-data/db-dumps/immich.sql
+# then load /docker-data/db-dumps/immich.sql as in section 2, "Immich"
 
 bash -l -c "/root/homelab/docker/deploy.sh netbox"
 docker exec -i netbox-postgres psql -U netbox netbox < /docker-data/db-dumps/netbox.sql

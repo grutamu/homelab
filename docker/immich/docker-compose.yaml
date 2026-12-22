@@ -2,7 +2,7 @@ name: immich
 services:
   immich-server:
     container_name: immich_server
-    image: ghcr.io/immich-app/immich-server:v3.4.3
+    image: ghcr.io/immich-app/immich-server:v4.0.1
     user: 1000:1000
     devices:
       - /dev/dri:/dev/dri
@@ -43,10 +43,11 @@ services:
 
   immich-machine-learning:
     container_name: immich_machine_learning
-    # Upstream did not publish a v3.4.2-openvino tag; v3.4.1-openvino is the
-    # latest published OpenVINO build (what `release-openvino` resolves to) and
-    # is API-compatible with immich-server v3.4.2.
-    image: ghcr.io/immich-app/immich-machine-learning:v3.4.3-openvino
+    # v4 defaults MACHINE_LEARNING_MODEL_REVISION to `v2`. Its CLIP embeddings
+    # differ slightly from the `main` ones used up to v3.4.3, by more than the
+    # default duplicate-detection distance (0.01), so re-run Smart Search on all
+    # assets whenever the revision changes.
+    image: ghcr.io/immich-app/immich-machine-learning:v4.0.1-openvino
     device_cgroup_rules:
       - 'c 189:* rmw'
     devices:
