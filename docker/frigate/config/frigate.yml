@@ -124,6 +124,11 @@ cameras:
       width: 800
       height: 600
       fps: 5
+    motion:
+      # Pitch black at night: contrast stretching turned sensor noise into
+      # constant motion. threshold is lowered to compensate — see readme.md.
+      improve_contrast: false
+      threshold: 12
     ffmpeg:
       inputs:
         - path: rtsp://localhost:8554/frigate_packagecam
