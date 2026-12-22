@@ -35,6 +35,14 @@ class TemplateTests(unittest.TestCase):
         self.assertTrue(log_digest.BENIGN.search("sync complete errors=0 warnings=0"))
         self.assertFalse(log_digest.BENIGN.search("level=error msg=boom"))
 
+    def test_errorish_is_a_plain_word_list(self):
+        # Regex operators here are slow in Loki; see the comment on ERRORISH.
+        words = log_digest.ERRORISH.removeprefix("(?i)(").removesuffix(")").split("|")
+        for word in words:
+            self.assertRegex(word, r"^[a-z ]+$")
+        for text in ("timeout", "time out", "timedout", "Timed Out"):
+            self.assertRegex(text, log_digest.ERRORISH)
+
 
 class ClassifyTests(unittest.TestCase):
     def _sig(self, count):

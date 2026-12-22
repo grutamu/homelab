@@ -53,7 +53,10 @@ TREND_BUDGET_S = env_int("AI_OPS_DIGEST_TREND_BUDGET_S", 180)
 # days is "steady": known and unchanged, so never red on its own.
 STEADY_MIN_DAYS = 2
 
-ERRORISH = r"(?i)(error|fail|fatal|panic|oom|killed|warn|crit|exception|denied|refused|timed? ?out|unreachable|segfault|corrupt)"
+# Sent to Loki as a line filter, so keep it a plain list of words. Written as
+# `timed? ?out`, the timeout variants made the trend lookups use ~9x the CPU for
+# the same matches.
+ERRORISH = r"(?i)(error|fail|fatal|panic|oom|killed|warn|crit|exception|denied|refused|timeout|time out|timedout|timed out|unreachable|segfault|corrupt)"
 # Lines that match ERRORISH only because a field *name* contains "error" etc.
 BENIGN = re.compile(r"(?i)\b(errors?|failures?|warnings?)[=:]\s*0\b|level=(info|debug)\b|\[(info|debug)\]")
 
