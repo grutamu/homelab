@@ -529,7 +529,17 @@ def sync_labels(repo, pr_num, result, token):
         )
 
 
+def defuse_mentions(text):
+    """Stop `@name` credits quoted from release notes notifying upstream maintainers.
+
+    A zero-width space after the `@` prevents the mention, including inside code
+    spans. `user@host` and `image@sha256:...` are not mentions and stay intact.
+    """
+    return re.sub(r"(?<![A-Za-z0-9])@(?=[A-Za-z0-9])", "@\u200b", text)
+
+
 def upsert_comment(repo, pr_num, body, token):
+    body = defuse_mentions(body)
     comments = gh_request(f"https://api.github.com/repos/{repo}/issues/{pr_num}/comments?per_page=100", token)
     for c in comments:
         if COMMENT_MARKER in (c.get("body") or ""):
