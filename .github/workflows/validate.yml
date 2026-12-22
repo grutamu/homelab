@@ -142,6 +142,11 @@ jobs:
 
           exit "$RC"
 
+      # Offline and fast, so it always runs: it also scans workflows and scripts
+      # for anything that posts GitHub comments without sanitizing them.
+      - name: Test GitHub comment safety
+        run: python3 -m unittest discover -s .github/scripts/tests -v
+
       - name: ShellCheck changed shell scripts
         run: |
           BASE="origin/${{ github.base_ref }}"
