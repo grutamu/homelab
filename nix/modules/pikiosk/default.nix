@@ -19,7 +19,7 @@ let
     pname = "pikiosk-frame";
     version = "1.0.0";
     src = ./frame;
-    vendorHash = "sha256-ijEJGQrmxqBwKCSKS7pAC1H/FM1ofeK+E/R6d9dcXc0=";
+    vendorHash = null; # vendor/ is committed, so that Renovate can update it
     env.CGO_ENABLED = 0;
     ldflags = [
       "-s"
@@ -41,7 +41,7 @@ let
 
   mqttEnv.XDG_CONFIG_HOME = cfg.mqttConfigDir;
 
-  player = script "player" [ pkgs.coreutils pkgs.mpv frame ] {
+  player = script "player" [ pkgs.coreutils cfg.mpvPackage frame ] {
     STATE_DIR = stateDir;
     FRAME_CONFIG = cfg.frameConfigFile;
     FRAME_ENV = cfg.frameEnvFile;
@@ -128,19 +128,27 @@ in
       type = lib.types.str;
       description = "Directory with mosquitto_pub and mosquitto_sub option files (broker and login).";
     };
+    framePackage = lib.mkOption {
+      type = lib.types.package;
+      default = frame;
+      readOnly = true;
+      description = "pikiosk-frame, exposed so CI can build and test it.";
+    };
+    mpvPackage = lib.mkPackageOption pkgs "mpv" { };
     mpvArgs = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       description = "mpv options for YouTube mode.";
       default = [
         "--no-config"
-        # Scale on the GPU: about 100 % of a core at 720p. With --vo=drm the CPU
-        # does it, which takes 265 % and overheats the Pi.
+        # Scale on the GPU. With --vo=drm the CPU does it, which takes 265 % of a
+        # core at 720p and overheats the Pi.
         "--vo=gpu"
         "--gpu-context=drm"
         "--profile=fast"
         "--no-terminal"
         # Software decoding pegs the CPU at 720p and used to take the Pi down.
-        "--hwdec=v4l2m2m-copy"
+        # v4l2m2m needs an ffmpeg with the Raspberry Pi patches.
+        "--hwdec=v4l2m2m,v4l2m2m-copy"
         "--cache=yes"
         "--demuxer-max-bytes=30MiB"
         "--demuxer-max-back-bytes=5MiB"

@@ -21,7 +21,7 @@
     "stacks whenever another Renovate PR merges to main."
   ],
   "rebaseWhen": "conflicted",
-  "enabledManagers": ["docker-compose", "dockerfile", "nix"],
+  "enabledManagers": ["docker-compose", "dockerfile", "gomod", "nix"],
   "nix": {
     "enabled": true
   },
@@ -122,6 +122,19 @@
       "description": "Group cliproxyapi stack updates",
       "matchFileNames": ["docker/cliproxyapi/**"],
       "groupName": "cliproxyapi stack"
+    },
+    {
+      "description": "pikiosk-frame's Go libraries, including the indirect ones, in one PR. CI builds and tests it.",
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["require", "indirect"],
+      "enabled": true,
+      "groupName": "pikiosk-frame"
+    },
+    {
+      "description": "The Go version comes from nixpkgs (monthly flake.lock update). Asking for a newer one in go.mod would only break the build.",
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["golang", "toolchain"],
+      "enabled": false
     },
     {
       "description": "Never open digest-only Docker PRs — upstream image rebuilds create constant churn with no version change. All images are pinned to real tags.",

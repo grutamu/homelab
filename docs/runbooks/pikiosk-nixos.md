@@ -11,7 +11,8 @@ and [`nix/modules/pikiosk/`](../../nix/modules/pikiosk/). It ran DietPi until
 | Photos or YouTube, display on or off | The **Pi Kiosk** device in Home Assistant. For YouTube, set **YouTube link** first, then **Mode**. `https://www.youtube.com/@channel/live` follows whatever the channel is streaming |
 | Change photo settings | `sops.templates."pikiosk-frame.yaml"` in `nix/hosts/pikiosk/default.nix`, then deploy |
 | Change albums, wifi, Immich or MQTT login | `make sops-edit-pikiosk`, then deploy |
-| Deploy | `make deploy-pikiosk` |
+| Deploy now | `make deploy-pikiosk` |
+| Automatic updates | `pikiosk-update.timer` on gpu-host deploys `main` every Wednesday at 05:45. It restarts the Pi for a new kernel if the screen is off, and alerts Discord if it fails |
 | Health check | `make test-pikiosk` |
 | What happened | `journalctl -u pikiosk-player`, `-u pikiosk-netwatch`, `-u pikiosk-mqtt` |
 | Why it reset | `/var/lib/pikiosk-rsts.log`: `1000` is a power-on reset (or the old mystery resets), `1020` a normal reboot or the watchdog |

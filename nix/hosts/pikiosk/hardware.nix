@@ -24,6 +24,19 @@ let
     cp "$src/brcmfmac43436s-sdio.nolpo.txt" "$dst/brcmfmac43430-sdio.raspberrypi,model-zero-2-w.txt"
   '';
 
+  # YouTube mode only. The Raspberry Pi fork of ffmpeg hands decoded frames to the
+  # GPU without copying them: 29 % of a core at 720p, against 102 % for the stock
+  # one. No public cache has it, so .github/workflows/nix-cache.yml compiles it.
+  # The fork can lag on security fixes; it runs as the unprivileged pikiosk user
+  # and only opens YouTube links.
+  mpv = pkgs.mpv.override {
+    mpv-unwrapped = pkgs.mpv-unwrapped.override {
+      ffmpeg = pkgs.callPackage "${nixos-raspberrypi}/pkgs/ffmpeg_8-rpi.nix" {
+        ffmpeg = pkgs.ffmpeg_8;
+      };
+    };
+  };
+
   on = {
     enable = true;
   };
@@ -152,7 +165,10 @@ in
     '';
   };
 
-  homelab.pikiosk.metricsPackages = [ vendor.raspberrypi-utils ];
+  homelab.pikiosk = {
+    mpvPackage = mpv;
+    metricsPackages = [ vendor.raspberrypi-utils ];
+  };
 
   documentation.enable = false;
   environment.defaultPackages = [ ];

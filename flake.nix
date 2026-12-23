@@ -90,6 +90,17 @@
           modules = [ ./nix/hosts/pikiosk/image.nix ];
         }).config.system.build.sdImage;
 
+      # Compiled by GitHub for gpu-host to download (.github/workflows/nix-cache.yml).
+      packages.aarch64-linux.pikiosk-mpv =
+        self.nixosConfigurations.pikiosk.config.homelab.pikiosk.mpvPackage;
+
+      # Built and tested by CI when it or its Go dependencies change.
+      packages.${system}.pikiosk-frame =
+        (nixpkgs.lib.nixosSystem {
+          inherit system;
+          modules = [ ./nix/modules/pikiosk ];
+        }).config.homelab.pikiosk.framePackage;
+
       checks.${system}.pikiosk = import ./nix/modules/pikiosk/test.nix {
         pkgs = nixpkgs.legacyPackages.${system};
       };

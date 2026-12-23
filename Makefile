@@ -95,7 +95,7 @@ PIKIOSK_FLAKE = /etc/nixos-flake-pikiosk
 deploy-pikiosk:
 	$(RSYNC_FLAKE) root@$(GPU_HOST_IP):$(PIKIOSK_FLAKE)/
 	ssh $(SSH_FLAGS) root@$(GPU_HOST_IP) 'nixos-rebuild switch --flake $(PIKIOSK_FLAKE)#pikiosk --target-host root@$(PIKIOSK_IP) \
-		--option extra-substituters https://nixos-raspberrypi.cachix.org \
+		--option extra-substituters "https://nixos-raspberrypi.cachix.org https://github.com/grutamu/homelab/releases/download/nix-cache?trusted=1" \
 		--option extra-trusted-public-keys nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI='
 
 deploy-guides:
