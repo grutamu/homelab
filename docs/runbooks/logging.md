@@ -98,6 +98,6 @@ values: `{job="syslog"}` should show the sender under the `host` label.
 
 The `ai-ops` stack ([docker/ai-ops/readme.md](../../docker/ai-ops/readme.md))
 reads these logs to post a 07:00 error digest to Discord and a triage
-follow-up for each firing alert. Both use the `container`, `host`, `job`,
-`app`, and `unit` labels above; renaming one of them means updating
-`docker/ai-ops/aiops/` too.
+follow-up for each firing `critical`/`warning` alert (`info` alerts skip
+triage). Both use the `container`, `host`, `job`, `app`, and `unit` labels
+above; renaming one of them means updating `docker/ai-ops/aiops/` too.
