@@ -23,6 +23,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from github_comments import upsert_comment
+
 DEFAULT_LLM_BASE_URL = "http://100.123.167.70:8090"
 COMMENT_MARKER = "<!-- renovate-ai-review -->"
 MAX_PR_BODY_CHARS = 80_000
@@ -529,36 +531,6 @@ def sync_labels(repo, pr_num, result, token):
         )
 
 
-def defuse_mentions(text):
-    """Stop `@name` credits quoted from release notes notifying upstream maintainers.
-
-    A zero-width space after the `@` prevents the mention, including inside code
-    spans. `user@host` and `image@sha256:...` are not mentions and stay intact.
-    """
-    return re.sub(r"(?<![A-Za-z0-9])@(?=[A-Za-z0-9])", "@\u200b", text)
-
-
-def upsert_comment(repo, pr_num, body, token):
-    body = defuse_mentions(body)
-    comments = gh_request(f"https://api.github.com/repos/{repo}/issues/{pr_num}/comments?per_page=100", token)
-    for c in comments:
-        if COMMENT_MARKER in (c.get("body") or ""):
-            gh_request(
-                f"https://api.github.com/repos/{repo}/issues/comments/{c['id']}",
-                token,
-                method="PATCH",
-                body={"body": body},
-            )
-            return "updated"
-    gh_request(
-        f"https://api.github.com/repos/{repo}/issues/{pr_num}/comments",
-        token,
-        method="POST",
-        body={"body": body},
-    )
-    return "created"
-
-
 def merge_pr_squash(repo, pr_num, head_sha, token):
     return gh_request(
         f"https://api.github.com/repos/{repo}/pulls/{pr_num}/merge",
@@ -766,7 +738,7 @@ def main():
     print("\n" + comment_md)
 
     if not args.dry_run:
-        action = upsert_comment(args.repo, pr_num, comment_md, token)
+        action = upsert_comment(gh_request, args.repo, pr_num, COMMENT_MARKER, comment_md, token)
         sync_labels(args.repo, pr_num, result, token)
         print(f"\nComment {action} and labels synced on PR #{pr_num}.")
 

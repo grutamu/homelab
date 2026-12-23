@@ -32,6 +32,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from github_comments import upsert_comment
+
 DEFAULT_LLM_BASE_URL = "http://100.123.167.70:8090"
 COMMENT_MARKER = "<!-- pr-ai-doc-review -->"
 SKIP_LABEL = "skip-ai-review"
@@ -124,20 +126,6 @@ def resolve_pr_number(repo, head_branch, token):
     q = urllib.parse.quote(f"{owner}:{head_branch}", safe="")
     prs = gh_request(f"https://api.github.com/repos/{repo}/pulls?state=open&head={q}&per_page=5", token)
     return prs[0]["number"] if prs else None
-
-
-def upsert_comment(repo, pr_num, body, token, create=True):
-    comments = gh_request(f"https://api.github.com/repos/{repo}/issues/{pr_num}/comments?per_page=100", token)
-    for c in comments:
-        if COMMENT_MARKER in (c.get("body") or ""):
-            gh_request(f"https://api.github.com/repos/{repo}/issues/comments/{c['id']}",
-                       token, method="PATCH", body={"body": body})
-            return "updated"
-    if not create:
-        return "skipped"
-    gh_request(f"https://api.github.com/repos/{repo}/issues/{pr_num}/comments",
-               token, method="POST", body={"body": body})
-    return "created"
 
 
 def write_step_summary(markdown):
@@ -428,7 +416,8 @@ def main():
     if not args.dry_run:
         # A clean result only edits an earlier comment (so a fixed PR shows
         # as fixed); it never adds a "looks good" comment to a quiet PR.
-        action = upsert_comment(args.repo, pr_num, body, token, create=bool(kept or injection))
+        action = upsert_comment(gh_request, args.repo, pr_num, COMMENT_MARKER, body, token,
+                                create=bool(kept or injection))
         print(f"\nComment {action} on PR #{pr_num}.")
     return 0
 
