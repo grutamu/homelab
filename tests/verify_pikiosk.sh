@@ -56,6 +56,12 @@ check "Player matches the display state" '
   else
     ! systemctl is-active --quiet pikiosk-player.service
   fi'
+check "In YouTube mode, video frames reach the display" '
+  [[ $(cat /var/lib/pikiosk/mode 2>/dev/null) == youtube && $(pikiosk-display state) == ON ]] || exit 0
+  mountpoint -q /sys/kernel/debug || mount -t debugfs none /sys/kernel/debug
+  # A YUV layer attached to the screen. mpv running proves nothing by itself.
+  awk "/^plane/ { on = 0 } /^\tcrtc=/ { on = !/null/ } on && /format=(YU12|NV12)/ { found = 1 } END { exit !found }" \
+    /sys/kernel/debug/dri/*/state'
 check "MQTT bridge running and connected" '
   systemctl is-active --quiet pikiosk-mqtt.service
   pgrep -x mosquitto_sub >/dev/null'

@@ -132,6 +132,8 @@ pkgs.testers.runNixOSTest {
         send("pikiosk/display/set", "OFF")
         retained("pikiosk/display/state", "OFF")
         kiosk.fail("systemctl is-active pikiosk-player")
+        kiosk.succeed("systemctl start pikiosk-metrics; grep -x 'pikiosk_display_on 0' /var/lib/node_exporter/textfile_collector/pikiosk.prom")
+        kiosk.succeed("grep -x 'pikiosk_picture_on_screen 0' /var/lib/node_exporter/textfile_collector/pikiosk.prom")
         kiosk.succeed("grep -qx disconnected /sys/class/drm/card*-Virtual-1/status")
         kiosk.succeed("systemctl start pikiosk-player")
         kiosk.fail("systemctl is-active pikiosk-player")
@@ -177,7 +179,7 @@ pkgs.testers.runNixOSTest {
         kiosk.succeed("systemctl start pikiosk-metrics pikiosk-netwatch")
         out = kiosk.succeed("curl -sf localhost:9100/metrics | grep ^pikiosk_")
         print(out)
-        for line in ["pikiosk_frame_running 1", "pikiosk_net_up 1", "pikiosk_net_immich_reachable 1", 'pikiosk_mode{mode="frame"} 1']:
+        for line in ["pikiosk_frame_running 1", "pikiosk_display_on 1", "pikiosk_picture_on_screen 1", "pikiosk_net_up 1", "pikiosk_net_immich_reachable 1", 'pikiosk_mode{mode="frame"} 1']:
             assert line in out, line
         kiosk.succeed("curl -sf localhost:9100/metrics | grep -x 'node_textfile_scrape_error 0'")
 

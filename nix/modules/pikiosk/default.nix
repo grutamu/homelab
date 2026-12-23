@@ -14,6 +14,7 @@ let
   counterDir = "/var/lib/node_exporter";
   textfileDir = "${counterDir}/textfile_collector";
   netwatchDir = "/var/lib/pikiosk-netwatch";
+  offFlag = "/run/pikiosk-display-off";
 
   frame = pkgs.buildGoModule {
     pname = "pikiosk-frame";
@@ -51,7 +52,7 @@ let
     mqttEnv
     // {
       CONNECTOR = cfg.connector;
-      OFF_FLAG = "/run/pikiosk-display-off";
+      OFF_FLAG = offFlag;
       ON_HOUR = toString cfg.onHour;
       OFF_HOUR = toString cfg.offHour;
     }
@@ -82,6 +83,7 @@ let
         COUNTER_DIR = counterDir;
         TEXTFILE_DIR = textfileDir;
         SD_DEV = "mmcblk0";
+        OFF_FLAG = offFlag;
       };
   netwatch =
     script "netwatch"
@@ -145,6 +147,11 @@ in
         "--vo=gpu"
         "--gpu-context=drm"
         "--profile=fast"
+        # Video on the primary plane, mpv's own drawing above it. The other way
+        # round is mpv's default, and the Pi rejects every frame: a black screen
+        # that looks fine from the outside, with mpv decoding away.
+        "--drm-drmprime-video-plane=primary"
+        "--drm-draw-plane=overlay"
         "--no-terminal"
         # Software decoding pegs the CPU at 720p and used to take the Pi down.
         # v4l2m2m needs an ffmpeg with the Raspberry Pi patches.
@@ -220,7 +227,7 @@ in
         description = "Photos or YouTube on the kiosk display";
         wantedBy = [ "multi-user.target" ];
         after = [ "network.target" ];
-        unitConfig.ConditionPathExists = "!/run/pikiosk-display-off";
+        unitConfig.ConditionPathExists = "!${offFlag}";
         serviceConfig = {
           ExecStart = lib.getExe player;
           User = "pikiosk";

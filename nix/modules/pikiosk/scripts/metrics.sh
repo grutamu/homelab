@@ -49,12 +49,44 @@ echo "$total" >"$COUNTER_DIR/pikiosk_sd_written_sectors_total"
 echo "$now" >"$COUNTER_DIR/pikiosk_sd_written_sectors_last"
 card() { cat "$sd/device/$1" 2>/dev/null | tr -d '[:space:]'; }
 
+display=1
+[ ! -e "$OFF_FLAG" ] || display=0
+
+# What the display hardware is showing, not what we hope it is: a player can run
+# happily while every frame it sends is rejected. Photos are a buffer made by
+# pikiosk-frame, YouTube is a layer in a video format.
+picture=0
+want='allocated by = pikiosk-frame'
+[ "$mpv_running" -eq 0 ] || want='format=(YU12|NV12)'
+if awk -v want="$want" '
+  /^plane/ { shown = 0 }
+  /^crtc/ { shown = 0 }
+  /^\tcrtc=/ { shown = !/null/ }
+  shown && $0 ~ want { found = 1 }
+  END { exit !found }' /sys/kernel/debug/dri/*/state 2>/dev/null; then
+  picture=1
+fi
+
+player_cpu=$(awk '/^usage_usec/ { print $2 / 1000000 }' /sys/fs/cgroup/system.slice/pikiosk-player.service/cpu.stat 2>/dev/null)
+resets=$(grep -c 'get_rsts=1000' /var/lib/pikiosk-rsts.log 2>/dev/null)
+deployed=$(stat -c %Y /nix/var/nix/profiles/system 2>/dev/null)
+version=$(cut -d. -f1-3 /run/current-system/nixos-version 2>/dev/null)
+restart_pending=0
+[ "$(readlink -f /run/booted-system/kernel)" = "$(readlink -f /run/current-system/kernel)" ] || restart_pending=1
+
 metric() { # name, type, help, value
   printf '# HELP %s %s\n# TYPE %s %s\n%s %s\n' "$1" "$3" "$1" "$2" "$1${5:-}" "$4"
 }
 {
   mode=$(cat "$STATE_DIR/mode" 2>/dev/null || echo frame)
   metric pikiosk_mode gauge 'Selected player, in the mode label' 1 "{mode=\"$mode\"}"
+  metric pikiosk_display_on gauge 'Whether the display is meant to be on' "$display"
+  metric pikiosk_picture_on_screen gauge 'Whether the display hardware is showing the player' "$picture"
+  metric pikiosk_player_cpu_seconds_total counter 'CPU time used by the player' "${player_cpu:-0}"
+  metric pikiosk_power_on_resets_total counter 'Boots after losing power or an unexplained reset, since July 2026' "${resets:-0}"
+  metric pikiosk_system_info gauge 'Installed NixOS and running kernel' 1 "{version=\"$version\",kernel=\"$(uname -r)\"}"
+  metric pikiosk_deployed_timestamp_seconds gauge 'When the installed system was deployed' "${deployed:-0}"
+  metric pikiosk_restart_pending gauge 'Whether a new kernel is waiting for a restart' "$restart_pending"
   metric pikiosk_frame_running gauge 'Whether pikiosk-frame (photos) is running' "$frame_running"
   metric pikiosk_frame_rss_bytes gauge 'pikiosk-frame memory; restarted above 80 MB' $((frame_rss * 1024))
   metric pikiosk_mpv_running gauge 'Whether mpv (YouTube) is running' "$mpv_running"
