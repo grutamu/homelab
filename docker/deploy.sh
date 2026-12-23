@@ -43,50 +43,52 @@ if [ "${1:-}" = "--list" ]; then
     exit 0
 fi
 
-# Empty unless prometheus exists and is running.
-prometheus_started_at() {
+# Empty unless the named container exists and is running.
+container_started_at() {
     docker inspect -f '{{if .State.Running}}{{.State.StartedAt}}{{end}}' \
-        prometheus 2>/dev/null || true
+        "$1" 2>/dev/null || true
 }
 
-# Prometheus reads its config and rules from a bind mount, so editing them
-# changes no part of the container spec: `compose up -d` finds an up-to-date
-# container and leaves it running untouched, and nothing watches the files. A
-# rule change therefore deploys "successfully" and then sits on disk inert until
-# some unrelated restart picks it up — which is how a *fixed* alert keeps paging.
+# Prometheus and Alertmanager read their configs (and rules) from bind mounts,
+# so editing them changes no part of the container spec: `compose up -d` finds
+# an up-to-date container and leaves it running untouched, and nothing watches
+# the files. A config or rule change therefore deploys "successfully" and then
+# sits on disk inert until some unrelated restart picks it up — which is how a
+# *fixed* alert keeps paging, and how Alertmanager routing edits fail to take
+# effect.
 #
 # Two things this deliberately does not do, both learned on 2026-08-13:
 #
 # Not SIGHUP. `compose up -d` returns once the container is started, not once
-# prometheus is ready, so a signal sent right after can land before prometheus
+# the service is ready, so a signal sent right after can land before it
 # installs its handler — where SIGHUP takes its default disposition and kills
 # the process. `docker kill` also marks the container manually-stopped, so
 # `restart: unless-stopped` does not bring it back. That combination took
 # prometheus down for ~2min. POST /-/reload cannot kill it, and it reports a
-# config that fails to load instead of leaving prometheus silently serving the
+# config that fails to load instead of leaving the service silently serving the
 # previous one.
 #
 # Not unconditional. If compose recreated the container (image bump, spec
 # change) it already booted with the new config, and reloading a process that is
 # still starting up is the race described above. A changed StartedAt is the
 # signal that no reload is needed.
-reload_prometheus() {
-    local before=$1 after
-    after=$(prometheus_started_at)
+reload_http_config() {
+    local container=$1 url=$2 before=$3 after
+    after=$(container_started_at "$container")
 
     if [ -z "$after" ]; then
-        echo "    prometheus is not running — skipping reload"
+        echo "    $container is not running — skipping reload"
         return
     fi
 
     if [ "$before" != "$after" ]; then
-        echo "    prometheus was recreated — new config already loaded"
+        echo "    $container was recreated — new config already loaded"
         return
     fi
 
-    echo "    reloading prometheus"
-    docker exec prometheus \
-        wget -q -O- --post-data='' http://localhost:9090/-/reload >/dev/null
+    echo "    reloading $container"
+    docker exec "$container" \
+        wget -q -O- --post-data='' "$url" >/dev/null
 }
 
 # Block until 1Password Connect is answering. Starting the container is not the
@@ -228,9 +230,10 @@ deploy() {
 
     echo "==> $stack"
 
-    local prom_before=""
+    local prom_before="" am_before=""
     if [ "$stack" = "monitoring" ]; then
-        prom_before=$(prometheus_started_at)
+        prom_before=$(container_started_at prometheus)
+        am_before=$(container_started_at alertmanager)
     fi
 
     # Stacks that build their own image (paperless, backup, adguard-sync) need
@@ -281,7 +284,8 @@ deploy() {
     refresh_changed_nfs_volumes "$compose" "${up[@]}"
 
     if [ "$stack" = "monitoring" ]; then
-        reload_prometheus "$prom_before"
+        reload_http_config prometheus http://localhost:9090/-/reload "$prom_before"
+        reload_http_config alertmanager http://localhost:9093/-/reload "$am_before"
     fi
 }
 
