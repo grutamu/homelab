@@ -1,8 +1,8 @@
 .PHONY: help tofu-init tofu-fmt tofu-validate tofu-plan \
-	deploy-nas deploy-docker-01 deploy-tailscale-home deploy-adguard deploy-games deploy-gpu-host deploy-guides \
-	eval eval-nas eval-docker-01 eval-tailscale-home eval-adguard eval-games eval-gpu-host \
-	test-nas test-docker-01 test-tailscale-home test-adguard test-games test-gpu-host \
-	sops-edit-nas sops-edit-docker-01 sops-edit-tailscale-home sops-edit-adguard sops-edit-games sops-edit-gpu-host sops-edit-tofu
+	deploy-nas deploy-docker-01 deploy-tailscale-home deploy-adguard deploy-games deploy-gpu-host deploy-pikiosk deploy-guides \
+	eval eval-nas eval-docker-01 eval-tailscale-home eval-adguard eval-games eval-gpu-host eval-pikiosk \
+	test-nas test-docker-01 test-tailscale-home test-adguard test-games test-gpu-host test-pikiosk \
+	sops-edit-nas sops-edit-docker-01 sops-edit-tailscale-home sops-edit-adguard sops-edit-games sops-edit-gpu-host sops-edit-pikiosk sops-edit-tofu
 
 SOPS_AGE_KEY_FILE ?= $(HOME)/.config/sops/age/keys.txt
 SSH_FLAGS ?=
@@ -16,9 +16,10 @@ ADGUARD_IP ?= 192.168.99.5
 GAMES_IP ?= 192.168.99.30
 # Tailscale: the LAN address is DHCP on 192.168.1.0/24, the Tailscale one is pinned.
 GPU_HOST_IP ?= 100.123.167.70
+PIKIOSK_IP ?= 100.86.212.93
 EVAL_HOST ?= root@$(NAS_IP)
 
-HOSTS = nas docker-01 tailscale-home adguard games gpu-host
+HOSTS = nas docker-01 tailscale-home adguard games gpu-host pikiosk
 
 help:
 	@echo "Homelab IaC targets:"
@@ -32,21 +33,24 @@ help:
 	@echo "  make deploy-adguard          Sync flake and switch NixOS on adguard ($(ADGUARD_IP))"
 	@echo "  make deploy-games            Sync flake and switch NixOS on games ($(GAMES_IP))"
 	@echo "  make deploy-gpu-host         Sync flake and switch NixOS on gpu-host ($(GPU_HOST_IP))"
+	@echo "  make deploy-pikiosk          Build on gpu-host and switch NixOS on pikiosk ($(PIKIOSK_IP))"
 	@echo "  make deploy-guides           Deploy static friend guides to https://guide.calzone.zone"
 	@echo "  make eval                    Evaluate all NixOS host configs on $(EVAL_HOST)"
-	@echo "  make eval-<host>             Evaluate a single host config (nas|docker-01|tailscale-home|adguard|games|gpu-host)"
+	@echo "  make eval-<host>             Evaluate a single host config (nas|docker-01|tailscale-home|adguard|games|gpu-host|pikiosk)"
 	@echo "  make test-nas                Verify production nas ($(NAS_IP))"
 	@echo "  make test-docker-01          Verify production docker-01 ($(DOCKER_01_IP))"
 	@echo "  make test-tailscale-home     Verify production tailscale-home ($(TAILSCALE_HOME_IP))"
 	@echo "  make test-adguard            Verify production adguard ($(ADGUARD_IP))"
 	@echo "  make test-games              Verify production games ($(GAMES_IP))"
 	@echo "  make test-gpu-host           Verify production gpu-host ($(GPU_HOST_IP))"
+	@echo "  make test-pikiosk            Verify production pikiosk ($(PIKIOSK_IP))"
 	@echo "  make sops-edit-nas           Edit encrypted secrets for nas"
 	@echo "  make sops-edit-docker-01     Edit encrypted secrets for docker-01"
 	@echo "  make sops-edit-tailscale-home Edit encrypted secrets for tailscale-home"
 	@echo "  make sops-edit-adguard       Edit encrypted secrets for adguard"
 	@echo "  make sops-edit-games         Edit encrypted secrets for games"
 	@echo "  make sops-edit-gpu-host      Edit encrypted secrets for gpu-host"
+	@echo "  make sops-edit-pikiosk       Edit encrypted secrets for pikiosk"
 	@echo "  make sops-edit-tofu          Edit encrypted OpenTofu / Proxmox API secrets"
 
 tofu-init:
@@ -85,6 +89,15 @@ deploy-gpu-host:
 	$(RSYNC_FLAKE) root@$(GPU_HOST_IP):/etc/nixos-flake/
 	ssh $(SSH_FLAGS) root@$(GPU_HOST_IP) 'nixos-rebuild switch --flake /etc/nixos-flake#gpu-host'
 
+# The Pi cannot build anything, so gpu-host does (it emulates ARM; almost
+# everything comes from the binary caches) and copies the result over.
+PIKIOSK_FLAKE = /etc/nixos-flake-pikiosk
+deploy-pikiosk:
+	$(RSYNC_FLAKE) root@$(GPU_HOST_IP):$(PIKIOSK_FLAKE)/
+	ssh $(SSH_FLAGS) root@$(GPU_HOST_IP) 'nixos-rebuild switch --flake $(PIKIOSK_FLAKE)#pikiosk --target-host root@$(PIKIOSK_IP) \
+		--option extra-substituters "https://nixos-raspberrypi.cachix.org https://github.com/grutamu/homelab/releases/download/nix-cache?trusted=1" \
+		--option extra-trusted-public-keys nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI='
+
 deploy-guides:
 	@set -eu; \
 	stage=$$(mktemp -d); \
@@ -102,7 +115,7 @@ eval:
 	$(RSYNC_FLAKE) $(EVAL_HOST):/tmp/homelab-eval/
 	ssh $(SSH_FLAGS) $(EVAL_HOST) 'set -euo pipefail; trap "rm -rf /tmp/homelab-eval" EXIT; cd /tmp/homelab-eval; for o in $(HOSTS); do printf "%s " "$$o"; nix eval --raw ".#nixosConfigurations.$$o.config.system.build.toplevel.drvPath"; echo; done'
 
-eval-nas eval-docker-01 eval-tailscale-home eval-adguard eval-games eval-gpu-host:
+eval-nas eval-docker-01 eval-tailscale-home eval-adguard eval-games eval-gpu-host eval-pikiosk:
 	ssh $(SSH_FLAGS) $(EVAL_HOST) 'rm -rf /tmp/homelab-eval-$(@:eval-%=%) && mkdir -p /tmp/homelab-eval-$(@:eval-%=%)'
 	$(RSYNC_FLAKE) $(EVAL_HOST):/tmp/homelab-eval-$(@:eval-%=%)/
 	ssh $(SSH_FLAGS) $(EVAL_HOST) 'set -euo pipefail; trap "rm -rf /tmp/homelab-eval-$(@:eval-%=%)" EXIT; cd /tmp/homelab-eval-$(@:eval-%=%); printf "%s " "$(@:eval-%=%)"; nix eval --raw ".#nixosConfigurations.$(@:eval-%=%).config.system.build.toplevel.drvPath"; echo'
@@ -125,6 +138,9 @@ test-games:
 test-gpu-host:
 	GPU_HOST_IP=$(GPU_HOST_IP) ./tests/verify_gpu_host.sh
 
+test-pikiosk:
+	PIKIOSK_IP=$(PIKIOSK_IP) ./tests/verify_pikiosk.sh
+
 sops-edit-nas:
 	SOPS_AGE_KEY_FILE="$(SOPS_AGE_KEY_FILE)" sops secrets/nas.yaml
 
@@ -142,6 +158,9 @@ sops-edit-games:
 
 sops-edit-gpu-host:
 	SOPS_AGE_KEY_FILE="$(SOPS_AGE_KEY_FILE)" sops secrets/gpu-host.yaml
+
+sops-edit-pikiosk:
+	SOPS_AGE_KEY_FILE="$(SOPS_AGE_KEY_FILE)" sops secrets/pikiosk.yaml
 
 sops-edit-tofu:
 	SOPS_AGE_KEY_FILE="$(SOPS_AGE_KEY_FILE)" sops secrets/tofu.yaml

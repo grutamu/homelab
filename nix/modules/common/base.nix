@@ -6,13 +6,14 @@
 }:
 let
   isVM = config.homelab.platform == "proxmox-vm";
+  isPi = config.homelab.platform == "raspberry-pi";
 in
 {
   imports = [ ./platform.nix ];
 
   # UEFI boot (Proxmox OVMF or physical firmware); VMs also get a serial
-  # console for `qm terminal <vmid>` recovery.
-  boot.loader = {
+  # console for `qm terminal <vmid>` recovery. The Pi's firmware boots Linux itself.
+  boot.loader = lib.mkIf (!isPi) {
     systemd-boot = {
       enable = true;
       configurationLimit = 10;
@@ -32,7 +33,7 @@ in
       "virtio_blk"
       "virtio_net"
     ]
-    ++ [
+    ++ lib.optionals (!isPi) [
       "ahci"
       "xhci_pci"
       "sd_mod"
@@ -48,7 +49,7 @@ in
         "nix-command"
         "flakes"
       ];
-      auto-optimise-store = true;
+      auto-optimise-store = !isPi; # hashing every file is slow on an SD card
       trusted-users = [
         "root"
         "@wheel"
@@ -103,21 +104,27 @@ in
     trustedInterfaces = [ "tailscale0" ];
   };
 
-  environment.systemPackages = with pkgs; [
-    curl
-    git
-    htop
-    iotop
-    jq
-    lm_sensors
-    lsscsi
-    nvme-cli
-    pciutils
-    rclone
-    smartmontools
-    tmux
-    vim
-  ];
+  environment.systemPackages =
+    with pkgs;
+    [
+      curl
+      git
+      htop
+      iotop
+      jq
+    ]
+    ++ lib.optionals (!isPi) [
+      lm_sensors
+      lsscsi
+      nvme-cli
+      pciutils
+      rclone
+      smartmontools
+    ]
+    ++ [
+      tmux
+      vim
+    ];
 
   # Keep sops-nix using the persistent host SSH ed25519 key for age decryption.
   sops.age.sshKeyPaths = [ "/etc/ssh/ssh_host_ed25519_key" ];

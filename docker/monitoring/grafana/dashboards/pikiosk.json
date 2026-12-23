@@ -1,7 +1,7 @@
 {
   "title": "Pi Kiosk",
   "uid": "pikiosk",
-  "version": 13,
+  "version": 14,
   "refresh": "1m",
   "panels": [
     {
@@ -17,11 +17,11 @@
       "panels": []
     },
     {
-      "title": "Kiosk Player Running",
+      "title": "Player",
       "type": "stat",
       "gridPos": {
         "h": 4,
-        "w": 5,
+        "w": 4,
         "x": 0,
         "y": 1
       },
@@ -38,6 +38,14 @@
                 "1": {
                   "text": "Running",
                   "color": "green"
+                },
+                "2": {
+                  "text": "Off for the night",
+                  "color": "blue"
+                },
+                "3": {
+                  "text": "Stopping",
+                  "color": "yellow"
                 }
               }
             }
@@ -62,7 +70,198 @@
       },
       "targets": [
         {
-          "expr": "clamp_max(sum({__name__=~\"pikiosk_(frame|cog|mpv)_running\", device=\"pikiosk\"}), 1)",
+          "expr": "clamp_max(sum({__name__=~\"pikiosk_(frame|mpv)_running\", device=\"pikiosk\"}), 1) + on() (1 - max(pikiosk_display_on{device=\"pikiosk\"}))*2",
+          "instant": true
+        }
+      ],
+      "description": "Whether pikiosk-frame (photos) or mpv (YouTube) is running. It is stopped on purpose while the display is off."
+    },
+    {
+      "title": "Mode",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Photos",
+                  "color": "green"
+                },
+                "1": {
+                  "text": "YouTube",
+                  "color": "purple"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "max(pikiosk_mode{device=\"pikiosk\", mode=\"youtube\"}) or vector(0)",
+          "instant": true
+        }
+      ],
+      "description": "Selected in Home Assistant. If a YouTube link keeps failing, photos are shown while this still says YouTube."
+    },
+    {
+      "title": "Picture on Screen",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Nothing shown",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Yes",
+                  "color": "green"
+                },
+                "2": {
+                  "text": "Display off",
+                  "color": "blue"
+                },
+                "3": {
+                  "text": "Display off",
+                  "color": "blue"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_picture_on_screen{device=\"pikiosk\"} + on(device) (1 - pikiosk_display_on{device=\"pikiosk\"})*2",
+          "instant": true
+        }
+      ],
+      "description": "What the display hardware reports, not just whether a player is running. On 2026-12-23 mpv decoded video for minutes while the Pi rejected every frame and the screen stayed black; this is the panel that would have shown it."
+    },
+    {
+      "title": "Display",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Off",
+                  "color": "blue"
+                },
+                "1": {
+                  "text": "On",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_display_on{device=\"pikiosk\"}",
+          "instant": true
+        }
+      ],
+      "description": "On from 07:00 to 22:00. Switching it in Home Assistant holds until the next of those times."
+    },
+    {
+      "title": "Uptime",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 1
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              }
+            ]
+          },
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "green"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "time() - node_boot_time_seconds{instance=\"100.86.212.93:9100\"}",
           "instant": true
         }
       ]
@@ -72,8 +271,8 @@
       "type": "stat",
       "gridPos": {
         "h": 4,
-        "w": 5,
-        "x": 5,
+        "w": 4,
+        "x": 20,
         "y": 1
       },
       "fieldConfig": {
@@ -123,59 +322,17 @@
           "expr": "pikiosk_throttled_status{device=\"pikiosk\"}",
           "instant": true
         }
-      ]
-    },
-    {
-      "title": "Watchdog Restarts",
-      "type": "stat",
-      "description": "cog/mpv memory-watchdog restarts within the dashboard's selected time range (not the all-time total) — change the time picker to rescope it. round(increase(...)) is used so counter resets are handled and the result stays a whole number.",
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 10,
-        "y": 1
-      },
-      "fieldConfig": {
-        "defaults": {
-          "decimals": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": 0
-              },
-              {
-                "color": "yellow",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 3
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "noValue": "0"
-        }
-      },
-      "targets": [
-        {
-          "expr": "round(increase(pikiosk_watchdog_restarts_total{device=\"pikiosk\"}[$__range]))",
-          "instant": true
-        }
-      ]
+      ],
+      "description": "Green unless the Pi slowed itself down since it started, which on this board means heat. A Zero 2 W cannot detect low voltage, so Healthy says nothing about the power supply."
     },
     {
       "title": "WiFi Link",
       "type": "stat",
       "gridPos": {
         "h": 4,
-        "w": 5,
-        "x": 14,
-        "y": 1
+        "w": 4,
+        "x": 0,
+        "y": 5
       },
       "fieldConfig": {
         "defaults": {
@@ -220,17 +377,101 @@
       ]
     },
     {
-      "title": "Uptime",
+      "title": "Player Restarts",
       "type": "stat",
+      "description": "Players restarted for using too much memory (photos above 80 MB, YouTube above 200 MB) within the selected time range.",
       "gridPos": {
         "h": 4,
-        "w": 5,
-        "x": 19,
-        "y": 1
+        "w": 4,
+        "x": 4,
+        "y": 5
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 3
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "0"
+        }
+      },
+      "targets": [
+        {
+          "expr": "round(increase(pikiosk_watchdog_restarts_total{device=\"pikiosk\"}[$__range]))",
+          "instant": true
+        }
+      ]
+    },
+    {
+      "title": "Unexplained Resets",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 4
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        }
+      },
+      "targets": [
+        {
+          "expr": "round(increase(pikiosk_power_on_resets_total{device=\"pikiosk\"}[$__range]))",
+          "instant": true
+        }
+      ],
+      "description": "Starts within the selected time range where the Pi says it lost power (reset code 1000). That is also the code of the unexplained resets: about 8 a day until the browser was dropped on 2026-12-21. Unplugging it counts too. Normal restarts do not. Counted from 2026-12-23."
+    },
+    {
+      "title": "Installed Version",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 5
+      },
+      "fieldConfig": {
+        "defaults": {
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -242,14 +483,202 @@
           },
           "color": {
             "mode": "fixed",
-            "fixedColor": "green"
+            "fixedColor": "text"
           }
         }
       },
       "targets": [
         {
-          "expr": "time() - node_boot_time_seconds{instance=\"100.86.212.93:9100\"}",
+          "expr": "pikiosk_system_info{device=\"pikiosk\"}",
+          "instant": true,
+          "legendFormat": "NixOS {{version}}, Linux {{kernel}}"
+        }
+      ],
+      "description": "NixOS release and date, and the running kernel.",
+      "options": {
+        "textMode": "name",
+        "colorMode": "none",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "title": "Last Update",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "yellow",
+                "value": 3888000
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0
+        }
+      },
+      "targets": [
+        {
+          "expr": "time() - pikiosk_deployed_timestamp_seconds{device=\"pikiosk\"}",
           "instant": true
+        }
+      ],
+      "description": "Time since a system was last deployed. gpu-host does it every Wednesday at 05:45 if main has changed."
+    },
+    {
+      "title": "Update Job",
+      "type": "stat",
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "OK",
+                  "color": "green"
+                },
+                "1": {
+                  "text": "Failed",
+                  "color": "red"
+                },
+                "2": {
+                  "text": "Restart pending",
+                  "color": "yellow"
+                },
+                "3": {
+                  "text": "Failed",
+                  "color": "red"
+                },
+                "-1": {
+                  "text": "Not set up yet",
+                  "color": "text"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "(max(node_systemd_unit_state{job=\"gpu-host-node\", name=\"pikiosk-update.service\", state=\"failed\"}) + 2*max(pikiosk_restart_pending{device=\"pikiosk\"})) or vector(-1)",
+          "instant": true
+        }
+      ],
+      "description": "The weekly pikiosk-update job on gpu-host. \"Restart pending\" means a new kernel is installed; the job restarts the Pi only while the screen is off. \"Not set up yet\" until gpu-host has installed the job."
+    },
+    {
+      "title": "What Was Showing",
+      "type": "state-timeline",
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
+      "description": "Gaps are times the Pi was unreachable or restarting.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "No",
+                  "color": "blue"
+                },
+                "1": {
+                  "text": "Yes",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "fillOpacity": 70,
+            "lineWidth": 0,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showValue": "never",
+        "mergeValues": true,
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": false
+        }
+      },
+      "targets": [
+        {
+          "expr": "pikiosk_display_on{device=\"pikiosk\"}",
+          "legendFormat": "Display on"
+        },
+        {
+          "expr": "pikiosk_picture_on_screen{device=\"pikiosk\"}",
+          "legendFormat": "Picture on screen"
+        },
+        {
+          "expr": "pikiosk_frame_running{device=\"pikiosk\"}",
+          "legendFormat": "Photos"
+        },
+        {
+          "expr": "pikiosk_mpv_running{device=\"pikiosk\"}",
+          "legendFormat": "YouTube"
         }
       ]
     },
@@ -261,25 +690,25 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 5
+        "y": 16
       },
       "panels": []
     },
     {
       "title": "Player RSS Memory",
       "type": "gauge",
-      "description": "RSS of whichever player is running: pikiosk-frame (about 25 MB, restarted above 80 MB), the cog browser stack (restarted above 250 MB) or mpv (above 200 MB); the pikiosk-player cgroup hard-caps the tree at 300 MB (gauge max).",
+      "description": "Memory of whichever player is running: photos (about 25 MB, restarted above 80 MB) or YouTube (75 to 90 MB, restarted above 200 MB). The system kills it at 320 MB, the gauge maximum. That limit never worked on DietPi, because the firmware had memory limits turned off.",
       "gridPos": {
         "h": 8,
         "w": 6,
         "x": 0,
-        "y": 6
+        "y": 17
       },
       "fieldConfig": {
         "defaults": {
           "unit": "bytes",
           "min": 0,
-          "max": 314572800,
+          "max": 335544320,
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -289,11 +718,11 @@
               },
               {
                 "color": "yellow",
-                "value": 209715200
+                "value": 167772160
               },
               {
                 "color": "red",
-                "value": 262144000
+                "value": 209715200
               }
             ]
           },
@@ -304,7 +733,7 @@
       },
       "targets": [
         {
-          "expr": "sum({__name__=~\"pikiosk_(frame|cog|mpv)_rss_bytes\", device=\"pikiosk\"})",
+          "expr": "sum({__name__=~\"pikiosk_(frame|mpv)_rss_bytes\", device=\"pikiosk\"})",
           "instant": true
         }
       ]
@@ -316,7 +745,7 @@
         "h": 8,
         "w": 18,
         "x": 6,
-        "y": 6
+        "y": 17
       },
       "fieldConfig": {
         "defaults": {
@@ -330,11 +759,11 @@
               },
               {
                 "color": "yellow",
-                "value": 209715200
+                "value": 83886080
               },
               {
                 "color": "red",
-                "value": 262144000
+                "value": 209715200
               }
             ]
           },
@@ -348,7 +777,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Watchdog restart"
+              "options": "Restart"
             },
             "properties": [
               {
@@ -393,22 +822,18 @@
       "targets": [
         {
           "expr": "pikiosk_frame_rss_bytes{device=\"pikiosk\"}",
-          "legendFormat": "Frame (Immich)"
-        },
-        {
-          "expr": "pikiosk_cog_rss_bytes{device=\"pikiosk\"}",
-          "legendFormat": "Cog browser (Immich)"
+          "legendFormat": "Photos (pikiosk-frame)"
         },
         {
           "expr": "pikiosk_mpv_rss_bytes{device=\"pikiosk\"}",
-          "legendFormat": "MPV (YouTube)"
+          "legendFormat": "YouTube (mpv)"
         },
         {
           "expr": "increase(pikiosk_watchdog_restarts_total{device=\"pikiosk\"}[$__interval])",
-          "legendFormat": "Watchdog restart"
+          "legendFormat": "Restart"
         }
       ],
-      "description": "RSS of pikiosk-frame (frame mode), the cog browser stack (immich mode, or the fallback for frame mode) and mpv (youtube mode). pikiosk-frame recycles at 80 MB. Horizontal red line = 250 MB cog watchdog trigger (yellow = 200 MB); mpv recycles at 200 MB. Orange bars (right axis) mark watchdog restarts (increase of pikiosk_watchdog_restarts_total) - watch a series climb to its limit, get killed, and a bar appear."
+      "description": "Yellow line: photos are restarted above 80 MB. Red line: YouTube is restarted above 200 MB. Orange bars (right axis) mark those restarts."
     },
     {
       "title": "Memory Usage",
@@ -417,7 +842,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 14
+        "y": 25
       },
       "fieldConfig": {
         "defaults": {
@@ -443,7 +868,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 21
+        "y": 32
       },
       "panels": []
     },
@@ -454,7 +879,7 @@
         "h": 8,
         "w": 6,
         "x": 0,
-        "y": 22
+        "y": 33
       },
       "fieldConfig": {
         "defaults": {
@@ -497,7 +922,7 @@
         "h": 8,
         "w": 18,
         "x": 6,
-        "y": 22
+        "y": 33
       },
       "fieldConfig": {
         "defaults": {
@@ -535,7 +960,7 @@
         "h": 7,
         "w": 6,
         "x": 0,
-        "y": 30
+        "y": 41
       },
       "fieldConfig": {
         "defaults": {
@@ -568,7 +993,7 @@
         "h": 7,
         "w": 9,
         "x": 6,
-        "y": 30
+        "y": 41
       },
       "fieldConfig": {
         "defaults": {
@@ -591,7 +1016,7 @@
         "h": 7,
         "w": 9,
         "x": 15,
-        "y": 30
+        "y": 41
       },
       "fieldConfig": {
         "defaults": {
@@ -606,6 +1031,47 @@
       ]
     },
     {
+      "title": "Player CPU",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 7,
+        "w": 24,
+        "x": 0,
+        "y": 48
+      },
+      "description": "CPU used by whatever is on the screen, in percent of one of the four cores. Photos: about 3 %. YouTube: about 36 %, with frames going straight from the hardware decoder to the display. Well above 100 % means that path is broken and video is being copied or scaled in software, which overheats the Pi.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 100
+              }
+            ]
+          },
+          "custom": {
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          }
+        }
+      },
+      "targets": [
+        {
+          "expr": "rate(pikiosk_player_cpu_seconds_total{device=\"pikiosk\"}[5m]) * 100",
+          "legendFormat": "Player"
+        }
+      ]
+    },
+    {
       "type": "row",
       "title": "GPU",
       "collapsed": false,
@@ -613,7 +1079,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 37
+        "y": 55
       },
       "panels": []
     },
@@ -625,7 +1091,7 @@
         "h": 4,
         "w": 6,
         "x": 0,
-        "y": 38
+        "y": 56
       },
       "fieldConfig": {
         "defaults": {
@@ -655,12 +1121,12 @@
     {
       "title": "Video Decode (H264)",
       "type": "stat",
-      "description": "H.264 hardware decode clock. 0 = idle; ~300 MHz = actively decoding video (youtube/mpv mode). The real GPU-activity signal on vc4 — unlike V3D, which is pinned at 300 MHz.",
+      "description": "H.264 hardware decode clock. 0 = idle; ~300 MHz = actively decoding video (YouTube mode). The real GPU-activity signal on vc4 — unlike V3D, which is pinned at 300 MHz.",
       "gridPos": {
         "h": 4,
         "w": 6,
         "x": 6,
-        "y": 38
+        "y": 56
       },
       "fieldConfig": {
         "defaults": {
@@ -709,7 +1175,7 @@
         "h": 4,
         "w": 6,
         "x": 12,
-        "y": 38
+        "y": 56
       },
       "fieldConfig": {
         "defaults": {
@@ -753,7 +1219,7 @@
         "h": 4,
         "w": 6,
         "x": 18,
-        "y": 38
+        "y": 56
       },
       "fieldConfig": {
         "defaults": {
@@ -788,7 +1254,7 @@
         "h": 8,
         "w": 24,
         "x": 0,
-        "y": 42
+        "y": 60
       },
       "fieldConfig": {
         "defaults": {
@@ -822,7 +1288,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 50
+        "y": 68
       },
       "panels": []
     },
@@ -834,7 +1300,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 51
+        "y": 69
       },
       "fieldConfig": {
         "defaults": {
@@ -882,7 +1348,7 @@
         "h": 8,
         "w": 16,
         "x": 8,
-        "y": 51
+        "y": 69
       },
       "fieldConfig": {
         "defaults": {
@@ -925,7 +1391,7 @@
         "h": 7,
         "w": 8,
         "x": 0,
-        "y": 59
+        "y": 77
       },
       "fieldConfig": {
         "defaults": {
@@ -966,7 +1432,7 @@
         "h": 7,
         "w": 16,
         "x": 8,
-        "y": 59
+        "y": 77
       },
       "fieldConfig": {
         "defaults": {
@@ -991,7 +1457,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 66
+        "y": 84
       },
       "fieldConfig": {
         "defaults": {
@@ -1037,7 +1503,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 73
+        "y": 91
       },
       "panels": []
     },
@@ -1049,7 +1515,7 @@
         "h": 4,
         "w": 5,
         "x": 0,
-        "y": 74
+        "y": 92
       },
       "fieldConfig": {
         "defaults": {
@@ -1096,12 +1562,12 @@
     {
       "title": "Escalation Level",
       "type": "stat",
-      "description": "Consecutive failed network checks, one per minute. Recovery tiers fire at 2 (wpa_cli reassociate), 4 (link down/up + wpa_supplicant restart), 6 (brcmfmac driver reload), 8 (reboot). Keep in sync with the thresholds in scripts/pikiosk-netwatch.sh.",
+      "description": "Consecutive failed network checks, one per minute. Recovery tiers fire at 2 (wpa_cli reassociate), 4 (wpa_supplicant restart + new DHCP lease), 6 (brcmfmac driver reload), 8 (reboot). Keep in sync with the thresholds in nix/modules/pikiosk/scripts/netwatch.sh.",
       "gridPos": {
         "h": 4,
         "w": 4,
         "x": 5,
-        "y": 74
+        "y": 92
       },
       "fieldConfig": {
         "defaults": {
@@ -1142,12 +1608,12 @@
     {
       "title": "Immich Reachable",
       "type": "stat",
-      "description": "Observed only — never triggers recovery. Lets you tell 'the kiosk lost the network' (Gateway Reachable also down) from 'Immich went away' (gateway fine, this down). Shows Not configured until IMMICH_URL is set in /etc/pikiosk-netwatch.conf.",
+      "description": "Observed only — never triggers recovery. Lets you tell 'the kiosk lost the network' (Gateway Reachable also down) from 'Immich went away' (gateway fine, this down).",
       "gridPos": {
         "h": 4,
         "w": 5,
         "x": 9,
-        "y": 74
+        "y": 92
       },
       "fieldConfig": {
         "defaults": {
@@ -1183,12 +1649,12 @@
     {
       "title": "Watchdog Reboots",
       "type": "stat",
-      "description": "Reboots triggered by the network watchdog within the dashboard's selected time range (not the all-time total) — change the time picker to rescope it. Distinct from Watchdog Restarts, which counts cog/mpv memory recycles. Rate-limited to 1/hour, and it gives up entirely after 3 in 6h — so a value pinned at 3 alongside Needs Attention means rebooting has stopped working.",
+      "description": "Reboots triggered by the network watchdog within the dashboard's selected time range (not the all-time total) — change the time picker to rescope it. Distinct from Player Restarts, which is about memory. Until 2026-12-23 the driver reload before it could never work, so every wedge ended here. Rate-limited to 1/hour, and it gives up entirely after 3 in 6h — so a value pinned at 3 alongside Needs Attention means rebooting has stopped working.",
       "gridPos": {
         "h": 4,
         "w": 5,
         "x": 14,
-        "y": 74
+        "y": 92
       },
       "fieldConfig": {
         "defaults": {
@@ -1231,7 +1697,7 @@
         "h": 4,
         "w": 5,
         "x": 19,
-        "y": 74
+        "y": 92
       },
       "fieldConfig": {
         "defaults": {
@@ -1284,7 +1750,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 78
+        "y": 96
       },
       "fieldConfig": {
         "defaults": {
@@ -1320,7 +1786,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 78
+        "y": 96
       },
       "fieldConfig": {
         "defaults": {
@@ -1349,14 +1815,14 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 85
+        "y": 103
       },
       "panels": []
     },
     {
       "title": "WiFi & Watchdog Events",
       "type": "logs",
-      "description": "Curated view of the BCM43430 fault. The signatures to look for: 'brcmf_sdio_isr: failed backplane access' and 'mmc1: Got command interrupt' are the SDIO wedge itself; repeated wpa_supplicant/carrier lines are the drop churn that has historically preceded a hang. pikiosk-netwatch lines show the recovery ladder firing. NOTE: logs ship over the network, so the wedge itself will be MISSING here — this shows the run-up, and the persistent journal plus /var/lib/systemd/pstore on the Pi hold the moment of death. CRON is excluded at the selector: cron logs the netwatch invocation every minute, which the regex would otherwise match ~1440x/day and bury the real events. netwatch's own messages use the pikiosk-netwatch tag, so they survive the exclusion.",
+      "description": "Curated view of the BCM43430 fault. The signatures to look for: 'brcmf_sdio_isr: failed backplane access' and 'mmc1: Got command interrupt' are the SDIO wedge itself; repeated wpa_supplicant/carrier lines are the drop churn that has historically preceded a hang. pikiosk-netwatch lines show the recovery ladder firing. NOTE: logs ship over the network, so the wedge itself will be MISSING here — this shows the run-up, and the persistent journal plus /var/lib/systemd/pstore on the Pi hold the moment of death. pikiosk-netwatch only logs when something is wrong.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -1365,7 +1831,7 @@
         "h": 9,
         "w": 24,
         "x": 0,
-        "y": 86
+        "y": 104
       },
       "options": {
         "showTime": true,
@@ -1392,7 +1858,7 @@
     {
       "title": "All Kiosk Logs",
       "type": "logs",
-      "description": "Everything the Pi's journal forwards, via rsyslog -> Alloy syslog intake (192.168.99.41:1514) -> Loki. The host label is set to 'pikiosk' by rsyslog to match the Prometheus device label; the box's actual hostname is still DietPi. Loki retention is 30 days.",
+      "description": "Everything the Pi's journal forwards, via rsyslog -> Alloy syslog intake (192.168.99.41:1514) -> Loki. Loki retention is 30 days.",
       "datasource": {
         "type": "loki",
         "uid": "loki"
@@ -1401,7 +1867,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 95
+        "y": 113
       },
       "options": {
         "showTime": true,
@@ -1433,7 +1899,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 105
+        "y": 123
       },
       "panels": []
     },
@@ -1445,7 +1911,7 @@
         "h": 4,
         "w": 6,
         "x": 0,
-        "y": 106
+        "y": 124
       },
       "fieldConfig": {
         "defaults": {
@@ -1475,7 +1941,7 @@
         "h": 4,
         "w": 4,
         "x": 6,
-        "y": 106
+        "y": 124
       },
       "fieldConfig": {
         "defaults": {
@@ -1501,7 +1967,7 @@
         "h": 4,
         "w": 4,
         "x": 10,
-        "y": 106
+        "y": 124
       },
       "fieldConfig": {
         "defaults": {
@@ -1527,7 +1993,7 @@
         "h": 4,
         "w": 4,
         "x": 14,
-        "y": 106
+        "y": 124
       },
       "fieldConfig": {
         "defaults": {
@@ -1569,7 +2035,7 @@
         "h": 4,
         "w": 6,
         "x": 18,
-        "y": 106
+        "y": 124
       },
       "fieldConfig": {
         "defaults": {
@@ -1611,7 +2077,7 @@
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 110
+        "y": 128
       },
       "fieldConfig": {
         "defaults": {

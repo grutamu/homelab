@@ -460,6 +460,12 @@ jobs:
             echo
           done
 
+      # Evaluating the hosts does not compile anything, so a Go update could
+      # merge broken. This builds pikiosk-frame and runs its tests.
+      - name: Build and test pikiosk-frame
+        if: steps.nix-changes.outputs.changed == 'true'
+        run: nix build --no-link --print-build-logs .#pikiosk-frame
+
       - name: Validate Alertmanager config
         run: |
           BASE="origin/${{ github.base_ref }}"

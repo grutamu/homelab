@@ -11,6 +11,7 @@ in
   imports = [
     ./disko.nix
     ./hardware.nix
+    ./pikiosk-update.nix
   ];
 
   # ── Network ───────────────────────────────────────────────────────────────
