@@ -2,16 +2,47 @@ global:
   resolve_timeout: 5m
 
 route:
-  group_by: ['alertname']
-  group_wait: 10s
-  group_interval: 10s
-  repeat_interval: 1h
+  # Group by alertname and severity so critical and warning alerts with the
+  # same name never coalesce into a single notification group.
+  group_by: ['alertname', 'severity']
+  # Default timings apply to any alert lacking a recognized severity label.
+  group_wait: 2m
+  group_interval: 5m
+  repeat_interval: 4h
   receiver: 'discord'
   routes:
+  # Keep silence routes first so silenced alerts never fall through to the
+  # severity routes below (HighMemoryLoad / UnusualMemoryGrowth carry
+  # severity=warning).
   - receiver: 'null'
     matchers:
     - job = pikiosk
     - alertname =~ "HighMemoryLoad|UnusualMemoryGrowth"
+
+  # Critical alerts page immediately and repeat hourly until resolved.
+  - receiver: 'discord'
+    matchers:
+    - severity = critical
+    group_wait: 10s
+    group_interval: 1m
+    repeat_interval: 1h
+
+  # Warning alerts are batched to avoid 10s burst waves and repeat every 4h.
+  - receiver: 'discord'
+    matchers:
+    - severity = warning
+    group_wait: 2m
+    group_interval: 5m
+    repeat_interval: 4h
+
+  # Info alerts are batched more aggressively, repeat every 12h, and skip
+  # ai-ops triage.
+  - receiver: 'discord-info'
+    matchers:
+    - severity = info
+    group_wait: 5m
+    group_interval: 15m
+    repeat_interval: 12h
 
 receivers:
 - name: 'null'
@@ -19,10 +50,15 @@ receivers:
   webhook_configs:
   - url: 'http://alertmanager-discord:9094'
     send_resolved: true
-  # AI triage follow-up from gpu-host (docker/ai-ops). A second webhook on the
-  # same receiver, not a replacement: the raw alert above is delivered whether
-  # or not ai-ops or gpu-host is up. ai-ops answers 202 immediately and does
-  # its work in the background, so this can never delay the alert.
+  # AI triage follow-up from gpu-host (docker/ai-ops). Attached directly to
+  # this receiver rather than a separate continue:true route so triage follows
+  # each severity's group_wait, never fires on silenced pikiosk alerts, and
+  # stays fail-open if ai-ops or gpu-host is down. ai-ops answers 202
+  # immediately and does its work in the background.
   - url: 'http://ai-ops:9095/alertmanager'
     send_resolved: false
     timeout: 5s
+- name: 'discord-info'
+  webhook_configs:
+  - url: 'http://alertmanager-discord:9094'
+    send_resolved: true

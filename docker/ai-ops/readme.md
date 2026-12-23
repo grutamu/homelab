@@ -5,7 +5,7 @@ data that docker-01 already collects. One container, three jobs:
 
 | Job | When | Reads | Posts |
 |-----|------|-------|-------|
-| **Alert triage** | every firing alert (Alertmanager webhook) | the alert, its PromQL trend, Loki lines from the matching container/host | a follow-up Discord embed: verdict, likely cause, verified log evidence, next steps |
+| **Alert triage** | every firing `critical`/`warning` alert (Alertmanager webhook) | the alert, its PromQL trend, Loki lines from the matching container/host | a follow-up Discord embed: verdict, likely cause, verified log evidence, next steps |
 | **Log digest** | daily 07:00 | 24h of error-ish lines from every Loki stream | ranked list of *new* and *spiked* error signatures |
 | **Network digest** | daily 07:10 | 24h AdGuard query log, UniFi client list | new devices, query/NXDOMAIN/blocked spikes, new domains per client |
 
