@@ -133,8 +133,8 @@ in
       description = "mpv options for YouTube mode.";
       default = [
         "--no-config"
-        # Scale on the GPU: 48 % of a core at 720p, where --vo=drm does it on the
-        # CPU, takes 265 % and overheats the Pi.
+        # Scale on the GPU: about 100 % of a core at 720p. With --vo=drm the CPU
+        # does it, which takes 265 % and overheats the Pi.
         "--vo=gpu"
         "--gpu-context=drm"
         "--profile=fast"

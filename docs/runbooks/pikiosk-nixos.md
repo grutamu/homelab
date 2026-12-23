@@ -14,7 +14,7 @@ and [`nix/modules/pikiosk/`](../../nix/modules/pikiosk/). It ran DietPi until
 | Deploy | `make deploy-pikiosk` |
 | Health check | `make test-pikiosk` |
 | What happened | `journalctl -u pikiosk-player`, `-u pikiosk-netwatch`, `-u pikiosk-mqtt` |
-| Why it reset | `/var/lib/pikiosk-rsts.log`: `1000` is a power-on reset, `1020` the watchdog |
+| Why it reset | `/var/lib/pikiosk-rsts.log`: `1000` is a power-on reset (or the old mystery resets), `1020` a normal reboot or the watchdog |
 
 A display switched by hand stays that way until the next 07:00 or 22:00.
 

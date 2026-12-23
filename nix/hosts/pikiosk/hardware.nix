@@ -137,7 +137,7 @@ in
     RebootWatchdogSec = "2min";
   };
 
-  # 1000 is a power-on reset, 1020 the watchdog.
+  # 1000 is a power-on reset, 1020 a normal reboot or the watchdog.
   systemd.services.pikiosk-reset-log = {
     description = "Record why the Pi last reset";
     wantedBy = [ "multi-user.target" ];
