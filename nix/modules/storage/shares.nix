@@ -230,7 +230,10 @@ in
     # Previously wildcard (*) exports are tightened to VLAN 99 (and VLAN 10 for Proxmox backups).
     services.nfs.server = {
       enable = true;
-      nproc = 8;
+      # One busy client can hold about 64 threads while its writes wait on the
+      # media disks. With 8, a download during a SnapRAID sync stalled every
+      # export, including the ssd-pool ones. Idle threads cost very little.
+      nproc = 256;
       lockdPort = 4001;
       mountdPort = 4002;
       statdPort = 4000;

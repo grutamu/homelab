@@ -181,7 +181,8 @@ run_test "testparm validates smb.conf cleanly and anonymous access is rejected" 
 '
 
 run_test "All 10 NFS exports present with zero wildcard (*) entries" on_nas '
-  out=$(exportfs -v)
+  # -s prints one line per export; -v wraps long paths onto a second line.
+  out=$(exportfs -s)
   for p in \
     /mnt/hdd-pool/media \
     /mnt/hdd-pool/backups/proxmox \
@@ -202,7 +203,7 @@ run_test "All 10 NFS exports present with zero wildcard (*) entries" on_nas '
   fi
   media_line=$(grep -E "^/mnt/hdd-pool/media[[:space:]]" <<< "$out")
   grep -q "fsid=100" <<< "$media_line" || { echo "missing fsid=100 on /mnt/hdd-pool/media export: $media_line" >&2; exit 1; }
-  grep -qE "(,|\()mp(,|\))" <<< "$media_line" || { echo "missing mp option on /mnt/hdd-pool/media export: $media_line" >&2; exit 1; }
+  grep -qE "(,|\()(mp|mountpoint)(,|\))" <<< "$media_line" || { echo "missing mp option on /mnt/hdd-pool/media export: $media_line" >&2; exit 1; }
 '
 
 echo "=== 6. Tailscale, NUT UPS, Alerts & Prometheus Exporters ==="
