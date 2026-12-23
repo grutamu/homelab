@@ -53,6 +53,16 @@ type immich struct {
 	queue     []asset
 }
 
+// newTransport notices a connection that died without closing, which happens at
+// every boot when Tailscale takes over the route to Immich. Without the pings,
+// HTTP/2 sends each retry down the dead connection until TCP gives up, many
+// minutes later.
+func newTransport(ping time.Duration) *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.HTTP2 = &http.HTTP2Config{SendPingTimeout: ping, PingTimeout: ping}
+	return t
+}
+
 func (im *immich) call(method, path string, body any) ([]byte, error) {
 	var r io.Reader
 	if body != nil {

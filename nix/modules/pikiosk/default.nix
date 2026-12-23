@@ -133,12 +133,14 @@ in
       description = "mpv options for YouTube mode.";
       default = [
         "--no-config"
-        "--vo=drm"
-        "--fullscreen"
+        # Scale on the GPU: 48 % of a core at 720p, where --vo=drm does it on the
+        # CPU, takes 265 % and overheats the Pi.
+        "--vo=gpu"
+        "--gpu-context=drm"
+        "--profile=fast"
         "--no-terminal"
-        "--really-quiet"
-        # Software decoding pegs a core at 720p and used to take the Pi down.
-        "--hwdec=v4l2m2m,v4l2m2m-copy"
+        # Software decoding pegs the CPU at 720p and used to take the Pi down.
+        "--hwdec=v4l2m2m-copy"
         "--cache=yes"
         "--demuxer-max-bytes=30MiB"
         "--demuxer-max-back-bytes=5MiB"
@@ -178,6 +180,7 @@ in
     ];
 
     environment.systemPackages = [ display ];
+    hardware.graphics.enable = true; # Mesa, for mpv
 
     users.groups.pikiosk = { };
     users.users.pikiosk = {

@@ -2,17 +2,20 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
 	"image/jpeg"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -217,5 +220,46 @@ func TestRunKeepsTheClockGoing(t *testing.T) {
 		}
 	case <-time.After(65 * time.Second):
 		t.Error("nothing drawn within a minute")
+	}
+}
+
+// deadConn swallows everything once dead is set, like a route that went away.
+type deadConn struct {
+	net.Conn
+	dead *atomic.Bool
+}
+
+func (c deadConn) Write(b []byte) (int, error) {
+	if c.dead.Load() {
+		return len(b), nil
+	}
+	return c.Conn.Write(b)
+}
+
+func TestRecoversFromDeadConnection(t *testing.T) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	defer srv.Close()
+
+	tr := newTransport(100 * time.Millisecond)
+	tr.TLSClientConfig = srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	var first *atomic.Bool
+	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := new(net.Dialer).DialContext(ctx, network, addr)
+		dead := new(atomic.Bool)
+		if first == nil {
+			first = dead
+		}
+		return deadConn{c, dead}, err
+	}
+	im := &immich{base: srv.URL, client: http.Client{Transport: tr, Timeout: time.Second}}
+	if _, err := im.call("GET", "/", nil); err != nil {
+		t.Fatal(err)
+	}
+	first.Store(true)
+	im.call("GET", "/", nil) // may fail, but must not leave the dead connection in use
+	if _, err := im.call("GET", "/", nil); err != nil {
+		t.Fatalf("still stuck on the dead connection: %v", err)
 	}
 }

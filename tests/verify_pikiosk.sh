@@ -31,7 +31,8 @@ check "NixOS on the Pi, vendor kernel, memory limits enabled" '
   grep -q "Zero 2 W" /proc/device-tree/model
   grep -qw memory /sys/fs/cgroup/cgroup.controllers'
 check "Zero failed systemd units" '
-  failed=$(systemctl list-units --state=failed --no-legend --no-pager)
+  # Login session scopes fail harmlessly when an SSH command ends too quickly.
+  failed=$(systemctl list-units --state=failed --no-legend --no-pager | grep -v "session-.*\.scope" || true)
   [[ -z $failed ]] || { echo "$failed" >&2; exit 1; }'
 check "Hardware watchdog armed, zram on, root partition fills the card" '
   [[ $(systemctl show -P RuntimeWatchdogUSec) == "1min 30s" ]]

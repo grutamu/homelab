@@ -3,7 +3,12 @@
 # 414 MB of RAM, so it never evaluates or builds anything: `make deploy-pikiosk`
 # builds elsewhere and copies the result over. No homelab.autoUpgrade for the
 # same reason.
-{ config, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 {
   imports = [
     ./hardware.nix
@@ -63,6 +68,8 @@
     openFirewall = true;
     extraSetFlags = [
       "--ssh"
+      # Reach Immich and Home Assistant through the home subnet router, so the
+      # kiosk also works away from home.
       "--accept-routes"
       "--auto-update=false"
       "--update-check=false"
@@ -154,6 +161,8 @@
     enable = true;
     enableSyslogForwarding = true;
   };
+  # The systemd collector alone takes 0.7 s of CPU here, four times a minute.
+  services.prometheus.exporters.node.enabledCollectors = lib.mkForce [ ];
   # The journal already keeps logs locally; don't write them to the card twice.
   services.rsyslogd.defaultConfig = "";
   services.journald.settings.Journal.SystemMaxUse = "100M";

@@ -41,7 +41,8 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	im := &immich{base: url, key: key, albums: set.albums, archived: set.showArchived, client: http.Client{Timeout: 45 * time.Second}}
+	im := &immich{base: url, key: key, albums: set.albums, archived: set.showArchived, client: http.Client{
+		Timeout: 45 * time.Second, Transport: newTransport(5 * time.Second)}}
 
 	var scr *screen
 	for start := time.Now(); ; time.Sleep(5 * time.Second) {

@@ -8,7 +8,7 @@ and [`nix/modules/pikiosk/`](../../nix/modules/pikiosk/). It ran DietPi until
 
 | Task | How |
 |---|---|
-| Photos or YouTube, display on or off | The **Pi Kiosk** device in Home Assistant. For YouTube, set **YouTube link** first, then **Mode** |
+| Photos or YouTube, display on or off | The **Pi Kiosk** device in Home Assistant. For YouTube, set **YouTube link** first, then **Mode**. `https://www.youtube.com/@channel/live` follows whatever the channel is streaming |
 | Change photo settings | `sops.templates."pikiosk-frame.yaml"` in `nix/hosts/pikiosk/default.nix`, then deploy |
 | Change albums, wifi, Immich or MQTT login | `make sops-edit-pikiosk`, then deploy |
 | Deploy | `make deploy-pikiosk` |

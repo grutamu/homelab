@@ -41,7 +41,7 @@ handle() { # topic, payload
       pub pikiosk/mode/state "$(mode_name)"
       ;;
     "pikiosk/youtube_url/set "*)
-      if [[ $2 =~ ^https://((www|m)\.)?(youtube\.com|youtu\.be)/[A-Za-z0-9_/?=\&.%-]+$ ]]; then
+      if [[ $2 =~ ^https://((www|m)\.)?(youtube\.com|youtu\.be)/[A-Za-z0-9_/?=\&.%@-]+$ ]]; then
         save youtube-url "$2"
         [ "$(mode_name)" = Photos ] || systemctl try-restart pikiosk-player.service
       else
