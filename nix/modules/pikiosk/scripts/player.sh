@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Runs whichever player the mode file asks for. Mode and stream link are set
 # from Home Assistant (see mqtt.sh) and survive reboots; no file means photos.
 mode=$(cat "$STATE_DIR/mode" 2>/dev/null || echo frame)

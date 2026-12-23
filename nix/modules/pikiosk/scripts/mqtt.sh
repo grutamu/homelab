@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Home Assistant control over MQTT: display on/off, photos or YouTube, and the
 # YouTube link. mosquitto_pub and mosquitto_sub read the broker and credentials
 # from files in $XDG_CONFIG_HOME, so no password appears on a command line.

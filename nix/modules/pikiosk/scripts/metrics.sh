@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Writes kiosk metrics for node_exporter once a minute, and restarts a player
 # that is leaking memory. Metric names match the Grafana dashboard.
 

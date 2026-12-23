@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Runs every minute and recovers the box when the BCM43436S wifi wedges while
 # everything else stays healthy, a state the hardware watchdog cannot see. It
 # tries harder with each failed check, and reboots only when the rest failed.

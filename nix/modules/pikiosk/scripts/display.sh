@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # pikiosk-display on|off|schedule|state
 #
 # Under KMS the player holds the display, so nothing else can blank it while it
