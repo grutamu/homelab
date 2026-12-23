@@ -60,7 +60,7 @@ Traefik handles TLS termination via Let's Encrypt with Cloudflare DNS challenge.
 - **Shared media/photos**: NFS mounts from TrueNAS (`truenas.calzone.zone`) at `/mnt/hdd-pool/` or `/mnt/ssd-pool/`
 
 ### Backup
-Application data is backed up to TrueNAS (`/mnt/hdd-pool/backups/docker01`) via Backrest. A pre-backup hook dumps all PostgreSQL databases (immich, netbox, paperless) before each run. TrueNAS syncs the share to Backblaze B2.
+Application data is backed up to TrueNAS (`/mnt/hdd-pool/backups/docker01`) via Backrest. A pre-backup hook dumps all PostgreSQL databases (immich, netbox, paperless) before each run. NixOS `nas` then replicates the backup share offsite with rclone, daily to ChaMe S3 and weekly to Backblaze B2 (`nix/modules/storage/backups.nix`).
 
 ### Conventions
 - New stacks should use `environment:` passthrough (not `env_file:`) for secret injection
