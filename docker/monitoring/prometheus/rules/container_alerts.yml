@@ -11,19 +11,28 @@ groups:
       description: "Container {{ $labels.name }} has restarted {{ $value | humanize }} time(s) in the last 15 minutes"
 
   - alert: CriticalContainerDown
+    # Compose recreates a container as "<12-hex-id>_<name>" before renaming it, and
+    # cAdvisor can keep reporting that first name (seen live: "80cef8a34bc8_frigate").
+    # An exact match then fires on a healthy container, so match the prefix too.
+    # absent() cannot take `name` from a regex, hence label_replace; without it the
+    # `or` would also collapse several missing containers into one alert.
     expr: |
       absent(container_last_seen{name="traefik"}) or
       absent(container_last_seen{name="prometheus"}) or
       absent(container_last_seen{name="grafana"}) or
       absent(container_last_seen{name="immich_server"}) or
       absent(container_last_seen{name="paperless-webserver-1"}) or
-      absent(container_last_seen{name="netbox-server"})
+      absent(container_last_seen{name="netbox-server"}) or
+      label_replace(absent(container_last_seen{name=~"([0-9a-f]{12}_)?frigate"}), "name", "frigate", "", "") or
+      label_replace(absent(container_last_seen{name=~"([0-9a-f]{12}_)?immich_postgres"}), "name", "immich_postgres", "", "") or
+      label_replace(absent(container_last_seen{name=~"([0-9a-f]{12}_)?netbox-postgres"}), "name", "netbox-postgres", "", "") or
+      label_replace(absent(container_last_seen{name=~"([0-9a-f]{12}_)?paperless-db-1"}), "name", "paperless-db-1", "", "")
     for: 2m
     labels:
       severity: critical
     annotations:
-      summary: "Critical container is down"
-      description: "A critical container has stopped and is no longer visible to cAdvisor"
+      summary: "Critical container is down ({{ $labels.name }})"
+      description: "Container {{ $labels.name }} has stopped and is no longer visible to cAdvisor"
       
   - alert: ContainerHighMemoryUsage
     # Use working_set_bytes (excludes reclaimable inactive page cache, which Linux
