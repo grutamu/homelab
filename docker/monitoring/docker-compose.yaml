@@ -50,7 +50,7 @@ services:
       - proxy
     
   grafana:
-    image: grafana/grafana:13.4.0
+    image: grafana/grafana:13.4.1
     container_name: grafana
     restart: unless-stopped
     mem_limit: 512m
