@@ -11,13 +11,14 @@ Unified homelab monorepo for `pve-01.calzone.zone` using **OpenTofu** (Proxmox V
 - **DNS VM (`adguard`, VM 108 — `192.168.99.5` / `100.95.31.52`):** NixOS 26.11 AdGuard Home DNS VM with declarative core DNS/filter/30d querylog settings (`mutableSettings = true` so `adguard-sync` on `docker-01` and `adguard-mcp` retain dynamic `filtering.rewrites` and credentials), Tailscale Split DNS (`--ssh`, `--accept-dns=false`), native `node_exporter`, syslog forwarding to Alloy/Loki, NUT UPS netclient, zram + 2 GiB swapfile, and Discord `OnFailure` alerts.
 - **Game Server VM (`games`, VM 109 — `192.168.99.30` / `100.109.158.28`):** NixOS 26.11 CubeCoders AMP host running `ampinstmgr` + `ADS01` natively via `nix-ld` and game instances (e.g., `Minecraft01`) inside Docker (`cubecoders/ampbase:*`), declarative `nginx` + Cloudflare DNS-01 ACME TLS (`https://games.calzone.zone`), Tailscale (`--ssh`), native `node_exporter`, syslog forwarding to Alloy/Loki, NUT UPS netclient, zram + 4 GiB swapfile, and Discord `OnFailure` alerts. Split disks: `scsi0` (50 GiB) holds OS + `/var/lib/docker`, `scsi1` (100 GiB) holds `/home/amp`.
 - **GPU Host (`gpu-host`, bare metal — DHCP on `192.168.1.0/24` / `100.123.167.70`):** The only non-VM host (`homelab.platform = "bare-metal"`): i7-14700K + RTX 3090 inference box that dual-boots Windows from a separate NVMe (chosen in the firmware boot menu). NixOS 26.11 with the NVIDIA open driver (`production`), `nvidia-persistenced` and a 290 W power limit, Docker with CDI GPU passthrough for the `club-3090` model estate (compose `driver: nvidia` still works), native `node_exporter` + `nvidia_gpu_exporter`, `nix-ld` for the user-level T3 Code service, RGB-off timers (liquidctl/OpenRGB), Tailscale (`--ssh`), syslog to Alloy over Tailscale, and Discord `OnFailure` alerts. Migration: [`docs/runbooks/gpu-host-nixos.md`](./docs/runbooks/gpu-host-nixos.md).
+- **Photo Kiosk (`pikiosk`, Raspberry Pi Zero 2 W — wifi / `100.86.212.93`):** NixOS 26.11 with the Raspberry Pi vendor kernel (`nixos-raspberrypi`). Shows Immich photos with `pikiosk-frame`, or a YouTube link with `mpv`, switched from Home Assistant over MQTT. Off from 22:00 to 07:00, recovers its own wifi, native `node_exporter` plus kiosk metrics, syslog to Alloy/Loki. Built elsewhere and pushed. Install and rollback: [`docs/runbooks/pikiosk-nixos.md`](./docs/runbooks/pikiosk-nixos.md).
 
 ## Repository Layout
 
 ```text
 .
-├── flake.nix                   # NixOS hosts: nas, docker-01, tailscale-home, adguard, games, gpu-host
-├── flake.lock                  # Pinned nixpkgs (nixos-26.11), disko, sops-nix
+├── flake.nix                   # NixOS hosts: nas, docker-01, tailscale-home, adguard, games, gpu-host, pikiosk
+├── flake.lock                  # Pinned nixpkgs (nixos-26.11), disko, sops-nix, nixos-raspberrypi
 ├── Makefile                    # Daily OpenTofu, NixOS deploy, eval, SOPS, and verify commands
 ├── .sops.yaml                  # age recipients for secrets/*.yaml
 ├── secrets/
@@ -27,9 +28,11 @@ Unified homelab monorepo for `pve-01.calzone.zone` using **OpenTofu** (Proxmox V
 │   ├── tailscale-home.yaml     # Encrypted tailscale-home secrets
 │   ├── adguard.yaml            # Encrypted adguard secrets
 │   ├── games.yaml              # Encrypted games secrets (Discord, NUT, Cloudflare ACME)
-│   └── gpu-host.yaml           # Encrypted gpu-host secrets (Discord)
+│   ├── gpu-host.yaml           # Encrypted gpu-host secrets (Discord)
+│   └── pikiosk.yaml            # Encrypted pikiosk secrets (wifi, Immich, MQTT)
 ├── scripts/
-│   └── bootstrap-installer-ssh.sh  # QMP + serial helper to bootstrap SSH on a NixOS installer ISO
+│   ├── bootstrap-installer-ssh.sh  # QMP + serial helper to bootstrap SSH on a NixOS installer ISO
+│   └── flash-pikiosk.sh        # Writes the pikiosk image, host key and saved state to an SD card
 ├── tofu/
 │   ├── versions.tf             # OpenTofu >= 1.8, AES-GCM state encryption, R2 S3 backend
 │   ├── modules/proxmox-vm/     # Reusable Proxmox VM module (OVMF, q35, serial0, PCI mappings)
@@ -42,6 +45,7 @@ Unified homelab monorepo for `pve-01.calzone.zone` using **OpenTofu** (Proxmox V
 │   ├── modules/common/         # Shared base OS, Discord alerts, auto-upgrades, Prometheus exporters, NUT client
 │   ├── modules/storage/        # ZFS, SMB/NFS shares, Sanoid, rclone backups, Scrutiny
 │   ├── modules/docker/         # Docker Engine, Intel Arc GPU, docker/deploy.sh plumbing
+│   ├── modules/pikiosk/        # Photo kiosk: pikiosk-frame (Go), YouTube, MQTT, metrics, wifi recovery
 │   ├── modules/amp/            # CubeCoders AMP (ampinstmgr .deb, nix-ld, Docker, nginx/ACME)
 │   └── hosts/
 │       ├── nas/                # 192.168.99.10
@@ -49,7 +53,8 @@ Unified homelab monorepo for `pve-01.calzone.zone` using **OpenTofu** (Proxmox V
 │       ├── tailscale-home/     # 192.168.99.20
 │       ├── adguard/            # 192.168.99.5
 │       ├── games/              # 192.168.99.30
-│       └── gpu-host/           # bare metal, 100.123.167.70
+│       ├── gpu-host/           # bare metal, 100.123.167.70
+│       └── pikiosk/            # Raspberry Pi Zero 2 W, 100.86.212.93
 ├── docker/                     # Docker Compose stacks & deploy.sh (see docker/README.md)
 ├── docs/
 │   └── runbooks/               # Restore, logging, and GPU inference runbooks
@@ -59,6 +64,7 @@ Unified homelab monorepo for `pve-01.calzone.zone` using **OpenTofu** (Proxmox V
     ├── verify_tailscale_home.sh # Production healthcheck for tailscale-home
     ├── verify_adguard.sh       # Production healthcheck for adguard
     ├── verify_games.sh         # Production healthcheck for games (AMP + Docker + TLS)
+    ├── verify_pikiosk.sh       # Production healthcheck for pikiosk
     └── verify_gpu_host.sh      # Production healthcheck for gpu-host (NVIDIA + CDI + exporters)
 ```
 
@@ -73,7 +79,7 @@ Unified homelab monorepo for `pve-01.calzone.zone` using **OpenTofu** (Proxmox V
 ## Automated OS Updates
 
 - **Flake updates:** Renovate's `nix` manager (`lockFileMaintenance` in `renovate.json`) opens one PR on the 1st of each month to refresh `flake.lock` (`nixos-26.11`, `disko`, `sops-nix`). `.github/workflows/validate.yml` evaluates all NixOS host configurations on every PR touching `flake.nix`, `flake.lock`, or `nix/`, and Renovate auto-merges the PR via GitHub once `validate` and `lint` pass (skipping the Docker AI review workflow).
-- **Host rollout:** Every host enables `homelab.autoUpgrade` (`nix/modules/common/autoupgrade.nix`), which runs `nixos-rebuild` against `github:grutamu/homelab/main#<host>` (using `main`'s committed `flake.lock`) on a staggered Wednesday morning schedule (`America/Chicago`) with Discord `OnFailure` alerts:
+- **Host rollout:** Every host except `pikiosk` (512 MB of RAM; updated with `make deploy-pikiosk`) enables `homelab.autoUpgrade` (`nix/modules/common/autoupgrade.nix`), which runs `nixos-rebuild` against `github:grutamu/homelab/main#<host>` (using `main`'s committed `flake.lock`) on a staggered Wednesday morning schedule (`America/Chicago`) with Discord `OnFailure` alerts:
   - `adguard` `04:00` → `tailscale-home` `04:15` → `games` `04:30` → `docker-01` `05:00` (`allowReboot = true` within `04:00–05:30` only when kernel/initrd/modules change)
   - `nas` `04:45` and `gpu-host` `05:15` (`allowReboot = false` — userspace updates switch live, while kernel updates wait for a manual reboot so storage/NFS and the Windows dual-boot / inference box are never rebooted unattended; `persistent = true` catches up whenever a host is next online)
 
@@ -83,19 +89,21 @@ Unified homelab monorepo for `pve-01.calzone.zone` using **OpenTofu** (Proxmox V
 make help                   # List all targets
 make tofu-validate          # Format-check and validate OpenTofu configs
 make tofu-plan              # Plan Proxmox VM infrastructure (expect "No changes")
-make eval                   # Evaluate all 6 NixOS host configs on nas (workstation has no nix)
+make eval                   # Evaluate all 7 NixOS host configs on nas (workstation has no nix)
 make deploy-nas             # Sync flake and rebuild nas (192.168.99.10)
 make deploy-docker-01       # Sync flake and rebuild docker-01 (192.168.99.41)
 make deploy-tailscale-home  # Sync flake and rebuild tailscale-home (192.168.99.20)
 make deploy-adguard         # Sync flake and rebuild adguard (192.168.99.5)
 make deploy-games           # Sync flake and rebuild games (192.168.99.30)
 make deploy-gpu-host        # Sync flake and rebuild gpu-host (100.123.167.70, over Tailscale)
+make deploy-pikiosk         # Build on gpu-host and switch pikiosk (100.86.212.93, over Tailscale)
 make test-nas               # Run production verification suite on nas
 make test-docker-01         # Run production verification suite on docker-01
 make test-tailscale-home    # Run production verification suite on tailscale-home
 make test-adguard           # Run production verification suite on adguard
 make test-games             # Run production verification suite on games
 make test-gpu-host          # Run production verification suite on gpu-host
+make test-pikiosk           # Run production verification suite on pikiosk
 make sops-edit-nas          # Edit encrypted secrets in secrets/nas.yaml
 ```
 

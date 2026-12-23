@@ -8,6 +8,8 @@ keys:
   # From the Ubuntu install's /etc/ssh/ssh_host_ed25519_key (root@hermes), which
   # the NixOS reinstall restores rather than regenerates.
   - &gpu_host age1kmcrt7fewlsv8l0ugngsz3hv8gauvtrdvvltafejry3c6q9tuuxs3tph3v
+  # Generated on gpu-host and copied onto the SD card when flashing.
+  - &pikiosk age167f67fe5gg990qg3y50z37vvmm5lg838zux24pl6202ymp86h3zqvrt2ak
 creation_rules:
   - path_regex: secrets/tofu\.yaml$
     key_groups:
@@ -43,3 +45,8 @@ creation_rules:
       - age:
           - *admin_workstation
           - *gpu_host
+  - path_regex: secrets/pikiosk\.yaml$
+    key_groups:
+      - age:
+          - *admin_workstation
+          - *pikiosk

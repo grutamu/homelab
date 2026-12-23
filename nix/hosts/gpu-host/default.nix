@@ -129,6 +129,9 @@ in
 
   users.users.admin.extraGroups = [ "docker" ];
 
+  # Builds pikiosk (a Raspberry Pi) for `make deploy-pikiosk`.
+  boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
+
   environment.systemPackages = with pkgs; [
     btop
     fd
