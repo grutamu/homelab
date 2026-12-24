@@ -10,7 +10,7 @@ set -euo pipefail
 # Usage: make test-nas
 
 NAS_HOST="${NAS_HOST:-192.168.99.10}"
-PVE_HOST="${PVE_HOST:-192.168.99.210}"
+PVE_HOST="${PVE_HOST:-192.168.10.10}"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/truenas}"
 PVE_KEY="${PVE_KEY:-$HOME/.ssh/pve01}"
 
