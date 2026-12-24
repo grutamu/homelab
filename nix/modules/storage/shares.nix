@@ -15,12 +15,13 @@ let
       "rw,sync,insecure,no_subtree_check,fsid=100,mp"
     else
       "rw,sync,insecure,no_subtree_check";
+  # Only the libraries, not the download and backup folders next to them.
   # Read-only, and every user becomes the media owner, so root on edge-01 gains
   # nothing. No `insecure`: only that host's kernel may connect, not its apps.
   edgeMediaExport = lib.optionalString (cfg.edgeIp != null) (
-    " ${cfg.edgeIp}(ro,sync,no_subtree_check,all_squash,anonuid=1000,anongid=1000"
-    + lib.optionalString mediaPoolEnabled ",fsid=100,mp"
-    + ")"
+    "/mnt/hdd-pool/media/media ${cfg.edgeIp}(ro,sync,no_subtree_check,all_squash,anonuid=1000,anongid=1000"
+    + lib.optionalString mediaPoolEnabled ",fsid=101,mp=${mediaCfg.mountPoint}"
+    + ")\n"
   );
 in
 {
@@ -65,7 +66,7 @@ in
       default = null;
       example = "192.168.30.10";
       description = ''
-        edge-01's address. When set, it may mount the media share read-only
+        edge-01's address. When set, it may mount the media libraries read-only
         over NFSv4 (TCP 2049) and nothing else. null disables this.
       '';
     };
@@ -249,7 +250,7 @@ in
       mountdPort = 4002;
       statdPort = 4000;
       exports = ''
-        /mnt/hdd-pool/media                  ${cfg.allowedSubnet}(${mediaExportOpts})${edgeMediaExport}
+        /mnt/hdd-pool/media                  ${cfg.allowedSubnet}(${mediaExportOpts})
         /mnt/hdd-pool/backups/proxmox        ${cfg.proxmoxIp}(rw,sync,insecure,no_subtree_check)
         /mnt/hdd-pool/backups/docker01       ${cfg.dockerIp}(rw,sync,insecure,no_subtree_check,anonuid=0)
         /mnt/hdd-pool/apps/minio             ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check,anonuid=0)
@@ -259,7 +260,8 @@ in
         /mnt/ssd-pool/apps/paperless/consume ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check)
         /mnt/ssd-pool/apps/syncthing         ${cfg.dockerIp}(rw,sync,insecure,no_subtree_check)
         /mnt/ssd-pool/photos                 ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check)
-      '';
+      ''
+      + edgeMediaExport;
     };
 
     # Ensure ZFS pools (and mergerfs media pool when enabled) are mounted before
