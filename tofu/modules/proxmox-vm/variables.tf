@@ -48,6 +48,12 @@ variable "cpu_type" {
   default     = "host"
 }
 
+variable "cpu_units" {
+  description = "CPU weight when the node is busy (null for the Proxmox default of 100)."
+  type        = number
+  default     = null
+}
+
 variable "memory_mb" {
   description = "Dedicated/maximum RAM in MiB."
   type        = number

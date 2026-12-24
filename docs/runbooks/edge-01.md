@@ -1,0 +1,83 @@
+# edge-01: public-facing apps
+
+VM 110 runs the apps people outside the house can reach: Plex, Seerr and
+Wizarr. If one is broken into, the intruder should find nothing else to reach.
+
+| What | Where |
+|---|---|
+| VM and Proxmox firewall | [`tofu/edge-01.tf`](../../tofu/edge-01.tf) |
+| Host | [`nix/hosts/edge-01/`](../../nix/hosts/edge-01/) |
+| Which apps are switched on | `services` in [`stack.nix`](../../nix/hosts/edge-01/stack.nix) |
+| App definitions | [`docker/edge/docker-compose.yaml`](../../docker/edge/docker-compose.yaml) |
+
+## Updates
+
+- **Apps:** every night at 04:00, and 3 minutes after boot, `edge-stack.service`
+  pulls `main` and applies the compose file. Plex is skipped while anyone is
+  watching.
+- **NixOS:** Wednesday 05:10, like the other hosts.
+- **Now, by hand:** `systemctl start edge-stack`, or `edge-stack-apply --force`
+  to update Plex even if someone is watching.
+- **Logs:** `journalctl -u edge-stack`.
+
+## Installing
+
+Needs VLAN 30 on the router (with DHCP during the install) and the SDN VNet
+`dmz30` on pve-01.
+
+1. Create the VM with the installer attached. Read the plan first: it should
+   only add things.
+   ```bash
+   SOPS_AGE_KEY_FILE=~/.config/sops/age/keys.txt sops exec-env secrets/tofu.yaml \
+     'tofu -chdir=tofu apply -var=edge_01_attach_iso=true'
+   scripts/bootstrap-installer-ssh.sh 110
+   ```
+2. On the installer, copy this repo to `/tmp/homelab`, partition, and create the
+   host key:
+   ```bash
+   nix --extra-experimental-features 'nix-command flakes' run github:nix-community/disko -- \
+     --mode disko /tmp/homelab/nix/hosts/edge-01/disko.nix
+   install -d -m 0755 /mnt/etc/ssh
+   ssh-keygen -t ed25519 -N "" -C root@edge-01 -f /mnt/etc/ssh/ssh_host_ed25519_key
+   nix --extra-experimental-features 'nix-command flakes' shell nixpkgs#ssh-to-age \
+     -c ssh-to-age -i /mnt/etc/ssh/ssh_host_ed25519_key.pub
+   ```
+3. On the workstation, add that `age1…` key to `.sops.yaml` as `&edge_01`, list
+   it under `secrets/edge-01.yaml`, then:
+   ```bash
+   sops updatekeys secrets/edge-01.yaml
+   make sops-edit-edge-01   # real Discord webhook, not one another host uses
+   ```
+   Merge this to `main`, or the first Wednesday upgrade undoes it.
+4. Copy the repo to the installer again, then install and detach the ISO. The
+   second command also switches the Proxmox firewall on:
+   ```bash
+   nixos-install --no-root-passwd --flake /tmp/homelab#edge-01      # installer
+   sops exec-env secrets/tofu.yaml 'tofu -chdir=tofu apply'         # workstation
+   ```
+5. Run `make test-edge-01`. No apps are switched on yet. **Do not move any until
+   the isolation checks pass.**
+
+## Media share
+
+Off until `edgeIp` is set. Add `edgeIp = "192.168.30.10";` under
+`homelab.storage.shares` in `nix/hosts/nas/default.nix`, then `make deploy-nas`.
+The share is read-only, so deleting media from inside Plex does not work here.
+Use Radarr or Sonarr.
+
+## Moving an app here
+
+One at a time, Plex first, because the others talk to it.
+
+1. Put the old service on docker-01 behind `profiles: ["rollback"]`, or the next
+   deploy starts it again.
+2. Copy `/docker-data/<app>` over while it runs. Then stop it and copy again.
+3. Add the app to `services` in `stack.nix`, then `make deploy-edge-01` and
+   `systemctl start edge-stack` on the VM.
+4. Move its public route: the router's port forward for Plex, or the hostname to
+   edge-01's tunnel for Seerr and Wizarr (which also need `cloudflared` in
+   `services`, and the real token in `secrets/edge-01.yaml`).
+5. Merge the `services` change.
+
+**Undo:** point the route back, remove the app from `services`, and start the old
+container. Never run both copies of Plex at once.

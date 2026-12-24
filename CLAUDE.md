@@ -44,6 +44,8 @@ The `bash -l` is required so the root login shell sources `/run/secrets/rendered
 ssh root@docker-01 'install -d -m 0755 /docker-data/traefik && touch /docker-data/traefik/acme.json && chmod 600 /docker-data/traefik/acme.json'
 ```
 
+`docker/edge/` is the exception: it runs on `edge-01`, a separate VM for public-facing apps that pulls `main` itself every night. `deploy.sh` never deploys it. See `docs/runbooks/edge-01.md`.
+
 ## Architecture
 
 ### Networking
