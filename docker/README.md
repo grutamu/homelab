@@ -114,7 +114,7 @@ ssh root@docker-01 'bash -l -c "/root/homelab/docker/deploy.sh"'
 
 ### DNS
 
-All services are accessed at `[service].calzone.zone` over HTTPS. DNS rewrites are managed automatically by the `adguard-sync` container — when a container with Traefik labels starts, a CNAME rewrite (`service.calzone.zone → docker-01.calzone.zone`) is created in AdGuard Home automatically. No manual DNS configuration needed when adding new services.
+All services are accessed at `[service].calzone.zone` over HTTPS. DNS rewrites are managed automatically by the `adguard-sync` container — when a container with Traefik labels starts, a CNAME rewrite (`service.calzone.zone → docker-01.calzone.zone`) is created in AdGuard Home automatically. No manual DNS configuration needed when adding new services. Hosts listed in `SKIP_HOSTS` (`requests`, `invite`) are left out on purpose: they use their public Cloudflare address at home too.
 
 ### Viewing logs
 
