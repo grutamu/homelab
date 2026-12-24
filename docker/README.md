@@ -175,4 +175,4 @@ Application data in `/docker-data/` is backed up to TrueNAS (`/mnt/hdd-pool/back
 | `netbox` | `netbox-postgres` |
 | `paperless` | `paperless-db-1` |
 
-TrueNAS then syncs the backup share to Backblaze B2. Plex is excluded from backups (rebuilable metadata).
+NixOS `nas` then replicates the backup share offsite with rclone, daily to ChaMe S3 and weekly to Backblaze B2 (`nix/modules/storage/backups.nix`). Plex is excluded from backups (rebuilable metadata).
