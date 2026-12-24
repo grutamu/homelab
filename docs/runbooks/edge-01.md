@@ -73,6 +73,20 @@ and nothing else on the NAS. Applying a change to it restarts the NFS server,
 which stalls every client for up to 90 seconds. The share is read-only, so deleting media from inside Plex does not work here.
 Use Radarr or Sonarr.
 
+## Tunnel and the request gateway
+
+- **Tunnel:** `edge-01` in Cloudflare serves `requests.calzone.zone` and
+  `invite.calzone.zone`. It has no private network routes and must not get any.
+  Its token is `tunnel_token` in `secrets/edge-01.yaml`.
+- **Request gateway:** Seerr reaches Radarr and Sonarr only through port 8444 on
+  docker-01, which passes on Seerr's own API calls and refuses the rest. Rules:
+  [`request-gateway/default.conf`](../../docker/mediaserver/request-gateway/default.conf).
+- **In Seerr's settings,** each Radarr and Sonarr server has hostname
+  `192.168.99.41`, port `8444`, no SSL, and URL base `/radarr`, `/radarr-4k` or
+  `/sonarr`.
+- **Not available here:** Seerr's "remove from Radarr/Sonarr" button (the gateway
+  refuses deletes) and its Tautulli link.
+
 ## Moving an app here
 
 One at a time, Plex first, because the others talk to it.

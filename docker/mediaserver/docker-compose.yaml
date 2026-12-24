@@ -164,7 +164,9 @@ services:
     networks:
       - proxy
 
+  # Moved to edge-01 (docker/edge). Kept for rolling back, like plex above.
   seerr:
+    profiles: ["rollback"]
     image: ghcr.io/seerr-team/seerr:v3.5.2
     init: true
     container_name: seerr
@@ -276,9 +278,10 @@ services:
   maintainerr:
     image: ghcr.io/maintainerr/maintainerr:3.34.0
     container_name: maintainerr
-    # Plex runs on edge-01. Keeps the address these apps already have for it.
+    # Plex and Seerr run on edge-01. Keeps the names this app already uses.
     extra_hosts:
       - "plex:192.168.30.10"
+      - "seerr:192.168.30.10"
     restart: unless-stopped
     user: 1000:1000
     volumes:
