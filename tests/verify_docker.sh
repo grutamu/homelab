@@ -138,7 +138,8 @@ t_docker_engine() {
   systemctl is-active --quiet docker.service
   info=$(docker info --format '{{.Driver}}|{{.LoggingDriver}}|{{.CgroupDriver}}|{{.LiveRestoreEnabled}}|{{.DockerRootDir}}')
   [[ "$info" == "overlay2|json-file|systemd|true|/var/lib/docker" ]] || { echo "docker info: $info" >&2; return 1; }
-  [[ -S /run/containerd/containerd.sock ]] || { echo "/run/containerd/containerd.sock is not a live socket" >&2; return 1; }
+  [[ -S /run/docker/containerd/containerd.sock ]] || { echo "dockerd's containerd is not running" >&2; return 1; }
+  [[ ! -L /run/containerd/containerd.sock ]] || { echo "/run/containerd/containerd.sock is a symlink: dockerd will hang on its next start" >&2; return 1; }
   docker compose version >/dev/null
   docker buildx version >/dev/null
   systemctl is-active --quiet docker-prune.timer

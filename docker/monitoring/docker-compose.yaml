@@ -36,6 +36,8 @@ services:
       GOMEMLIMIT: 192MiB
     command:
       - --docker_only=true
+      # dockerd runs its own containerd here, not at cAdvisor's default path
+      - --containerd=/var/run/docker/containerd/containerd.sock
       - --housekeeping_interval=15s
       - --store_container_labels=false
       - --disable_metrics=advtcp,cpu_topology,cpuset,disk,diskIO,hugetlb,memory_numa,perf_event,percpu,process,referenced_memory,resctrl,sched,tcp,udp
