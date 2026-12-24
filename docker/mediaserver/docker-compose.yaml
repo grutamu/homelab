@@ -20,7 +20,10 @@ services:
     networks:
       - proxy
 
+  # Moved to edge-01 (docker/edge). Kept for rolling back: nothing starts it
+  # unless asked to with `--profile rollback`. Never run both at once.
   plex:
+    profiles: ["rollback"]
     image: lscr.io/linuxserver/plex:1.43.6
     container_name: plex
     restart: unless-stopped
@@ -129,6 +132,9 @@ services:
     image: ghcr.io/seerr-team/seerr:v3.5.2
     init: true
     container_name: seerr
+    # Plex runs on edge-01. Keeps the address these apps already have for it.
+    extra_hosts:
+      - "plex:192.168.30.10"
     restart: unless-stopped
     volumes:
       - /docker-data/seerr:/app/config
@@ -212,6 +218,9 @@ services:
   tautulli:
     image: lscr.io/linuxserver/tautulli:2.19.2
     container_name: tautulli
+    # Plex runs on edge-01. Keeps the address these apps already have for it.
+    extra_hosts:
+      - "plex:192.168.30.10"
     restart: unless-stopped
     environment:
       - PUID=1000
@@ -231,6 +240,9 @@ services:
   maintainerr:
     image: ghcr.io/maintainerr/maintainerr:3.34.0
     container_name: maintainerr
+    # Plex runs on edge-01. Keeps the address these apps already have for it.
+    extra_hosts:
+      - "plex:192.168.30.10"
     restart: unless-stopped
     user: 1000:1000
     volumes:

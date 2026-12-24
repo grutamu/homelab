@@ -219,7 +219,6 @@ t_gpu_host() {
 t_gpu_containers() {
   # Runs as uid 1000 with group_add 993: proves the pinned render GID.
   docker exec immich_server sh -c 'test -r /dev/dri/renderD128 && test -w /dev/dri/renderD128'
-  docker exec plex test -e /dev/dri/renderD128
   # Frigate pins its OpenVINO detector to GPU and fails loudly without one.
   docker exec frigate curl -fsS http://127.0.0.1:5000/api/stats \
     | jq -e '[.detectors[] | .inference_speed] | length > 0 and all(. > 0)' >/dev/null
@@ -278,7 +277,7 @@ t_endpoints() {
     code=$(curl -s -o /dev/null -m 15 -w '%{http_code}' --resolve "$h:443:$EXPECT_IP" "$u" || true)
     [[ "$code" =~ ^(2|3)[0-9][0-9]$ || "$code" == 401 || "$code" == 403 ]] || fails+=("$u -> ${code:-000}")
   done
-  curl -fsS -m 10 "http://$EXPECT_IP:32400/identity" | grep -q machineIdentifier || fails+=("plex :32400/identity")
+  curl -fsS -m 10 "http://192.168.30.10:32400/identity" | grep -q machineIdentifier || fails+=("plex :32400/identity")
   (( ${#fails[@]} == 0 )) || { printf '%s\n' "${fails[@]}" >&2; return 1; }
 }
 
@@ -306,7 +305,7 @@ t_loki() {
 }
 
 t_identities() {
-  plex=$(curl -fsS -m 10 http://127.0.0.1:32400/identity | grep -oE 'machineIdentifier="[^"]*"' | cut -d'"' -f2)
+  plex=$(curl -fsS -m 10 http://192.168.30.10:32400/identity | grep -oE 'machineIdentifier="[^"]*"' | cut -d'"' -f2)
   [[ "$plex" == "$EXPECTED_PLEX_ID" ]] || { echo "Plex machineIdentifier $plex, expected $EXPECTED_PLEX_ID" >&2; return 1; }
   st=$(docker exec syncthing syncthing device-id 2>/dev/null || docker exec syncthing syncthing --device-id 2>/dev/null || true)
   [[ "$st" == "$EXPECTED_SYNCTHING_ID" ]] || { echo "Syncthing device ID ${st:-unreadable}, expected $EXPECTED_SYNCTHING_ID" >&2; return 1; }
@@ -365,7 +364,7 @@ run_test "tailscaled running, node is docker-01 at $TAILSCALE_IP with Tailscale 
 
 echo "=== 6. Intel Arc A310 ==="
 run_test "Arc A310 on i915 with GuC firmware, render GID 993, VA-API HEVC" remote t_gpu_host
-run_test "immich (uid 1000 + group 993), plex and frigate (OpenVINO detector) can use the GPU" remote t_gpu_containers
+run_test "immich (uid 1000 + group 993) and frigate (OpenVINO detector) can use the GPU" remote t_gpu_containers
 
 echo "=== 7. Stacks ==="
 run_test "1Password Connect heartbeat and op vault list" remote t_connect
@@ -373,7 +372,7 @@ run_test "Every deploy.sh stack (and github-runner) has running containers" remo
 run_test "No restarting, unhealthy or non-zero-exited containers" remote t_container_health
 run_test "proxy is 172.19.0.0/16 (cliproxyapi trusts it) and mcp-servers is 172.30.100.0/24" remote t_networks
 run_test "All 10 NFS volume mounts are NFSv4.2 and healthy in node_exporter" remote t_nfs_mounts
-run_test "Every Traefik route answers with a valid certificate; Plex :32400 answers" remote t_endpoints
+run_test "Every Traefik route answers with a valid certificate; Plex on edge-01 answers" remote t_endpoints
 run_test "Plex server identity and Syncthing device ID match expected values" remote t_identities
 run_test "Prometheus: all targets up (except flapping gpu-host-llama/qengine), node_exporter is docker-01, no failing probes" remote t_prometheus
 run_test "Loki receiving docker-01 journal + container logs and nas syslog" remote t_loki

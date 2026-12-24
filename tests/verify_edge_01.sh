@@ -133,7 +133,7 @@ t_containers_confined() {
 t_media() {
   can_reach "${NAS_IP}:2049" || return 1
   local mnt
-  mnt=$(docker inspect plex --format '{{range .Mounts}}{{if eq .Destination "/media"}}{{.Source}}{{end}}{{end}}')
+  mnt=$(docker inspect plex --format '{{range .Mounts}}{{if eq .Destination "/media/media"}}{{.Source}}{{end}}{{end}}')
   [[ -n $(ls -A "$mnt") ]]
   ! touch "$mnt/.edge-write-test" 2>/dev/null
 }

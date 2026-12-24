@@ -32,7 +32,7 @@ services:
     mem_limit: 4g
     volumes:
       - /docker-data/plex:/config
-      - nfs-media:/media:ro
+      - nfs-media:/media/media:ro # same path the libraries had on docker-01
       - /etc/localtime:/etc/localtime:ro
     environment:
       - PUID=1000
@@ -130,7 +130,7 @@ volumes:
     driver_opts:
       type: "nfs"
       o: "addr=192.168.99.10,ro,nolock,soft,nfsvers=4.2,nconnect=4,noatime"
-      device: ":/mnt/hdd-pool/media"
+      device: ":/mnt/hdd-pool/media/media"
 
 networks:
   seerr-plex:

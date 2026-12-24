@@ -102,6 +102,8 @@
       # Preserves Samba domain SID + NT hashes for veeam & zbardwell.
       serverSid = "S-1-5-21-2728744178-3158947216-3020444329";
       smbPassdbFile = config.sops.secrets.smb_passdb_hashes.path;
+      # Plex on edge-01: media libraries, read-only.
+      edgeIp = "192.168.30.10";
     };
 
     snapshots.enable = true;

@@ -2,6 +2,9 @@ services:
   wizarr:
     image: ghcr.io/wizarrrr/wizarr:v2026.12.2
     container_name: wizarr
+    # Plex runs on edge-01. Keeps the address these apps already have for it.
+    extra_hosts:
+      - "plex:192.168.30.10"
     restart: unless-stopped
     volumes:
       # SQLite DB — invites, users, and the onboarding wizard steps all live here

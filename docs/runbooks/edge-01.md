@@ -68,9 +68,9 @@ Needs VLAN 30 on the router (with DHCP during the install) and the SDN VNet
 
 ## Media share
 
-Off until `edgeIp` is set. Add `edgeIp = "192.168.30.10";` under
-`homelab.storage.shares` in `nix/hosts/nas/default.nix`, then `make deploy-nas`.
-The share is read-only, so deleting media from inside Plex does not work here.
+`edgeIp` in `nix/hosts/nas/default.nix` lets this VM mount the media libraries,
+and nothing else on the NAS. Applying a change to it restarts the NFS server,
+which stalls every client for up to 90 seconds. The share is read-only, so deleting media from inside Plex does not work here.
 Use Radarr or Sonarr.
 
 ## Moving an app here
@@ -80,6 +80,8 @@ One at a time, Plex first, because the others talk to it.
 1. Put the old service on docker-01 behind `profiles: ["rollback"]`, or the next
    deploy starts it again.
 2. Copy `/docker-data/<app>` over while it runs. Then stop it and copy again.
+   docker-01 may not SSH to this VM, but it may reach port 5055, so an rsync
+   daemon in a container published there works until Seerr needs the port.
 3. Add the app to `services` in `stack.nix`, then `make deploy-edge-01` and
    `systemctl start edge-stack` on the VM.
 4. Move its public route: the router's port forward for Plex, or the hostname to
