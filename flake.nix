@@ -65,6 +65,9 @@
         # CubeCoders AMP game server host (192.168.99.30 / 100.109.158.28).
         games = mkHost ./nix/hosts/games;
 
+        # Public-facing apps (docker/edge/) on their own network (192.168.30.10).
+        edge-01 = mkHost ./nix/hosts/edge-01;
+
         # Bare-metal RTX 3090 inference box, dual-boots Windows (DHCP on 192.168.1.0/24 / 100.123.167.70).
         gpu-host = mkHost ./nix/hosts/gpu-host;
 

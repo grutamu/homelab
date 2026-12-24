@@ -78,6 +78,11 @@
       "groupName": "mediaserver stack"
     },
     {
+      "description": "Group edge stack updates (public-facing apps on edge-01, which pulls them from main at 04:00)",
+      "matchFileNames": ["docker/edge/**"],
+      "groupName": "edge stack"
+    },
+    {
       "description": "Group gluetun and qBittorrent — qBittorrent runs inside gluetun's network namespace, so the pair is recreated together anyway.",
       "matchFileNames": ["docker/torrent/**"],
       "groupName": "torrent stack"

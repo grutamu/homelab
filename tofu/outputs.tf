@@ -22,3 +22,8 @@ output "games_vm_id" {
   description = "Production games VMID."
   value       = module.games.vm_id
 }
+
+output "edge_01_vm_id" {
+  description = "Production edge-01 VMID."
+  value       = module.edge_01.vm_id
+}

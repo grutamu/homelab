@@ -27,6 +27,12 @@ variable "vlan99_bridge" {
   default     = "vlan99"
 }
 
+variable "dmz_bridge" {
+  description = "Proxmox SDN bridge for the public-facing VLAN 30 (192.168.30.0/24)."
+  type        = string
+  default     = "dmz30"
+}
+
 variable "nixos_iso_file_id" {
   description = "Proxmox ISO volume ID used to bootstrap or reinstall NixOS VMs."
   type        = string
@@ -59,6 +65,12 @@ variable "adguard_attach_iso" {
 
 variable "games_attach_iso" {
   description = "Attach the NixOS minimal ISO to games (for reinstall/recovery)."
+  type        = bool
+  default     = false
+}
+
+variable "edge_01_attach_iso" {
+  description = "Attach the NixOS minimal ISO to edge-01 (for reinstall/recovery)."
   type        = bool
   default     = false
 }

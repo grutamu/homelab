@@ -52,6 +52,11 @@ Docker Compose configurations for the self-hosted homelab (`grutamu/homelab`). E
 | [Watchtower](https://containrrr.dev/watchtower) | Automatic container image updates |
 | [Audiobookshelf](https://audiobookshelf.org) | Audiobook and podcast server |
 
+### Public-facing apps
+| Service | Description |
+|---------|-------------|
+| [edge](./edge/) | Plex, Seerr, Wizarr and their own Cloudflare Tunnel for `edge-01`. Not deployed by `deploy.sh`; the VM pulls it nightly. See [docs/runbooks/edge-01.md](../docs/runbooks/edge-01.md) |
+
 ### Surveillance
 | Service | Description |
 |---------|-------------|

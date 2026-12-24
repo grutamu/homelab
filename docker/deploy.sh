@@ -21,6 +21,7 @@ REPO="$(cd "$(dirname "$0")" && pwd)"
 # of truth for "deployable here" — CI reads it via --list. A stack directory
 # absent from this list is never deployed by automation:
 #   gpu-host       exporters for the RTX 3090 box, deployed by hand (see its readme)
+#   edge           public-facing apps on edge-01, which pulls them itself
 #   github-runner  deploying it would restart the runner mid-job
 #   docs           not a stack
 # Order matters:

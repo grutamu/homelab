@@ -1,0 +1,139 @@
+# Apps that people outside the house can reach. Runs on edge-01, not docker-01:
+# deploy.sh does not list this stack, and edge-01 pulls it from main every night
+# (nix/hosts/edge-01/stack.nix, which also decides which services are switched on).
+#
+# House rules for this file, because every app here faces the internet:
+#   - never mount the Docker socket, and no `privileged` or host networking
+#   - `cap_drop: ALL`, adding back only what the image's startup needs
+#   - each connection between two apps is a network of its own, so an app reaches
+#     only the ones it has to
+#   - no secrets except the tunnel's, which is a file rather than an env var
+#     (env vars show up in `docker inspect` and in cloudflared's own --help)
+
+x-hardening: &hardening
+  restart: unless-stopped
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  plex:
+    <<: *hardening
+    image: lscr.io/linuxserver/plex:1.43.6
+    container_name: plex
+    cap_add: # s6 init: fix ownership of /config, then drop to PUID/PGID
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - KILL
+      - SETGID
+      - SETUID
+    mem_limit: 4g
+    volumes:
+      - /docker-data/plex:/config
+      - nfs-media:/media:ro
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      - PUID=1000
+      - PGID=1000
+      # Run the version in the image tag. `latest` would download a new Plex
+      # from the internet on every start.
+      - VERSION=docker
+      - TZ=America/Chicago
+    ports:
+      - "32400:32400"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "5", "http://localhost:32400/identity"]
+      start_period: 2m
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - seerr-plex
+      - wizarr-plex
+
+  seerr:
+    <<: *hardening
+    image: ghcr.io/seerr-team/seerr:v3.5.2
+    container_name: seerr
+    init: true
+    mem_limit: 1g
+    pids_limit: 512
+    volumes:
+      - /docker-data/seerr:/app/config
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      - LOG_LEVEL=info
+    ports:
+      # For Maintainerr on docker-01. The firewall refuses everyone else;
+      # visitors come in through the tunnel.
+      - "5055:5055"
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:5055/api/v1/status || exit 1
+      start_period: 20s
+      timeout: 3s
+      interval: 15s
+      retries: 3
+    networks:
+      - seerr-plex
+      - tunnel-seerr
+
+  wizarr:
+    <<: *hardening
+    image: ghcr.io/wizarrrr/wizarr:v2026.12.2
+    container_name: wizarr
+    cap_add: # entrypoint: fix ownership of the database, then drop to PUID/PGID
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    mem_limit: 512m
+    pids_limit: 256
+    volumes:
+      # SQLite DB — invites, users, and the onboarding wizard steps all live here
+      - /docker-data/wizarr:/data/database
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/Chicago
+      # Honor cloudflared's X-Forwarded-For so rate limits count each visitor.
+      # Safe only because no ports are published.
+      - TRUST_PROXY_HEADERS=true
+    networks:
+      - wizarr-plex
+      - tunnel-wizarr
+
+  # A tunnel of its own, separate from docker-01's: public hostnames only, no
+  # private network routes.
+  cloudflared:
+    <<: *hardening
+    image: cloudflare/cloudflared:2026.12.2
+    container_name: cloudflared
+    read_only: true
+    command: tunnel --no-autoupdate run
+    mem_limit: 256m
+    pids_limit: 256
+    environment:
+      - TUNNEL_TOKEN_FILE=/run/secrets/tunnel_token
+    volumes:
+      - /run/secrets/tunnel_token:/run/secrets/tunnel_token:ro
+    networks:
+      - tunnel-seerr
+      - tunnel-wizarr
+
+volumes:
+  # Mounted by the host, read-only here and on the NAS. Uses the address because
+  # edge-01 cannot resolve internal names.
+  nfs-media:
+    driver_opts:
+      type: "nfs"
+      o: "addr=192.168.99.10,ro,nolock,soft,nfsvers=4.2,nconnect=4,noatime"
+      device: ":/mnt/hdd-pool/media"
+
+networks:
+  seerr-plex:
+  wizarr-plex:
+  tunnel-seerr:
+  tunnel-wizarr:
