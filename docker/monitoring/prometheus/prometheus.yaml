@@ -161,6 +161,14 @@ scrape_configs:
         labels:
           host: games
 
+  # edge-01 — public-facing apps, on its own network (VM 110 on pve-01).
+  - job_name: 'edge-01-node'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['192.168.30.10:9100']
+        labels:
+          host: edge-01
+
   # Blackbox: services with unauthenticated 200 endpoints
   - job_name: 'blackbox_http'
     scrape_interval: 60s

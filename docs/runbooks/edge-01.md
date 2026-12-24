@@ -25,6 +25,11 @@ Wizarr. If one is broken into, the intruder should find nothing else to reach.
 Needs VLAN 30 on the router (with DHCP during the install) and the SDN VNet
 `dmz30` on pve-01.
 
+> **Connecting:** the router drops SSH after a few quick logins from one network
+> to another. Reuse one connection (`ControlMaster auto` in `~/.ssh/config`)
+> instead of opening new ones. With a VPN exit node on, reach this network
+> through `tailscale-home`.
+
 1. Create the VM with the installer attached. Read the plan first: it should
    only add things.
    ```bash
@@ -32,6 +37,9 @@ Needs VLAN 30 on the router (with DHCP during the install) and the SDN VNet
      'tofu -chdir=tofu apply -var=edge_01_attach_iso=true'
    scripts/bootstrap-installer-ssh.sh 110
    ```
+   Start the script once the installer has finished booting. If it types too
+   early, the shell gets stuck on a `>` prompt: press Ctrl-C there
+   (`qm sendkey 110 ctrl-c` on pve-01) and run it again.
 2. On the installer, copy this repo to `/tmp/homelab`, partition, and create the
    host key:
    ```bash
@@ -42,8 +50,8 @@ Needs VLAN 30 on the router (with DHCP during the install) and the SDN VNet
    nix --extra-experimental-features 'nix-command flakes' shell nixpkgs#ssh-to-age \
      -c ssh-to-age -i /mnt/etc/ssh/ssh_host_ed25519_key.pub
    ```
-3. On the workstation, add that `age1…` key to `.sops.yaml` as `&edge_01`, list
-   it under `secrets/edge-01.yaml`, then:
+3. On the workstation, replace the `&edge_01` key in `.sops.yaml` with that
+   `age1…` key (a reinstall makes a new one), then:
    ```bash
    sops updatekeys secrets/edge-01.yaml
    make sops-edit-edge-01   # real Discord webhook, not one another host uses
