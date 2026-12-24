@@ -35,7 +35,7 @@ REPO="$(cd "$(dirname "$0")" && pwd)"
 #   backup     last. It attaches to other stacks' networks as external.
 STACKS=(1password traefik infra monitoring pocket-id
         mediaserver torrent immich paperless frigate netbox
-        audiobookshelf mealie portainer grimmory wizarr shelfmark
+        audiobookshelf mealie grimmory wizarr shelfmark
         minio syncthing scrutiny mcp-servers cliproxyapi ai-ops backup adguard-sync)
 
 if [ "${1:-}" = "--list" ]; then

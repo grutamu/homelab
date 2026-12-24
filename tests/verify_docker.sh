@@ -73,7 +73,6 @@ https://bookrequests.calzone.zone/
 https://frigate.calzone.zone/api/version
 https://tautulli.calzone.zone/
 https://alertmanager.calzone.zone/
-https://portainer.calzone.zone/
 https://backrest.calzone.zone/
 https://maintainerr.calzone.zone/
 https://traefik-dashboard.calzone.zone/
