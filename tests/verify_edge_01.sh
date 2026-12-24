@@ -115,6 +115,20 @@ t_docker() {
   [[ $(systemctl show -p Result --value edge-stack.service) == success ]]
 }
 
+# Containers use the host's DNS stub over loopback, so this breaks if the
+# firewall ever blocks `lo`.
+t_containers_online() {
+  local id bad=0
+  resolvectl query --cache=no cloudflare.com >/dev/null
+  for id in $(docker ps -q); do
+    if ! timeout 8 docker exec "$id" sh -c 'getent hosts cloudflare.com || nslookup cloudflare.com' >/dev/null 2>&1; then
+      echo "No DNS in $(docker inspect "$id" --format '{{.Name}}')" >&2
+      bad=1
+    fi
+  done
+  return "$bad"
+}
+
 t_containers_confined() {
   local id bad=0
   for id in $(docker ps -q); do
@@ -191,6 +205,7 @@ run_test "Hostname, static IP $EDGE_01_IP, no IPv6, /docker-data mount, DNS" rem
 run_test "Zero failed systemd units" remote t_failed_units
 run_test "QEMU guest agent active" remote t_guest_agent
 run_test "Docker Engine active, last edge-stack run succeeded" remote t_docker
+run_test "Containers can look up names on the internet" remote t_containers_online
 run_test "node_exporter, syslog forwarding and Discord alerts configured" remote t_monitoring
 run_test "docker-01 can scrape http://${EDGE_01_IP}:9100/metrics" \
   "${SSH_DOCKER[@]}" "curl -fsS --max-time 5 http://${EDGE_01_IP}:9100/metrics | grep -c '^node_uname_info{' >/dev/null"
@@ -212,6 +227,8 @@ fi
 echo "=== 3. Media ==="
 if "${SSH_E[@]}" docker inspect plex >/dev/null 2>&1; then
   run_test "Media share is mounted and refuses writes" remote t_media
+  run_test "Plex answers on 127.0.0.1, which the nightly update relies on" \
+    "${SSH_E[@]}" "curl -fsS --max-time 5 http://127.0.0.1:32400/identity >/dev/null"
 else
   echo "  [SKIP] Plex is not running here yet"
 fi

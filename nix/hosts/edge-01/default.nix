@@ -68,7 +68,9 @@ in
   services.tailscale.enable = false;
 
   networking.firewall = {
-    trustedInterfaces = lib.mkForce [ ];
+    # Drops tailscale0 from the shared list. `lo` has to stay: containers get
+    # their DNS through it.
+    trustedInterfaces = lib.mkForce [ "lo" ];
     allowedTCPPorts = lib.mkForce [ ];
     # The Proxmox firewall narrows this to the admin devices themselves.
     extraInputRules = ''
