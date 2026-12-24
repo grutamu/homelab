@@ -1,0 +1,150 @@
+---
+# Unit tests for rules/container_alerts.yml.
+
+evaluation_interval: 1m
+
+rule_files:
+  - ../rules/container_alerts.yml
+
+tests:
+  - interval: 1m
+    name: all critical containers running stays quiet
+    input_series:
+      - series: 'container_last_seen{name="traefik",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="prometheus",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="grafana",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="immich_server",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="paperless-webserver-1",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="netbox-server",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="frigate",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="immich_postgres",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="netbox-postgres",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="paperless-db-1",job="cadvisor"}'
+        values: '1+60x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CriticalContainerDown
+        exp_alerts: []
+
+  # cAdvisor can keep the temporary name Compose gives a recreated container.
+  - interval: 1m
+    name: recreated containers under a Compose-prefixed name stay quiet
+    input_series:
+      - series: 'container_last_seen{name="traefik",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="prometheus",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="grafana",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="immich_server",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="paperless-webserver-1",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="netbox-server",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="80cef8a34bc8_frigate",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="0123456789ab_immich_postgres",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="0123456789ab_netbox-postgres",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="0123456789ab_paperless-db-1",job="cadvisor"}'
+        values: '1+60x20'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: CriticalContainerDown
+        exp_alerts: []
+
+  # A container whose name merely contains a critical name must not mask it, and
+  # each missing container must alert under its own name.
+  - interval: 1m
+    name: each missing container fires its own alert after two minutes
+    input_series:
+      - series: 'container_last_seen{name="traefik",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="prometheus",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="grafana",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="immich_server",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="paperless-webserver-1",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="netbox-server",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="frigate-exporter",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="old_netbox-postgres",job="cadvisor"}'
+        values: '1+60x20'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: CriticalContainerDown
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: CriticalContainerDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              name: frigate
+            exp_annotations:
+              summary: "Critical container is down (frigate)"
+              description: "Container frigate has stopped and is no longer visible to cAdvisor"
+          - exp_labels:
+              severity: critical
+              name: immich_postgres
+            exp_annotations:
+              summary: "Critical container is down (immich_postgres)"
+              description: "Container immich_postgres has stopped and is no longer visible to cAdvisor"
+          - exp_labels:
+              severity: critical
+              name: netbox-postgres
+            exp_annotations:
+              summary: "Critical container is down (netbox-postgres)"
+              description: "Container netbox-postgres has stopped and is no longer visible to cAdvisor"
+          - exp_labels:
+              severity: critical
+              name: paperless-db-1
+            exp_annotations:
+              summary: "Critical container is down (paperless-db-1)"
+              description: "Container paperless-db-1 has stopped and is no longer visible to cAdvisor"
+
+  - interval: 1m
+    name: a missing exact-match container still fires
+    input_series:
+      - series: 'container_last_seen{name="prometheus",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="grafana",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="immich_server",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="paperless-webserver-1",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="netbox-server",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="frigate",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="immich_postgres",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="netbox-postgres",job="cadvisor"}'
+        values: '1+60x20'
+      - series: 'container_last_seen{name="paperless-db-1",job="cadvisor"}'
+        values: '1+60x20'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: CriticalContainerDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              name: traefik
+            exp_annotations:
+              summary: "Critical container is down (traefik)"
+              description: "Container traefik has stopped and is no longer visible to cAdvisor"
