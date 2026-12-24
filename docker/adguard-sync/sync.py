@@ -11,6 +11,9 @@ ADGUARD_URL   = os.environ["ADGUARD_URL"].rstrip("/")
 ADGUARD_USER  = os.environ["ADGUARD_USER"]
 ADGUARD_PASS  = os.environ["ADGUARD_PASSWORD"]
 CNAME_TARGET  = os.environ.get("CNAME_TARGET", "docker-01.calzone.zone")
+# Hosts that must resolve to their public address at home too. They never get a
+# rewrite, and one left over from before they were listed is removed at startup.
+SKIP_HOSTS    = {h.strip() for h in os.environ.get("SKIP_HOSTS", "").split(",") if h.strip()}
 
 HOST_RE = re.compile(r'Host\(`([^`]+)`\)')
 
@@ -52,12 +55,26 @@ def hosts_from_labels(labels):
         for key, value in labels.items()
         if re.match(r"traefik\.http\.routers\..+\.rule", key)
         for host in HOST_RE.findall(value)
+        if host not in SKIP_HOSTS
     ]
+
+
+def remove_skipped(s):
+    existing = list_rewrites(s)
+    for host in sorted(SKIP_HOSTS):
+        # Only undo what this job would have created, never a manual entry.
+        if existing.get(host) == CNAME_TARGET:
+            remove_rewrite(s, host)
 
 
 def main():
     client = docker.from_env()
     s = session()
+
+    try:
+        remove_skipped(s)
+    except Exception as e:
+        log.error(f"Failed to remove skipped hosts: {e}")
 
     log.info("Initial sync of running containers...")
     for container in client.containers.list():
