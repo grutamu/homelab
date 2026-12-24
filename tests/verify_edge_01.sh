@@ -121,6 +121,8 @@ t_containers_online() {
   local id bad=0
   resolvectl query --cache=no cloudflare.com >/dev/null
   for id in $(docker ps -q); do
+    # cloudflared's image has no shell to look anything up with.
+    docker exec "$id" sh -c true >/dev/null 2>&1 || continue
     if ! timeout 8 docker exec "$id" sh -c 'getent hosts cloudflare.com || nslookup cloudflare.com' >/dev/null 2>&1; then
       echo "No DNS in $(docker inspect "$id" --format '{{.Name}}')" >&2
       bad=1
@@ -158,17 +160,19 @@ t_blocked() {
 
 # The same from inside a container, which takes a different path out.
 t_blocked_from_containers() {
-  local id pid target bad=0
-  for id in $(docker ps -q); do
-    pid=$(docker inspect "$id" --format '{{.State.Pid}}')
-    for target in "$@"; do
-      if timeout 4 nsenter -t "$pid" -n bash -c "exec 3<>/dev/tcp/${target%:*}/${target##*:}" 2>/dev/null; then
-        echo "$(docker inspect "$id" --format '{{.Name}}') reached $target" >&2
-        bad=1
-      fi
+  local id pid target reached
+  reached=$(
+    for id in $(docker ps -q); do
+      pid=$(docker inspect "$id" --format '{{.State.Pid}}')
+      for target in "$@"; do
+        if timeout 4 nsenter -t "$pid" -n bash -c "exec 3<>/dev/tcp/${target%:*}/${target##*:}" 2>/dev/null; then
+          echo "$(docker inspect "$id" --format '{{.Name}}') reached $target"
+        fi &
+      done
     done
-  done
-  return "$bad"
+    wait
+  )
+  [[ -z $reached ]] || { echo "$reached" >&2; return 1; }
 }
 
 # 401: the gateway passed it on and the app wants its key. 403: refused.
