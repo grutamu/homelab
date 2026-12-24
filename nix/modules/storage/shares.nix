@@ -43,14 +43,8 @@ in
 
     proxmoxIp = lib.mkOption {
       type = lib.types.str;
-      default = "192.168.99.210";
-      description = "Proxmox host IP on VLAN 99 allowed to mount backups/proxmox.";
-    };
-
-    proxmoxMgmtSubnet = lib.mkOption {
-      type = lib.types.str;
-      default = "192.168.10.0/24";
-      description = "Proxmox management VLAN CIDR also allowed to mount backups/proxmox over NFS.";
+      default = "192.168.10.10";
+      description = "Proxmox host IP (management VLAN) allowed to mount backups/proxmox over NFS.";
     };
 
     dockerIp = lib.mkOption {
@@ -239,7 +233,7 @@ in
       statdPort = 4000;
       exports = ''
         /mnt/hdd-pool/media                  ${cfg.allowedSubnet}(${mediaExportOpts})
-        /mnt/hdd-pool/backups/proxmox        ${cfg.proxmoxIp}(rw,sync,insecure,no_subtree_check) ${cfg.proxmoxMgmtSubnet}(rw,sync,insecure,no_subtree_check)
+        /mnt/hdd-pool/backups/proxmox        ${cfg.proxmoxIp}(rw,sync,insecure,no_subtree_check)
         /mnt/hdd-pool/backups/docker01       ${cfg.dockerIp}(rw,sync,insecure,no_subtree_check,anonuid=0)
         /mnt/hdd-pool/apps/minio             ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check,anonuid=0)
         /mnt/hdd-pool/backups/homeassistant  ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check)
@@ -269,7 +263,7 @@ in
         smbCidrs = lib.concatStringsSep ", " cfg.allowedSmbSubnets;
         nfsCidrs = lib.concatStringsSep ", " [
           cfg.allowedSubnet
-          cfg.proxmoxMgmtSubnet
+          cfg.proxmoxIp
         ];
       in
       ''
