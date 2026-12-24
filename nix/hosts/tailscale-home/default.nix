@@ -55,7 +55,7 @@
     }
   ];
 
-  # Subnet router (192.168.10.0/24, 192.168.99.0/24) + exit node + Tailscale SSH.
+  # Subnet router (192.168.10.0/24, 192.168.30.0/24, 192.168.99.0/24) + exit node + Tailscale SSH.
   # useRoutingFeatures = "both" enables IPv4/IPv6 forwarding and sets loose
   # reverse-path filtering so routed traffic across VLAN 10 and VLAN 99 is not
   # dropped by strict rp_filter. openFirewall opens UDP 41641 for direct peers.
@@ -65,7 +65,7 @@
     openFirewall = true;
     extraSetFlags = [
       "--ssh"
-      "--advertise-routes=192.168.10.0/24,192.168.99.0/24"
+      "--advertise-routes=192.168.10.0/24,192.168.30.0/24,192.168.99.0/24"
       "--advertise-exit-node"
       "--auto-update=false"
       "--update-check=false"

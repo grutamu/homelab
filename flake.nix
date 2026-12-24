@@ -56,7 +56,7 @@
         # Docker host for the Compose stacks in docker/ (192.168.99.41).
         docker-01 = mkHost ./nix/hosts/docker-01;
 
-        # Tailscale subnet router (192.168.10.0/24, 192.168.99.0/24) and exit node (192.168.99.20).
+        # Tailscale subnet router (192.168.10.0/24, 192.168.30.0/24, 192.168.99.0/24) and exit node (192.168.99.20).
         tailscale-home = mkHost ./nix/hosts/tailscale-home;
 
         # AdGuard Home DNS server (192.168.99.5 / 100.95.31.52).

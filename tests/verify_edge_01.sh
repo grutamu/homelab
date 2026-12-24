@@ -21,12 +21,23 @@ FORBIDDEN=(
   "${DOCKER_HOST_IP}:22"  # docker-01 SSH
   "${DOCKER_HOST_IP}:443" # Traefik, so every internal app
   "192.168.99.5:53"       # AdGuard
+  "192.168.1.1:443"       # Router
   "192.168.99.20:22"      # Tailscale router
   "192.168.99.204:8123"   # Home Assistant
   "192.168.10.10:8006"    # Proxmox
 )
 
-SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none -o IdentitiesOnly=yes
+# One shared connection per host: the router's intrusion prevention treats a
+# burst of new SSH connections between networks as a scan and drops them.
+CONTROL_DIR=$(mktemp -d /tmp/verify-edge.XXXXXX)
+cleanup() {
+  ssh -o ControlPath="$CONTROL_DIR/%h" -O exit "root@${EDGE_01_IP}" 2>/dev/null || true
+  ssh -o ControlPath="$CONTROL_DIR/%h" -O exit "root@${DOCKER_HOST_IP}" 2>/dev/null || true
+  rm -rf "$CONTROL_DIR"
+}
+trap cleanup EXIT
+
+SSH_OPTS=(-o ControlMaster=auto -o ControlPersist=5m -o ControlPath="$CONTROL_DIR/%h" -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none -o IdentitiesOnly=yes
   -o StrictHostKeyChecking=accept-new -i "$SSH_KEY")
 SSH_E=(ssh "${SSH_OPTS[@]}" "root@${EDGE_01_IP}")
 SSH_DOCKER=(ssh "${SSH_OPTS[@]}" "root@${DOCKER_HOST_IP}")
@@ -99,6 +110,7 @@ t_firewall() {
 
 t_docker() {
   systemctl is-active --quiet docker.service
+  [[ -S /run/docker/containerd/containerd.sock ]]
   systemctl is-active --quiet edge-stack.timer
   [[ $(systemctl show -p Result --value edge-stack.service) == success ]]
 }
