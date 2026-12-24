@@ -70,9 +70,12 @@ Syslog Server: `192.168.99.41:1514`, Transport: `UDP`. Save.
 
 ### UniFi UDM Pro
 
-UI: **Settings → System → Advanced → Remote Logging** (location varies by
-UniFi Network version; sometimes under **SIEM Server**) →
-enable syslog, host `192.168.99.41`, port `1514`.
+UI: **Settings → CyberSecure → Traffic Logging → Activity Logging (Syslog)** →
+**SIEM Server**, host `192.168.99.41`, port **`1515`** (not 1514).
+
+The gateway sends messages without a syslog priority, which the normal listener
+rejects, so Alloy takes them unparsed on their own port. Find them with
+`{job="syslog", host="udm-pro"}`.
 
 ### AdGuard Home host (`192.168.99.5`)
 

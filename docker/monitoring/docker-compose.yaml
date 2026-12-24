@@ -143,6 +143,8 @@ services:
     command:
       - run
       - --storage.path=/var/lib/alloy/data
+      # Needed only for `syslog_format = "raw"` (UniFi logs) in config.alloy.
+      - --stability.level=experimental
       - /etc/alloy/config.alloy
     volumes:
       - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
@@ -154,6 +156,8 @@ services:
       # syslog intake from non-Docker hosts (Proxmox, TrueNAS, UDM, ...)
       - "1514:1514/tcp"
       - "1514:1514/udp"
+      # UniFi gateway only; its messages are not valid RFC3164
+      - "1515:1515/udp"
     networks:
       - proxy
 
