@@ -8,7 +8,6 @@ Docker Compose configurations for the self-hosted homelab (`grutamu/homelab`). E
 | Service | Description |
 |---------|-------------|
 | [Traefik](https://traefik.io) | Reverse proxy and TLS termination via Let's Encrypt + Cloudflare DNS |
-| [Portainer](https://portainer.io) | Docker management UI |
 | [1Password Connect](https://developer.1password.com/docs/connect) | Local secrets API — serves credentials to `op` CLI at deploy time |
 | [AdGuard Home](https://adguard.com/en/adguard-home/overview.html) | DNS server with ad blocking (`192.168.99.5`) |
 | [adguard-sync](./adguard-sync/) | Watches Docker events and auto-creates AdGuard CNAME rewrites for Traefik-labelled containers |

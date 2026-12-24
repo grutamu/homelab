@@ -1,4 +1,4 @@
-STACKS := traefik monitoring mediaserver immich frigate paperless netbox pocket-id audiobookshelf mealie portainer 1password mcp-servers
+STACKS := traefik monitoring mediaserver immich frigate paperless netbox pocket-id audiobookshelf mealie 1password mcp-servers
 
 DC = docker compose -f $(stack)/docker-compose.yaml
 

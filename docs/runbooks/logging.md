@@ -14,7 +14,7 @@ All logs flow into Loki (`monitoring` stack) and are queryable from Grafana
 
 Notes:
 - Container streams only appear in Loki after the container emits its first
-  log line post-deploy; quiet containers (e.g. portainer) are still covered.
+  log line post-deploy; quiet containers (e.g. minio) are still covered.
 - Loki rejects entries older than 7 days, so a freshly added source drops its
   historical backlog once — this is expected, not data loss going forward.
 
