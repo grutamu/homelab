@@ -57,7 +57,6 @@ https://photos.calzone.zone/api/server/ping
 https://mealie.calzone.zone/api/app/about
 https://audiobookshelf.calzone.zone/healthcheck
 https://grafana.calzone.zone/api/health
-https://requests.calzone.zone/api/v1/status
 https://books.calzone.zone/api/v1/healthcheck
 https://paperless.calzone.zone/accounts/login/
 https://netbox.calzone.zone/login/
@@ -78,7 +77,6 @@ https://maintainerr.calzone.zone/
 https://traefik-dashboard.calzone.zone/
 https://syncthing.calzone.zone/
 https://scrutiny.calzone.zone/
-https://invite.calzone.zone/
 https://minio.calzone.zone/
 https://cliproxy.calzone.zone/
 "

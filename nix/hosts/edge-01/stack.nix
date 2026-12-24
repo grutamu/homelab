@@ -9,7 +9,12 @@ let
   # listed is stopped and removed. Add an app only once its data has been moved
   # and the copy on docker-01 is stopped: two Plex servers with one identity
   # break sharing. Steps: docs/runbooks/edge-01.md.
-  services = [ "plex" ];
+  services = [
+    "plex"
+    "seerr"
+    "wizarr"
+    "cloudflared"
+  ];
 
   stateDir = "/var/lib/edge-stack";
 

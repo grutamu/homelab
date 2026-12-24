@@ -171,6 +171,17 @@ t_blocked_from_containers() {
   return "$bad"
 }
 
+# 401: the gateway passed it on and the app wants its key. 403: refused.
+t_gateway() {
+  local app code
+  for app in radarr radarr-4k sonarr; do
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 "http://192.168.99.41:8444/$app/api/v3/system/status")
+    [[ $code == 401 ]] || { echo "$app: expected 401, got $code" >&2; return 1; }
+    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 "http://192.168.99.41:8444/$app/api/v3/config/host")
+    [[ $code == 403 ]] || { echo "$app settings: expected 403, got $code" >&2; return 1; }
+  done
+}
+
 t_monitoring() {
   systemctl is-active --quiet prometheus-node-exporter.service
   systemctl is-active --quiet syslog.service
@@ -224,7 +235,16 @@ else
   echo "  [SKIP] No containers running yet; run this again after moving the first app"
 fi
 
-echo "=== 3. Media ==="
+echo "=== 3. Public sites ==="
+for url in https://requests.calzone.zone/api/v1/status https://invite.calzone.zone/; do
+  run_test "Answers through Cloudflare: $url" \
+    curl -fsSL --max-time 15 -o /dev/null "$url"
+done
+run_test "docker-01 can reach Seerr for Maintainerr" \
+  "${SSH_DOCKER[@]}" "curl -fsS --max-time 5 -o /dev/null http://${EDGE_01_IP}:5055/api/v1/status"
+run_test "Seerr can reach Radarr and Sonarr, and only through the gateway" remote t_gateway
+
+echo "=== 4. Media ==="
 if "${SSH_E[@]}" docker inspect plex >/dev/null 2>&1; then
   run_test "Media share is mounted and refuses writes" remote t_media
   run_test "Plex answers on 127.0.0.1, which the nightly update relies on" \

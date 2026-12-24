@@ -35,15 +35,12 @@ Docker Compose configurations for the self-hosted homelab (`grutamu/homelab`). E
 ### Media
 | Service | Description |
 |---------|-------------|
-| [Plex](https://plex.tv) | Media server |
 | [Radarr](https://radarr.video) | Movie library management |
 | [Sonarr](https://sonarr.tv) | TV series library management |
 | [Sonarr (anime)](https://sonarr.tv) | Anime library management, TRaSH anime profile via Recyclarr |
 | [Prowlarr](https://github.com/Prowlarr/Prowlarr) | Indexer manager for the *arr suite |
 | [SABnzbd](https://sabnzbd.org) | Usenet download client |
 | [Bazarr](https://bazarr.media) | Subtitle management |
-| [Seerr](https://github.com/seerr-team/seerr) | Media request interface |
-| [Wizarr](https://github.com/wizarrrr/wizarr) | Plex invite links and a guided onboarding wizard for new users |
 | [Grimmory](https://github.com/grimmory-tools/grimmory) | Ebook/comic library and in-browser reader — OPDS, Kobo sync, KOReader |
 | [Shelfmark](https://github.com/calibrain/shelfmark) | Book search and download — drops into Grimmory's BookDrop for import |
 | [Recyclarr](https://recyclarr.dev) | Sync TRaSH Guide quality profiles to Radarr/Sonarr |
@@ -55,7 +52,7 @@ Docker Compose configurations for the self-hosted homelab (`grutamu/homelab`). E
 ### Public-facing apps
 | Service | Description |
 |---------|-------------|
-| [edge](./edge/) | Plex, Seerr, Wizarr and their own Cloudflare Tunnel for `edge-01`. Not deployed by `deploy.sh`; the VM pulls it nightly. See [docs/runbooks/edge-01.md](../docs/runbooks/edge-01.md) |
+| [edge](./edge/) | [Plex](https://plex.tv) (media), [Seerr](https://github.com/seerr-team/seerr) (requests), [Wizarr](https://github.com/wizarrrr/wizarr) (invites) and their own Cloudflare Tunnel for `edge-01`. Not deployed by `deploy.sh`; the VM pulls it nightly. See [docs/runbooks/edge-01.md](../docs/runbooks/edge-01.md) |
 
 ### Surveillance
 | Service | Description |
