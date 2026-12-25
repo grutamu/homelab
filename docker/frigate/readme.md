@@ -9,7 +9,7 @@ via OpenVINO; the cameras themselves are pulled from the UDM through go2rtc.
 ssh root@docker-01 'bash -l -c "/root/homelab/docker/deploy.sh frigate"'
 ```
 
-`deploy.sh` injects `FRIGATE_MQTT_*` from 1Password in memory via `op run`
+`deploy.sh` injects `FRIGATE_MQTT_*` and `FRIGATE_STREAM_*` from 1Password in memory via `op run`
 (`frigate/.env.tpl`), hashes `config/frigate.yml` into the `homelab.config-sha`
 label, and runs `docker compose up -d`. Frigate resolves `"{FRIGATE_*}"`
 placeholders natively at startup and has no reload endpoint, so changing
@@ -47,6 +47,7 @@ docker run --rm --entrypoint python3 \
   -e FRIGATE_MQTT_HOST=mqtt.example.local \
   -e FRIGATE_MQTT_USER=test \
   -e FRIGATE_MQTT_PASSWORD=test \
+  $(printf -- '-e FRIGATE_STREAM_%s=test ' FRONT_HQ FRONT_LQ FRONTDOOR_HQ FRONTDOOR_LQ GARAGE_HQ GARAGE_LQ PACKAGECAM) \
   -v /root/homelab/docker/frigate/config:/config-src:ro \
   ghcr.io/blakeblackshear/frigate:<tag> -u -m frigate --validate-config
 ```
@@ -116,6 +117,19 @@ alerts (`review.alerts.labels`). Other labels the bundled model supports —
 `dog`, `cat`, `bicycle`, `motorcycle`, `bus`, `bird` — can be added to either
 list. `face`, `license_plate` and `package` are *not* tracked objects in 0.16+;
 they are enrichments with their own config sections.
+
+### Stream links
+
+The last part of a stream URL is a code, and anyone on the network who has it can
+watch that camera without logging in. The codes live in 1Password
+(`docker/frigate`, `FRIGATE_STREAM_*`), never in this repo; CI refuses a stream
+URL with a code in it.
+
+To replace one, for example after a leak: in Protect, open the camera's settings,
+switch that quality's RTSPS stream off and on, and put the new code (the part
+after the last `/`, without `?enableSrtp`) in 1Password. Then restart Frigate
+with `docker/deploy.sh frigate`. The old link stops working at once, so the
+camera is missing from Frigate until the restart.
 
 ## Storage
 
