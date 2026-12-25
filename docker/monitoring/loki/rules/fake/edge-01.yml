@@ -1,0 +1,62 @@
+# Break-in alarm for edge-01, the VM for public-facing apps. How it works:
+# docs/runbooks/edge-01.md. The folder is called `fake` because that is Loki's
+# tenant name while auth_enabled is false; rules anywhere else are ignored.
+#
+# DPT=9 on Proxmox is edge-01's own daily test (nix/hosts/edge-01/alarm.nix).
+groups:
+  - name: edge_break_in
+    interval: 1m
+    rules:
+      # One alert per layer, not per address: scanning a network would otherwise
+      # make a message too long for Discord to accept.
+      - alert: EdgeBlockedAttempt
+        expr: |
+          sum by (host) (count_over_time(
+            {job="syslog", host=~"pve-01|edge-01", app=~"pve-firewall|kernel"}
+              |~ `edge-blocked-out: |tap110i0-OUT .*DROP: `
+              |~ ` DST=(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|169\.254\.)`
+              !~ ` DST=192\.168\.10\.10 .* DPT=9 `
+            [10m]
+          )) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "edge-01 tried to reach something private"
+          description: >-
+            {{ $value }} blocked attempts in 10 minutes, seen by {{ $labels.host }}.
+            They were stopped, but an app on edge-01 may have been broken into.
+            See "Break-in alarm" in docs/runbooks/edge-01.md.
+
+  - name: edge_alarm_health
+    interval: 10m
+    rules:
+      - alert: EdgeAlarmSilent
+        expr: |
+          absent_over_time(
+            {job="syslog", host="pve-01", app="pve-firewall"}
+              |~ `tap110i0-OUT .* DST=192\.168\.10\.10 .* DPT=9 ` [26h]
+          )
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The edge-01 break-in alarm is not working ({{ $labels.host }})"
+          description: >-
+            The daily test from edge-01 did not reach Loki through {{ $labels.host }},
+            so a real attempt would go unnoticed.
+            See "Break-in alarm" in docs/runbooks/edge-01.md.
+      - alert: EdgeAlarmSilent
+        expr: |
+          absent_over_time(
+            {job="syslog", host="edge-01", app="kernel"}
+              |~ `edge-blocked-out: .* DST=192\.168\.10\.10 .* DPT=9 ` [26h]
+          )
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The edge-01 break-in alarm is not working ({{ $labels.host }})"
+          description: >-
+            The daily test from edge-01 did not reach Loki through {{ $labels.host }},
+            so a real attempt would go unnoticed.
+            See "Break-in alarm" in docs/runbooks/edge-01.md.

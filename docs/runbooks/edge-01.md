@@ -20,6 +20,41 @@ Wizarr. If one is broken into, the intruder should find nothing else to reach.
   to update Plex even if someone is watching.
 - **Logs:** `journalctl -u edge-stack`.
 
+## Break-in alarm
+
+Nothing on this VM needs a private address other than the three it is allowed, so
+a blocked attempt is a sign of a break-in. `EdgeBlockedAttempt` goes to Discord
+within about two minutes.
+
+| Seen by | What it catches | How it gets to Loki |
+|---|---|---|
+| `edge-01` | A container | nftables log, then rsyslog |
+| `pve-01` | The VM itself, even if someone has root on it | `/var/log/pve-firewall.log`, then `pve-firewall-loki.service` ([setup](logging.md#proxmox-19216801010)) |
+
+**When it goes off:**
+
+1. See what was tried, in Grafana under Explore, Loki:
+   ```
+   {job="syslog", host=~"pve-01|edge-01"} |~ `edge-blocked-out: |tap110i0-OUT .*DROP: `
+   ```
+   `SRC=` in an `edge-01` line is the container's address. Find it with
+   `docker network inspect`.
+2. `make test-edge-01` also sets it off. If that was not you, and it is not an
+   app update looking for devices, treat it as real.
+3. If it is real: switch off the router's port forward, then run
+   `qm shutdown 110` on pve-01. Keep the disk.
+
+Blocked attempts to public addresses are logged by Proxmox but do not alert:
+Plex regularly tries the house's own public address.
+
+**`EdgeAlarmSilent`** means the alarm itself is broken. edge-01 makes one
+harmless attempt through each layer at 09:00 every day (to port 9 on Proxmox,
+which the main alert ignores), and one of them has not arrived for 26 hours. The
+alert says which layer. Try it by hand with `systemctl start edge-alarm-test`.
+
+The rules are in
+[`docker/monitoring/loki/rules/`](../../docker/monitoring/loki/rules/).
+
 ## Installing
 
 Needs VLAN 30 on the router (with DHCP during the install) and the SDN VNet

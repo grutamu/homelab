@@ -9,6 +9,7 @@ All logs flow into Loki (`monitoring` stack) and are queryable from Grafana
 |--------|-----------|--------|
 | Every Docker container on docker-01 | Alloy via Docker API | `container`, `service`, `stack`, `host=docker-01` |
 | docker-01 host (systemd journal) | Alloy `loki.source.journal` | `job=journal`, `unit`, `host=docker-01` |
+| VM firewall log on pve-01 | `pve-firewall-loki.service` → same syslog listener | `job=syslog`, `host=pve-01`, `app=pve-firewall` |
 | Non-Docker hosts (syslog) | Alloy syslog listener on `192.168.99.41:1514` | `job=syslog`, `host`, `app` |
 | Pi Kiosk (`pikiosk`, IoT VLAN) | rsyslog forwarder → same syslog listener | `job=syslog`, `host=pikiosk`, `app` |
 
@@ -35,18 +36,35 @@ restricted.
 
 ### Proxmox (`192.168.10.10`)
 
-Debian 12 / PVE 8 uses journald only; rsyslog must be installed to forward:
+Only the VM firewall log is sent, because the break-in alarm needs it
+([edge-01.md](edge-01.md#break-in-alarm)). Find it with
+`{host="pve-01", app="pve-firewall"}`. Proxmox writes it to a file, not to the
+journal, so a small service follows the file. Set up by hand:
 
 ```bash
-apt install -y rsyslog
-cat > /etc/rsyslog.d/90-loki.conf <<'EOF'
-*.* @192.168.99.41:1514
-EOF
-systemctl restart rsyslog
-```
+cat > /etc/systemd/system/pve-firewall-loki.service <<'EOF'
+[Unit]
+Description=Send the VM firewall log to Loki (docker-01)
+Documentation=https://github.com/grutamu/homelab/blob/main/docs/runbooks/logging.md
+Wants=network-online.target
+After=network-online.target
 
-(`@` = UDP/RFC3164. Use `@@` for TCP, which requires RFC5424 — add
-`;RSYSLOG_SyslogProtocol23Format` template suffix in that case.)
+[Service]
+DynamicUser=yes
+SupplementaryGroups=adm
+ExecStart=/bin/sh -c '/usr/bin/tail -n 0 -F /var/log/pve-firewall.log | /usr/bin/logger --server 192.168.99.41 --port 1514 --udp --rfc3164 --tag pve-firewall'
+Restart=always
+RestartSec=10
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload
+systemctl enable --now pve-firewall-loki.service
+```
 
 ### Pi Kiosk (`pikiosk`, IoT VLAN)
 
@@ -79,8 +97,8 @@ rejects, so Alloy takes them unparsed on their own port. Find them with
 
 ### AdGuard Home host (`192.168.99.5`)
 
-AdGuard Home logs to its host's syslog/journal. If the host is Debian/Ubuntu,
-use the same rsyslog snippet as Proxmox.
+AdGuard Home logs to its host's journal. The host runs NixOS, so
+`homelab.monitoring.enableSyslogForwarding` forwards it.
 
 ### Home Assistant (`192.168.99.204`) — optional
 

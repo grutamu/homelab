@@ -131,6 +131,8 @@ services:
       - -config.file=/etc/loki/loki.yml
     volumes:
       - ./loki/loki.yml:/etc/loki/loki.yml:ro
+      # Read again every minute, so a changed rule needs no restart.
+      - ./loki/rules:/etc/loki/rules:ro
       - loki-data:/loki
     networks:
       - proxy
