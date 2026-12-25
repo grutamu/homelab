@@ -20,31 +20,6 @@ services:
     networks:
       - proxy
 
-  # Moved to edge-01 (docker/edge). Kept for rolling back: nothing starts it
-  # unless asked to with `--profile rollback`. Never run both at once.
-  plex:
-    profiles: ["rollback"]
-    image: lscr.io/linuxserver/plex:1.43.6
-    container_name: plex
-    restart: unless-stopped
-# Add Configurations for GPU Hardware Rendering Here:
-    devices:
-      - /dev/dri:/dev/dri
-    volumes:
-      - /docker-data/plex:/config
-      - nfs-media:/media
-      - /etc/localtime:/etc/localtime:ro
-    environment:
-      - PUID=1000
-      - PGID=1000
-      - VERSION=latest
-      # Butler maintenance window (2-5 AM) is server-local time; unset TZ = UTC = 8-11 PM Chicago
-      - TZ=America/Chicago
-    ports:
-      - "32400:32400"
-    networks:
-      - proxy
-
   radarr:
     image: lscr.io/linuxserver/radarr:7.0.3
     container_name: radarr
@@ -161,36 +136,6 @@ services:
       - "traefik.http.routers.prowlarr.tls=true"
       - "traefik.http.routers.prowlarr.middlewares=pocket-id-auth@file"
       - "traefik.http.services.prowlarr.loadbalancer.server.port=9696"
-    networks:
-      - proxy
-
-  # Moved to edge-01 (docker/edge). Kept for rolling back, like plex above.
-  seerr:
-    profiles: ["rollback"]
-    image: ghcr.io/seerr-team/seerr:v3.5.2
-    init: true
-    container_name: seerr
-    # Plex runs on edge-01. Keeps the address these apps already have for it.
-    extra_hosts:
-      - "plex:192.168.30.10"
-    restart: unless-stopped
-    volumes:
-      - /docker-data/seerr:/app/config
-      - /etc/localtime:/etc/localtime:ro
-    environment:
-      - LOG_LEVEL=info
-    healthcheck:
-      test: wget --no-verbose --tries=1 --spider http://localhost:5055/api/v1/status || exit 1
-      start_period: 20s
-      timeout: 3s
-      interval: 15s
-      retries: 3
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.seerr.rule=Host(`requests.calzone.zone`)"
-      - "traefik.http.routers.seerr.entrypoints=https"
-      - "traefik.http.routers.seerr.tls=true"
-      - "traefik.http.services.seerr.loadbalancer.server.port=5055"
     networks:
       - proxy
 
