@@ -175,14 +175,14 @@ t_blocked_from_containers() {
   [[ -z $reached ]] || { echo "$reached" >&2; return 1; }
 }
 
-# 401: the gateway passed it on and the app wants its key. 403: refused.
+# 401: the gateway passed it on and the app wants its key. 405: refused.
 t_gateway() {
   local app code
   for app in radarr radarr-4k sonarr; do
     code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 "http://192.168.99.41:8444/$app/api/v3/system/status")
     [[ $code == 401 ]] || { echo "$app: expected 401, got $code" >&2; return 1; }
     code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 "http://192.168.99.41:8444/$app/api/v3/config/host")
-    [[ $code == 403 ]] || { echo "$app settings: expected 403, got $code" >&2; return 1; }
+    [[ $code == 405 ]] || { echo "$app settings: expected 405, got $code" >&2; return 1; }
   done
 }
 
