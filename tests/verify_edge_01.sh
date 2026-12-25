@@ -7,6 +7,9 @@ set -euo pipefail
 # reach is first shown to be up from docker-01, so "blocked" cannot just mean
 # "that service was down".
 #
+# The blocked attempts set off the EdgeBlockedAttempt alert on Discord. That is
+# the alarm working, not a problem.
+#
 # Usage: make test-edge-01
 
 EDGE_01_IP="${EDGE_01_IP:-192.168.30.10}"
@@ -106,6 +109,11 @@ t_no_way_around() {
 t_firewall() {
   systemctl is-active --quiet nftables.service
   nft list table inet edge-containers | grep -q '8444 accept'
+}
+
+t_alarm() {
+  nft list table inet edge-containers | grep -q 'log prefix "edge-blocked-out: "'
+  systemctl is-active --quiet edge-alarm-test.timer
 }
 
 t_docker() {
@@ -228,6 +236,7 @@ run_test "docker-01 can scrape http://${EDGE_01_IP}:9100/metrics" \
 echo "=== 2. Isolation ==="
 run_test "No Tailscale, no 1Password CLI, only the two expected secrets" remote t_no_way_around
 run_test "nftables container rules loaded" remote t_firewall
+run_test "Blocked attempts are logged, daily alarm test is scheduled" remote t_alarm
 run_test "No container has the Docker socket, privileged mode or host networking" remote t_containers_confined
 for target in "${FORBIDDEN[@]}"; do
   run_test "Blocked: edge-01 -> $target" isolated "$target"

@@ -9,6 +9,7 @@ in
   # own. Treat it as the host most likely to be broken into: it holds no
   # credentials for anything else, and nothing internal should depend on it.
   imports = [
+    ./alarm.nix
     ./disko.nix
     ./firewall.nix
     ./stack.nix
