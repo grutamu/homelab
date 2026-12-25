@@ -4,7 +4,7 @@ services:
     container_name: shelfmark
     # Standard image, not -lite: it bundles the Chromium that the built-in
     # Cloudflare bypasser drives for Direct Download, so no FlareSolverr needed.
-    image: ghcr.io/calibrain/shelfmark:v1.8.0
+    image: ghcr.io/calibrain/shelfmark:v1.9.1
     restart: unless-stopped
     environment:
       # Same uid/gid that owns grimmory's bookdrop dir, so imports are readable
