@@ -63,14 +63,16 @@ review:
       - person
 
 go2rtc:
+  # Anyone with a stream code can watch the camera, so the codes come from
+  # 1Password. See "Stream links" in readme.md.
   streams:
-    frigate_front_hq: rtspx://192.168.1.1:7441/Iu7PTWnVramD4hyn
-    frigate_front_lq: rtspx://192.168.1.1:7441/wJUTOiaAWvzFj0CX
-    frigate_frontdoor_hq: rtspx://192.168.1.1:7441/aW5kuiYd6041kfpv
-    frigate_frontdoor_lq: rtspx://192.168.1.1:7441/wGHaudajQAV9316J
-    frigate_garage_hq: rtspx://192.168.1.1:7441/xnexsGcsDCI8PxZY
-    frigate_garage_lq: rtspx://192.168.1.1:7441/aDWsDvkL16CmQpiB
-    frigate_packagecam: rtspx://192.168.1.1:7441/mpgv0uUu622nxXTQ
+    frigate_front_hq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_FRONT_HQ}"
+    frigate_front_lq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_FRONT_LQ}"
+    frigate_frontdoor_hq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_FRONTDOOR_HQ}"
+    frigate_frontdoor_lq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_FRONTDOOR_LQ}"
+    frigate_garage_hq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_GARAGE_HQ}"
+    frigate_garage_lq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_GARAGE_LQ}"
+    frigate_packagecam: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_PACKAGECAM}"
 
 cameras:
   frigate_front:

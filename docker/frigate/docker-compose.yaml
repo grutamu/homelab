@@ -26,6 +26,13 @@ services:
       FRIGATE_MQTT_HOST:
       FRIGATE_MQTT_USER:
       FRIGATE_MQTT_PASSWORD:
+      FRIGATE_STREAM_FRONT_HQ:
+      FRIGATE_STREAM_FRONT_LQ:
+      FRIGATE_STREAM_FRONTDOOR_HQ:
+      FRIGATE_STREAM_FRONTDOOR_LQ:
+      FRIGATE_STREAM_GARAGE_HQ:
+      FRIGATE_STREAM_GARAGE_LQ:
+      FRIGATE_STREAM_PACKAGECAM:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.frigate.rule=Host(`frigate.calzone.zone`)"
