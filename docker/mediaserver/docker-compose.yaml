@@ -21,7 +21,7 @@ services:
       - proxy
 
   radarr:
-    image: lscr.io/linuxserver/radarr:7.0.3
+    image: lscr.io/linuxserver/radarr:7.1.2
     container_name: radarr
     restart: unless-stopped
     volumes:
@@ -44,7 +44,7 @@ services:
       - arr-api
 
   radarr-4k:
-    image: lscr.io/linuxserver/radarr:7.0.3
+    image: lscr.io/linuxserver/radarr:7.1.2
     container_name: radarr-4k
     restart: unless-stopped
     volumes:
@@ -92,7 +92,7 @@ services:
   # The only way from edge-01 (public-facing, assumed hackable) to Radarr and
   # Sonarr: Seerr's own API calls and nothing else. Rules: request-gateway/.
   request-gateway:
-    image: nginxinc/nginx-unprivileged:1.29.4-alpine
+    image: nginxinc/nginx-unprivileged:1.31.7-alpine
     container_name: request-gateway
     restart: unless-stopped
     read_only: true
