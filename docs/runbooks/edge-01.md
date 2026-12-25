@@ -103,5 +103,9 @@ One at a time, Plex first, because the others talk to it.
    `services`, and the real token in `secrets/edge-01.yaml`).
 5. Merge the `services` change.
 
-**Undo:** point the route back, remove the app from `services`, and start the old
+6. Once it has run well for a while, delete the old container, its
+   `/docker-data/<app>` folder and its `rollback` entry. Done for Plex, Seerr and
+   Wizarr on 2026-12-25; from then on, restore edge-01 from its Proxmox backup.
+
+**Undo, until step 6:** point the route back, remove the app from `services`, and start the old
 container. Never run both copies of Plex at once.
