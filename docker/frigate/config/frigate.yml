@@ -72,10 +72,18 @@ go2rtc:
     frigate_frontdoor_lq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_FRONTDOOR_LQ}"
     frigate_garage_hq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_GARAGE_HQ}"
     frigate_garage_lq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_GARAGE_LQ}"
+    frigate_indoor_hq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_INDOOR_HQ}"
+    frigate_indoor_lq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_INDOOR_LQ}"
     frigate_packagecam: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_PACKAGECAM}"
 
+# `live` names the go2rtc streams for the live view, best first. Without it the
+# live view falls back to a blurry player made from the small detect stream.
 cameras:
   frigate_front:
+    live:
+      streams:
+        High quality: frigate_front_hq
+        Low quality: frigate_front_lq
     ffmpeg:
       inputs:
         - path: rtsp://localhost:8554/frigate_front_lq
@@ -94,6 +102,10 @@ cameras:
         loitering_time: 0
 
   frigate_frontdoor:
+    live:
+      streams:
+        High quality: frigate_frontdoor_hq
+        Low quality: frigate_frontdoor_lq
     ffmpeg:
       inputs:
         - path: rtsp://localhost:8554/frigate_frontdoor_lq
@@ -108,6 +120,10 @@ cameras:
         record: preset-record-ubiquiti
 
   frigate_garage:
+    live:
+      streams:
+        High quality: frigate_garage_hq
+        Low quality: frigate_garage_lq
     ffmpeg:
       inputs:
         - path: rtsp://localhost:8554/frigate_garage_lq
@@ -115,6 +131,32 @@ cameras:
           roles:
             - detect
         - path: rtsp://localhost:8554/frigate_garage_hq
+          input_args: preset-rtsp-restream
+          roles:
+            - record
+      output_args:
+        record: preset-record-ubiquiti
+
+  # Size set here because Frigate cannot measure a stream that is offline when it
+  # starts. It keeps retrying, so no restart is needed when the camera returns.
+  frigate_indoor:
+    live:
+      streams:
+        High quality: frigate_indoor_hq
+        Low quality: frigate_indoor_lq
+    detect:
+      width: 640
+      height: 360
+      fps: 5
+    ffmpeg:
+      # Works for H.264 and H.265; this model can send either.
+      hwaccel_args: preset-vaapi
+      inputs:
+        - path: rtsp://localhost:8554/frigate_indoor_lq
+          input_args: preset-rtsp-restream
+          roles:
+            - detect
+        - path: rtsp://localhost:8554/frigate_indoor_hq
           input_args: preset-rtsp-restream
           roles:
             - record

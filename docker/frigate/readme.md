@@ -47,7 +47,7 @@ docker run --rm --entrypoint python3 \
   -e FRIGATE_MQTT_HOST=mqtt.example.local \
   -e FRIGATE_MQTT_USER=test \
   -e FRIGATE_MQTT_PASSWORD=test \
-  $(printf -- '-e FRIGATE_STREAM_%s=test ' FRONT_HQ FRONT_LQ FRONTDOOR_HQ FRONTDOOR_LQ GARAGE_HQ GARAGE_LQ PACKAGECAM) \
+  $(printf -- '-e FRIGATE_STREAM_%s=test ' FRONT_HQ FRONT_LQ FRONTDOOR_HQ FRONTDOOR_LQ GARAGE_HQ GARAGE_LQ PACKAGECAM INDOOR_HQ INDOOR_LQ) \
   -v /root/homelab/docker/frigate/config:/config-src:ro \
   ghcr.io/blakeblackshear/frigate:<tag> -u -m frigate --validate-config
 ```
@@ -94,6 +94,7 @@ Every camera pulls two go2rtc streams, low-res for `detect` and high-res for
 | `frigate_front` | 640×360 | 2688×1512 |
 | `frigate_frontdoor` | 480×360 | 1600×1200 |
 | `frigate_garage` | 640×360 | 2688×1512 |
+| `frigate_indoor` | 640×360 | full size |
 | `frigate_packagecam` | 800×600 (scaled from 1600×1200) | 1600×1200 |
 
 `packagecam` has its own `motion` settings because it is pitch black at night.
@@ -117,6 +118,21 @@ alerts (`review.alerts.labels`). Other labels the bundled model supports —
 `dog`, `cat`, `bicycle`, `motorcycle`, `bus`, `bird` — can be added to either
 list. `face`, `license_plate` and `package` are *not* tracked objects in 0.16+;
 they are enrichments with their own config sections.
+
+### Live view
+
+Each camera lists its go2rtc streams under `live.streams`, best first. That is
+needed because the stream names (`frigate_front_hq`) differ from the camera name
+(`frigate_front`). Without it, Frigate silently shows a blurry player made from
+the detect stream. `frigate_packagecam` has one stream with its own name, so it
+needs nothing.
+
+### Offline cameras
+
+Frigate keeps retrying a camera that is offline and picks it up again by itself.
+Until then it logs an error on every try. Give a camera that may be offline when
+Frigate starts an explicit `detect` size, as `frigate_indoor` has, because its
+stream cannot be measured.
 
 ### Stream links
 

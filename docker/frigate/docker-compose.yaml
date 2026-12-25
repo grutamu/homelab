@@ -33,6 +33,8 @@ services:
       FRIGATE_STREAM_GARAGE_HQ:
       FRIGATE_STREAM_GARAGE_LQ:
       FRIGATE_STREAM_PACKAGECAM:
+      FRIGATE_STREAM_INDOOR_HQ:
+      FRIGATE_STREAM_INDOOR_LQ:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.frigate.rule=Host(`frigate.calzone.zone`)"
