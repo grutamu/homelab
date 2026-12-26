@@ -4,7 +4,7 @@ services:
     # (automerge disabled in renovate.json so every bump goes through the
     # gpu-host AI reviewer first; clean patch bumps auto-merge, while
     # minors/majors and config-schema/OAuth changes stay manual).
-    image: eceasy/cli-proxy-api:v8.1.37
+    image: eceasy/cli-proxy-api:v8.1.38
     container_name: cliproxyapi
     restart: unless-stopped
     # The image's CMD reads ./config.yaml from /CLIProxyAPI. Point it at the
