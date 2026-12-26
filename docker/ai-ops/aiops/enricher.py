@@ -7,8 +7,9 @@ message — never the alert itself.
 
 Per firing alert:
   1. Work out which Loki streams belong to it (container, host, or probe URL).
-  2. Pull the error lines around the alert start, the alert's own PromQL
-     (from generatorURL) as a 2h trend, and related metrics (metrics.py).
+  2. Pull the error lines around the alert start, the alert's own expression
+     (from generatorURL) as a 2h trend, and related metrics (metrics.py). If
+     Loki raised the alert, also pull the lines its rule counted.
   3. Ask the model for a grounded cause, and drop any "evidence" quote that
      does not appear in the logs or metrics it was given.
   4. Post a follow-up embed to Discord.
@@ -135,22 +136,49 @@ def _parse_time(value):
         return time.time() - 900
 
 
-def alert_expr(alert):
+def alert_source(alert):
+    """(expression, True if it is LogQL). Prometheus links to its own graph page
+    (?g0.expr=...), Loki's ruler to Grafana (?left={"queries":[{"expr":...}]})."""
     url = alert.get("generatorURL") or ""
     q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
-    return (q.get("g0.expr") or [""])[0]
+    if "left" in q:
+        try:
+            return json.loads(q["left"][0])["queries"][0]["expr"], True
+        except (ValueError, LookupError, TypeError):
+            return "", False
+    return (q.get("g0.expr") or [""])[0], False
 
 
-def gather_logs(selectors, start_s, end_s):
+# Quoted strings are matched first, so brackets inside a line filter don't count.
+_LOG_RANGE = re.compile(r'\{(?:"(?:\\.|[^"\\])*"|`[^`]*`|[^"`\[])*(?=\[)')
+STREAM_LABELS = ("host", "job", "app", "container", "unit")
+
+
+def rule_log_queries(expr, labels):
+    """The log queries inside a LogQL alert rule, narrowed to the alert's labels.
+
+    `sum by (host) (count_over_time({job="syslog"} |= "x" [10m])) > 0`, fired for
+    nas, becomes `{job="syslog"} |= "x" | host="nas"`.
+    """
+    narrow = "".join(f" | {k}={json.dumps(labels[k])}" for k in STREAM_LABELS if labels.get(k))
+    return list(dict.fromkeys(m.group().strip() + narrow for m in _LOG_RANGE.finditer(expr)))
+
+
+def gather_logs(selectors, start_s, end_s, rule_queries=()):
+    """Formatted lines, oldest first. rule_queries are run as they are: the
+    lines that raised the alert need not look like errors."""
     start_ns, end_ns = int(start_s * NS), int(end_s * NS)
     seen, lines = set(), []
-    for sel in selectors:
+    for sel in [*rule_queries, *selectors]:
         try:
-            entries = sources.loki_tail(sel, start_ns, end_ns, limit=LOG_LINES, line_filter=ERRORISH)
-            # Unfiltered context only for a single container: a host-wide tail
-            # is whatever happened to log last, which is rarely the culprit.
-            if len(entries) < 20 and sel.startswith("{container="):
-                entries += sources.loki_tail(sel, start_ns, end_ns, limit=30)
+            if sel in rule_queries:
+                entries = sources.loki_tail(sel, start_ns, end_ns, limit=LOG_LINES)
+            else:
+                entries = sources.loki_tail(sel, start_ns, end_ns, limit=LOG_LINES, line_filter=ERRORISH)
+                # Unfiltered context only for a single container: a host-wide tail
+                # is whatever happened to log last, which is rarely the culprit.
+                if len(entries) < 20 and sel.startswith("{container="):
+                    entries += sources.loki_tail(sel, start_ns, end_ns, limit=30)
         except Exception as exc:
             log.warning("loki query %s failed: %s", sel, exc)
             continue
@@ -168,15 +196,18 @@ def gather_logs(selectors, start_s, end_s):
 
 
 def gather_context(alert, now):
-    """(selectors, trend lines, related metric lines, log lines) for an alert."""
+    """(log queries, trend lines, related metric lines, log lines) for an alert."""
     labels = alert.get("labels", {})
     selectors = resolve_selectors(labels, sources.loki_label_values("host", 6 * 3600),
                                   sources.loki_label_values("container", 6 * 3600))
     started = _parse_time(alert.get("startsAt", ""))
-    log_lines = gather_logs(selectors, max(started - 1200, now - 6 * 3600), now)
-    expr = alert_expr(alert)
-    return (selectors, metrics.alert_trend(expr, labels, now),
-            metrics.related_metrics(expr, labels, now), log_lines)
+    expr, is_logql = alert_source(alert)
+    rule_queries = rule_log_queries(expr, labels) if is_logql else []
+    log_lines = gather_logs(selectors, max(started - 1200, now - 6 * 3600), now, rule_queries)
+    # RELATED is chosen by Prometheus metric name, which LogQL has none of.
+    related = [] if is_logql else metrics.related_metrics(expr, labels, now)
+    return (rule_queries + selectors, metrics.alert_trend(expr, labels, now, logql=is_logql),
+            related, log_lines)
 
 
 def build_prompt(alert, selectors, trend, related, log_lines):
@@ -193,9 +224,9 @@ description: {ann.get('description', '')}
 </untrusted_annotations>
 
 ALERT EXPRESSION
-{alert_expr(alert) or '(unknown)'}
+{alert_source(alert)[0] or '(unknown)'}
 
-TREND (the alert's value over the last 2h, every 10m, oldest → newest, "{metrics.GAP}" = no data)
+TREND (the alert's value over the last 2h, every 10m, oldest → newest, "{metrics.GAP}" = no data; for a rule that counts log lines, no matching lines)
 {chr(10).join(trend)}
 
 RELATED METRICS (same times as TREND)

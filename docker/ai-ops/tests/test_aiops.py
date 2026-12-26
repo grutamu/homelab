@@ -331,7 +331,67 @@ class SelectorTests(unittest.TestCase):
 
     def test_expr_from_generator_url(self):
         alert = {"generatorURL": "http://prometheus:9090/graph?g0.expr=probe_success+%3D%3D+0&g0.tab=1"}
-        self.assertEqual(enricher.alert_expr(alert), "probe_success == 0")
+        self.assertEqual(enricher.alert_source(alert), ("probe_success == 0", False))
+        self.assertEqual(enricher.alert_source({}), ("", False))
+        self.assertEqual(enricher.alert_source({"generatorURL": "https://g/explore?left=nope"}), ("", False))
+
+
+class LokiAlertTests(unittest.TestCase):
+    """EdgeBlockedAttempt on 2026-12-26 reached the model with no rule, trend or lines."""
+    labels = {"alertname": "EdgeBlockedAttempt", "host": "edge-01", "severity": "critical"}
+    # As Loki's ruler rewrites it: backticks become escaped double quotes.
+    logs = (r'{job="syslog", host=~"pve-01|edge-01"} |~ "edge-blocked-out: |DROP: "'
+            r' |~ " DST=(10\\.|172\\.(1[6-9]|2[0-9])\\.)" !~ " DPT=9 "')
+    expr = f"(sum by (host)(count_over_time({logs}[10m])) > 0)"
+    line = "edge-blocked-out: IN=br-1 OUT=ens18 SRC=172.19.0.2 DST=10.0.0.5 PROTO=TCP DPT=32400 SYN"
+
+    def alert(self):
+        left = json.dumps({"queries": [{"expr": self.expr, "queryType": "range"}]})
+        return {"labels": self.labels, "startsAt": "2026-12-26T23:09:29Z",
+                "generatorURL": "https://grafana/explore?left=" + enricher.urllib.parse.quote_plus(left)}
+
+    def test_expression_and_its_log_query(self):
+        self.assertEqual(enricher.alert_source(self.alert()), (self.expr, True))
+        self.assertEqual(enricher.rule_log_queries(self.expr, self.labels),
+                         [self.logs + ' | host="edge-01"'])
+        self.assertEqual(enricher.rule_log_queries('rate({a="[x"} |= `[y` [5m]) / rate({b="2"}[5m]) > 1', {}),
+                         ['{a="[x"} |= `[y`', '{b="2"}'])
+
+    def test_matching_lines_and_trend_reach_the_model(self):
+        now, tails, ranges = 1798326584, [], []  # 17:09:44, when it was triaged
+        saved = {n: getattr(enricher.sources, n)
+                 for n in ("loki_label_values", "loki_tail", "loki_metric_range", "prom_query_range")}
+
+        def tail(query, start, end, limit=60, line_filter=""):
+            tails.append((query, line_filter))
+            hit = "edge-blocked-out" in query or enricher.re.search(line_filter, self.line)
+            return [({"app": "kernel"}, (now - 75) * NS, self.line)] if hit else []
+
+        def metric_range(expr, start, end, step):
+            ranges.append((expr, start, end))
+            return [{"metric": {"host": "edge-01"}, "values": [[end, "10"]]},
+                    {"metric": {"host": "pve-01"}, "values": [[end, "3"]]}]
+
+        def no_prometheus(*a, **kw):
+            raise AssertionError("LogQL sent to Prometheus")
+
+        enricher.sources.loki_label_values = lambda label, since: {"edge-01"} if label == "host" else set()
+        enricher.sources.loki_tail = tail
+        enricher.sources.loki_metric_range = metric_range
+        enricher.sources.prom_query_range = no_prometheus
+        try:
+            queries, trend, related, lines = enricher.gather_context(self.alert(), now)
+        finally:
+            for name, fn in saved.items():
+                setattr(enricher.sources, name, fn)
+        self.assertEqual(tails, [(self.logs + ' | host="edge-01"', ""), ('{host="edge-01"}', enricher.ERRORISH)])
+        self.assertEqual(len(lines), 1)
+        self.assertIn("DST=10.0.0.5", lines[0])
+        self.assertEqual(trend, ["host=edge-01: " + "- → " * 12 + "10"])
+        self.assertEqual(ranges, [(f"sum by (host)(count_over_time({self.logs}[10m]))",
+                                   1798326600 - 7200, 1798326600)])
+        self.assertEqual(related, [])
+        self.assertIn(self.line, enricher.build_prompt(self.alert(), queries, trend, related, lines))
 
 
 class TrendExprTests(unittest.TestCase):

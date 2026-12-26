@@ -102,6 +102,14 @@ def loki_daily_counts(selector, line_regexes, days, end_s):
     return [at.get(anchor - k * 86400, 0) for k in range(days, -1, -1)]
 
 
+def loki_metric_range(expr, start, end, step):
+    """A LogQL metric query, in the same shape prom_query_range returns."""
+    data = get_json(LOKI_URL, "/loki/api/v1/query_range",
+                    {"query": expr, "start": int(start * NS), "end": int(end * NS),
+                     "step": f"{step}s"}, timeout=20)
+    return data.get("data", {}).get("result", [])
+
+
 def prom_query(expr, at=None):
     params = {"query": expr}
     if at is not None:
