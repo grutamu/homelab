@@ -65,3 +65,55 @@ tests:
       - eval_time: 30m
         alertname: ContainerHighMemoryUsage
         exp_alerts: []
+
+  # cAdvisor moves a container to a new series each time RestartCount goes up.
+  - interval: 1m
+    name: a crashing container fires, then clears once it is stable
+    input_series:
+      - series: 'container_start_time_seconds{name="app", id="a"}'
+        values: '1000x40 stale'
+      - series: 'container_start_time_seconds{name="app", id="a", restart_count="1"}'
+        values: '_x41 1000x4 stale'
+      # The scrapes missed restart 2.
+      - series: 'container_start_time_seconds{name="app", id="a", restart_count="3"}'
+        values: '_x46 1000x60'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: ContainerRestarting
+        exp_alerts: []
+      - eval_time: 50m
+        alertname: ContainerRestarting
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              name: app
+            exp_annotations:
+              summary: "Container restarting (app)"
+              description: "Container app has crashed or exited and been restarted at least 2 time(s) in the last 15 minutes"
+      - eval_time: 70m
+        alertname: ContainerRestarting
+        exp_alerts: []
+
+  # A container that crashed once long ago keeps its count until it is recreated.
+  - interval: 1m
+    name: an old restart count stays quiet
+    input_series:
+      - series: 'container_start_time_seconds{name="scrutiny", id="s", restart_count="1"}'
+        values: '1000x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: ContainerRestarting
+        exp_alerts: []
+
+  # A deploy replaces the container: new id, no restart count.
+  - interval: 1m
+    name: a recreated container stays quiet
+    input_series:
+      - series: 'container_start_time_seconds{name="app", id="old"}'
+        values: '1000x30 stale'
+      - series: 'container_start_time_seconds{name="app", id="new"}'
+        values: '_x31 2800x30'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: ContainerRestarting
+        exp_alerts: []
