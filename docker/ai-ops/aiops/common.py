@@ -116,8 +116,14 @@ def parse_json_reply(content):
 
 
 def chat_json(system_prompt, user_prompt, *, max_tokens=4096, timeout=120,
-              base_url=None):
+              base_url=None, effort=None):
     """One chat completion that must come back as a JSON object.
+
+    `effort` (low, high or xhigh) lets the model think first. Without it the
+    request asks for `response_format: json_object`, and QEngine turns thinking
+    off for those, even if the request also sets an effort. So it is one or the
+    other: with an effort, only the prompt asks for JSON. max_tokens covers the
+    thinking as well as the reply.
 
     Returns (parsed, model, elapsed_seconds). Raises LLMUnavailable when
     gpu-host can't be reached and ValueError when the reply isn't JSON; every
@@ -133,16 +139,20 @@ def chat_json(system_prompt, user_prompt, *, max_tokens=4096, timeout=120,
         ],
         "temperature": 0.1,
         "max_tokens": max_tokens,
-        "response_format": {"type": "json_object"},
     }
+    if effort:
+        payload["reasoning_effort"] = effort
+    else:
+        payload["response_format"] = {"type": "json_object"}
     t0 = time.time()
     try:
         raw = http(f"{base_url}/v1/chat/completions", method="POST",
                    body=payload, timeout=timeout)
     except urllib.error.HTTPError as exc:
         if exc.code == 400:
-            # Some servers reject response_format; retry once without it.
-            payload.pop("response_format")
+            # Some servers reject these options; retry once without them.
+            payload.pop("response_format", None)
+            payload.pop("reasoning_effort", None)
             try:
                 raw = http(f"{base_url}/v1/chat/completions", method="POST",
                            body=payload, timeout=timeout)
