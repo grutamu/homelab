@@ -24,6 +24,15 @@ scrape_configs:
     scrape_interval: 15s
     static_configs:
       - targets: ['cadvisor:8080']
+    # cAdvisor puts container_label_restartcount on every container metric. Left
+    # there, each restart would start new series for all of them and break rate()
+    # and `for:` across it. Keep it on one metric, as `restart_count`.
+    metric_relabel_configs:
+      - source_labels: [__name__, container_label_restartcount]
+        regex: container_start_time_seconds;(.+)
+        target_label: restart_count
+      - regex: container_label_restartcount
+        action: labeldrop
 
   - job_name: 'prometheus'
     scrape_interval: 30s

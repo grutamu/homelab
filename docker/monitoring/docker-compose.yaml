@@ -40,6 +40,9 @@ services:
       - --containerd=/var/run/docker/containerd/containerd.sock
       - --housekeeping_interval=15s
       - --store_container_labels=false
+      # Not a Docker label: cAdvisor adds it itself, from Docker's RestartCount.
+      # It has no restart metric, so this is what ContainerRestarting runs on.
+      - --whitelisted_container_labels=restartcount
       - --disable_metrics=advtcp,cpu_topology,cpuset,disk,diskIO,hugetlb,memory_numa,perf_event,percpu,process,referenced_memory,resctrl,sched,tcp,udp
     volumes:
       - /:/rootfs:ro
