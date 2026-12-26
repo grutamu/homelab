@@ -3,6 +3,11 @@
 # tenant name while auth_enabled is false; rules anywhere else are ignored.
 #
 # DPT=9 on Proxmox is edge-01's own daily test (nix/hosts/edge-01/alarm.nix).
+#
+# DPT=32400 on 10.x and 172.16-31.x is Plex checking servers that other people
+# share with us: it also tries their home LAN address. Every network here is
+# 192.168.x, so nothing of ours is hidden. Only the container layer is exempt;
+# Plex has no reason to be seen by Proxmox doing this.
 groups:
   - name: edge_break_in
     interval: 1m
@@ -16,6 +21,7 @@ groups:
               |~ `edge-blocked-out: |tap110i0-OUT .*DROP: `
               |~ ` DST=(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|169\.254\.)`
               !~ ` DST=192\.168\.10\.10 .* DPT=9 `
+              !~ `edge-blocked-out: .* DST=(10\.|172\.(1[6-9]|2[0-9]|3[01])\.).* PROTO=TCP .*DPT=32400 `
             [10m]
           )) > 0
         labels:

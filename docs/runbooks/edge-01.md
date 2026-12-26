@@ -44,8 +44,18 @@ within about two minutes.
 3. If it is real: switch off the router's port forward, then run
    `qm shutdown 110` on pve-01. Keep the disk.
 
-Blocked attempts to public addresses are logged by Proxmox but do not alert:
-Plex regularly tries the house's own public address.
+Two kinds of blocked attempt are logged but do not alert, because Plex makes
+them all the time:
+
+- **Public addresses**, seen by Proxmox. Plex tries the house's own.
+- **Port 32400 on `10.x` or `172.16-31.x`**, seen by `edge-01`. Every 12 hours
+  Plex checks the servers other people share with us, including at their home
+  LAN address. Our own networks are all `192.168.x`; if that changes, narrow
+  the exception in the rule.
+
+A shared server whose owner's LAN is `192.168.x` still sets off the alarm. The
+signs are `SRC=` being Plex, only port 32400, and `Connection Tester: Error
+testing media server <name>` in Plex's log at the same second.
 
 **`EdgeAlarmSilent`** means the alarm itself is broken. edge-01 makes one
 harmless attempt through each layer at 09:00 every day (to port 9 on Proxmox,
