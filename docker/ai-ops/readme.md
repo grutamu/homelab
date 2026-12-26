@@ -45,7 +45,8 @@ summarising, weaker at finding a needle in 50k raw lines. So:
   set to `RELATED` there. The trend is the alert's expression without its
   threshold and guard clauses, so it shows the quiet points too. For an alert
   raised by a Loki rule, triage also reads the exact lines the rule counted.
-  Other log lines are only fetched if they contain an error-like word.
+  Other log lines are only fetched if they contain an error-like word, except
+  that a container with fewer than 20 of those also gets its last 30 lines.
 - **Alert triage guardrails.** Every "evidence" quote the model returns is
   checked against the log and metric lines it was given; quotes that aren't
   there are removed and counted in a "Guardrails" field, and if none survive,
