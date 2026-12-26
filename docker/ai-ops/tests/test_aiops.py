@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("AI_OPS_STATE_DIR", tempfile.mkdtemp())
 
-from aiops import common, dns_digest, enricher, log_digest  # noqa: E402
+from aiops import common, dns_digest, enricher, log_digest, metrics  # noqa: E402
 
 
 class TemplateTests(unittest.TestCase):
@@ -334,11 +334,155 @@ class SelectorTests(unittest.TestCase):
         self.assertEqual(enricher.alert_expr(alert), "probe_success == 0")
 
 
-class ThresholdTests(unittest.TestCase):
-    def test_strip_threshold(self):
-        self.assertEqual(enricher._THRESHOLD.sub("", "increase(x[15m]) > 0"), "increase(x[15m])")
-        self.assertEqual(enricher._THRESHOLD.sub("", "a / b * 100 >= 85.5"), "a / b * 100")
-        self.assertEqual(enricher._THRESHOLD.sub("", "absent(up)"), "absent(up)")
+class TrendExprTests(unittest.TestCase):
+    def test_shapes_used_by_the_alert_rules(self):
+        cases = {
+            # one threshold
+            "increase(x[15m]) > 0": "increase(x[15m])",
+            "a / b * 100 >= 85.5": "a / b * 100",
+            "absent(up)": "absent(up)",
+            # guard after `and`: this one hid the trend on 2026-12-26
+            '(ws{name!=""} / lim{name!=""} * 100) > 85 and lim{name!=""} > 0':
+                'ws{name!=""} / lim{name!=""} * 100',
+            "(expiry - time() < 14 * 24 * 3600) and expiry != 0": "expiry - time()",
+            'absent(fs{job="nas"}) and on() up{job="nas"} == 1': 'absent(fs{job="nas"})',
+            "increase(t[36h]) == 0 and count_over_time(t[36h]) >= on(i) group_left() (0.99 * c)":
+                "increase(t[36h])",
+            # comparisons and `or` inside brackets are part of the value
+            "(ws - af) / (lim > 0) * 100 > 85": "(ws - af) / (lim > 0) * 100",
+            "(total - (arc or (total * 0))) / total * 100 > 80": "(total - (arc or (total * 0))) / total * 100",
+            "(deriv(a[30m]) + (deriv(z[30m]) or (a * 0))) < -10 * 1024 * 1024":
+                "deriv(a[30m]) + (deriv(z[30m]) or (a * 0))",
+            # compared with another series
+            "errs > (errs offset 6h)": "errs",
+            # every `or` branch may be the one that fired
+            'absent(a{n="x"}) or absent(a{n="y"})': 'absent(a{n="x"}) or absent(a{n="y"})',
+            "a > 1 or b > 2": "a or b",
+        }
+        for expr, want in cases.items():
+            self.assertEqual(metrics.trend_expr(expr), want, expr)
+
+    def test_operators_in_names_and_strings_are_ignored(self):
+        for expr in ('m{l="a and b > 1"}', "node_or_and_total", "standby:or"):
+            self.assertEqual(metrics.trend_expr(expr + " > 5"), expr)
+
+    def test_number_on_the_left_is_kept(self):
+        self.assertEqual(metrics.trend_expr("5 < up"), "5 < up")
+
+
+class FakeProm:
+    """Answers range queries from {substring of the query: series list}."""
+
+    def __init__(self, answers):
+        self.answers, self.queries = answers, []
+
+    def __enter__(self):
+        self.saved = (metrics.sources.prom_query_range, metrics.sources.prom_query)
+
+        def query_range(expr, start, end, step):
+            self.queries.append(expr)
+            for key, series in self.answers.items():
+                if key in expr:
+                    return [{"metric": m, "values": [[start + i * step, str(v)] for i, v in vals.items()]}
+                            for m, vals in series]
+            return []
+
+        metrics.sources.prom_query_range = query_range
+        metrics.sources.prom_query = lambda expr, at=None: [
+            {"metric": {"name": "plex"}, "value": [at, "3.5"]}]
+        return self
+
+    def __exit__(self, *exc):
+        metrics.sources.prom_query_range, metrics.sources.prom_query = self.saved
+
+
+MIB = 1024 ** 2
+
+
+class MetricContextTests(unittest.TestCase):
+    labels = {"alertname": "ContainerHighMemoryUsage", "name": "minio", "instance": "cadvisor:8080"}
+    expr = '(ws{name!=""} / lim{name!=""} * 100) > 85 and lim{name!=""} > 0'
+
+    def test_trend_keeps_quiet_points_and_shows_gaps(self):
+        series = [({"name": "minio", "id": "/system.slice/x"}, {0: 65, 11: 66, 12: 89.9}),
+                  ({"name": "grafana"}, {12: 40})]
+        with FakeProm({"ws": series}) as prom:
+            lines = metrics.alert_trend(self.expr, self.labels, 100_000)
+        self.assertNotIn("> 85", prom.queries[0])
+        self.assertEqual(lines, ["name=minio: 65" + " → -" * 10 + " → 66 → 89.9"])
+
+    def test_container_memory_breakdown(self):
+        answers = {"container_memory_rss": [({}, {12: 233 * MIB})],
+                   "active_file": [({}, {11: 13 * MIB, 12: 147 * MIB})]}
+        with FakeProm(answers) as prom:
+            lines = metrics.related_metrics("container_memory_working_set_bytes > 1", self.labels, 100_000)
+        self.assertTrue(all('name="minio"' in q for q in prom.queries))
+        self.assertTrue(lines[0].startswith("process memory") and lines[0].endswith("→ 233"))
+        self.assertTrue(lines[1].endswith("13 → 147"))
+
+    def test_unrelated_expression_and_missing_label(self):
+        with FakeProm({"": [({}, {0: 1})]}) as prom:
+            self.assertEqual(metrics.related_metrics("backrest_last_task_status > 0", self.labels, 1e5), [])
+            self.assertEqual(metrics.related_metrics("container_memory_rss > 1", {"alertname": "x"}, 1e5), [])
+        self.assertEqual(prom.queries, [])
+
+    def test_top_containers_only_for_docker01(self):
+        with FakeProm({}):
+            here = metrics.related_metrics("node_load5 > 1", {"instance": "node-exporter:9100"}, 1e5)
+            there = metrics.related_metrics("node_load5 > 1", {"instance": "192.168.99.10:9100"}, 1e5)
+        self.assertEqual(here, ["top containers by CPU now (cores): plex 3.5"])
+        self.assertEqual(there, [])
+
+    def test_label_values_cannot_break_out_of_the_query(self):
+        self.assertEqual(metrics.fill('up{name="$name"}', {"name": 'a"} or up{x="'}),
+                         'up{name="a\\"} or up{x=\\""}')
+
+    def test_metrics_count_as_evidence(self):
+        logs = ["07:00:01 [minio] taking drive /data offline"]
+        lines = ["active file cache (MiB): 13 → 13 → 147", "OOM kills: 0 → 0 → 0",
+                 "restarts: 0 → 0 → 0", "(no matching series in the last 2h; it may have cleared)"]
+        kept, dropped = enricher.check_evidence(
+            ["taking drive /data offline",
+             "13 -> 13 -> 147",                          # partial quote: shown as the full line
+             "active file cache (MiB): 13 → 13 → 147",   # same line again
+             "0 → 0 → 0",                                # fits two metrics
+             "active file cache (MiB): 13 → 13 → 999",   # invented value
+             "no matching series in the last 2h"],       # our note, not a measurement
+            logs, lines)
+        self.assertEqual(kept, ["taking drive /data offline", lines[0]])
+        self.assertEqual(len(dropped), 3)
+
+
+class ThinkingTests(unittest.TestCase):
+    def setUp(self):
+        self.saved = common.http, common.LLM_MODEL, enricher.EFFORT
+        common.LLM_MODEL, self.bodies, self.replies = "m", [], []
+
+        def http(url, *, body=None, **kw):
+            self.bodies.append(dict(body))
+            return {"choices": [{"message": {"content": self.replies.pop(0)}, "finish_reason": "stop"}]}
+
+        common.http = http
+
+    def tearDown(self):
+        common.http, common.LLM_MODEL, enricher.EFFORT = self.saved
+
+    def test_effort_and_json_mode_are_never_sent_together(self):
+        self.replies = ['{"a": 1}', '{"a": 1}']
+        common.chat_json("s", "u", effort="xhigh")
+        common.chat_json("s", "u")
+        self.assertEqual(self.bodies[0]["reasoning_effort"], "xhigh")
+        self.assertNotIn("response_format", self.bodies[0])
+        self.assertEqual(self.bodies[1]["response_format"], {"type": "json_object"})
+        self.assertNotIn("reasoning_effort", self.bodies[1])
+
+    def test_unusable_thinking_reply_falls_back_to_json_mode(self):
+        enricher.EFFORT = "xhigh"
+        self.replies = ["no json here", '{"verdict": "noise"}']
+        with self.assertLogs("aiops", "WARNING"):
+            result, model, _ = enricher.ask_model("u")
+        self.assertEqual((result, model), ({"verdict": "noise"}, "m"))
+        self.assertIn("response_format", self.bodies[1])
 
 
 class EnricherQueueTests(unittest.TestCase):
