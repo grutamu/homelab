@@ -137,9 +137,12 @@ cameras:
       output_args:
         record: preset-record-ubiquiti
 
+  # Off while the camera is offline: Frigate retried it about every 11 seconds
+  # and filled the logs. To turn it back on, remove `enabled: false`.
   # Size set here because Frigate cannot measure a stream that is offline when it
-  # starts. It keeps retrying, so no restart is needed when the camera returns.
+  # starts.
   frigate_indoor:
+    enabled: false
     live:
       streams:
         High quality: frigate_indoor_hq
