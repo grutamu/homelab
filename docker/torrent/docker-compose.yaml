@@ -1,6 +1,6 @@
 services:
   gluetun:
-    image: qmcgaw/gluetun:v3.41.3
+    image: qmcgaw/gluetun:v3.41.4
     container_name: gluetun
     restart: unless-stopped
     cap_add:
@@ -40,7 +40,7 @@ services:
       - proxy
 
   qbittorrent:
-    image: lscr.io/linuxserver/qbittorrent:5.3.1
+    image: lscr.io/linuxserver/qbittorrent:5.3.2
     container_name: qbittorrent
     restart: unless-stopped
     # All traffic goes through gluetun's tunnel. Gluetun's firewall is the kill
