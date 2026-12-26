@@ -134,6 +134,10 @@ Until then it logs an error on every try. Give a camera that may be offline when
 Frigate starts an explicit `detect` size, as `frigate_indoor` has, because its
 stream cannot be measured.
 
+For a camera that will be offline for a while, set `enabled: false` on it to stop
+the errors. `frigate_indoor` is off this way; remove that line once the camera is
+back online.
+
 ### Stream links
 
 The last part of a stream URL is a code, and anyone on the network who has it can
