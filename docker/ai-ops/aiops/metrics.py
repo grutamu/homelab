@@ -124,13 +124,18 @@ def _points(series, start, scale=1.0):
     return " → ".join(slots)
 
 
-def alert_trend(expr, labels, now):
+def alert_trend(expr, labels, now, logql=False):
     """Lines showing the alert's value over the window, for the series that fired."""
     if not expr:
         return ["(alert has no generatorURL expression)"]
+    query = sources.prom_query_range
+    if logql:
+        # Loki moves the points to multiples of the step. Ending on the next one
+        # keeps the newest lines in the last column instead of dropping them.
+        query, now = sources.loki_metric_range, math.ceil(now / STEP_S) * STEP_S
     start = now - WINDOW_S
     try:
-        series = sources.prom_query_range(trend_expr(expr), start, now, step=STEP_S)
+        series = query(trend_expr(expr), start, now, step=STEP_S)
     except Exception as exc:
         return [f"(trend query failed: {exc})"]
     lines = []
