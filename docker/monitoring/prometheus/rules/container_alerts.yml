@@ -31,9 +31,7 @@ groups:
     # pressure too, so a burst of file reads is not a step towards an OOM kill.
     # >85% so Go services with GOMEMLIMIT at ~75% of mem_limit don't false-alert.
     #
-    # `limit > 0` skips containers without a limit. Keep it inside the division
-    # rather than as a trailing `and`: ai-ops only strips the threshold to show
-    # the full 2h trend when the expression has no and/or/unless.
+    # `limit > 0` skips containers without a limit.
     expr: (container_memory_working_set_bytes{name!=""} - container_memory_total_active_file_bytes{name!=""}) / (container_spec_memory_limit_bytes{name!=""} > 0) * 100 > 85
     for: 5m
     labels:
