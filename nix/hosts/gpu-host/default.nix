@@ -86,10 +86,38 @@ in
     openssh.authorizedKeys.keys = config.users.users.admin.openssh.authorizedKeys.keys;
   };
 
-  # The T3 Code runtime (~/.t3/runtime/versions/*/t3) and Antigravity CLI
-  # (~/.local/bin/agy) are prebuilt glibc binaries expecting
-  # /lib64/ld-linux-x86-64.so.2, and update themselves in place.
-  programs.nix-ld.enable = true;
+  # The T3 Code runtime (~/.t3/runtime/versions/*/t3), Antigravity CLI
+  # (~/.local/bin/agy), and Playwright's bundled Chromium binaries are prebuilt
+  # glibc binaries expecting /lib64/ld-linux-x86-64.so.2 and standard desktop
+  # shared libraries.
+  programs.nix-ld = {
+    enable = true;
+    libraries = with pkgs; [
+      # Runtime shared libraries for Playwright's bundled Chromium / headless shell.
+      alsa-lib
+      at-spi2-core
+      cairo
+      cups
+      dbus
+      expat
+      fontconfig
+      freetype
+      glib
+      libdrm
+      libgbm
+      libx11
+      libxcb
+      libxcomposite
+      libxdamage
+      libxext
+      libxfixes
+      libxkbcommon
+      libxrandr
+      nspr
+      nss
+      pango
+    ];
+  };
 
   # Expose ~/.local/bin (t3, agy launchers) in both login shells and systemd
   # user units (t3code.service).
@@ -132,6 +160,7 @@ in
 
   environment.systemPackages = with pkgs; [
     btop
+    chromium
     fd
     gh
     # Required by T3 Code's Antigravity provider and general JS/TS dev work.
