@@ -22,6 +22,7 @@ MCP client ──OAuth (Cloudflare Access, one-time PIN)──► mcp-portal.cal
 docker-compose.yaml              the six servers, static IPs on `mcp-servers`
 .env.tpl                         upstream credentials + the portal→server tokens
 scripts/grafana-service-account.sh   (re)mint the Viewer token for grafana-mcp
+scripts/rotate-portal-tokens.sh      rotate what the portal presents to each server
 ```
 
 ## Why it looks like this
@@ -31,8 +32,9 @@ scripts/grafana-service-account.sh   (re)mint the Viewer token for grafana-mcp
   cf-tunnel has to join it). unifi and adguard have no auth of their own, so
   this isolation is what protects them. Don't add a Traefik label "for local
   access" — that would put two unauthenticated control APIs on the LAN.
-- **Static IPs, because they are the portal's server URLs.** Changing one means
-  `cf mcp servers update <id>` too.
+- **Static IPs, because they are the portal's server URLs.** The API can't
+  change a server's URL, so changing one means deleting and re-creating the
+  portal entry.
 - **A bearer token on every server that supports one** (grafana, netbox,
   proxmox-ro, pocket-id). The portal stores the same value and presents it. ha-mcp has no
   bearer option outside OIDC mode, so its credential is a high-entropy URL path
@@ -205,10 +207,41 @@ own policy, not a per-client allow-list.
 - **Upstream credential** (HA token, UniFi password, …): update the
   `mcp-servers` 1Password item, redeploy. Nothing on the Cloudflare side.
 - **Portal → server token** (`*_MCP_AUTH_TOKEN`, `PROXMOX_RO_MCP_API_KEY`,
-  `HA_MCP_SECRET_PATH`): update 1Password, redeploy, then
-  `cf mcp servers update <id>` with the new `auth_credentials` (or, for HA, the
-  new `hostname`). The server is unreachable through the portal between the two.
+  `POCKET_ID_MCP_HTTP_TOKEN`, `HA_MCP_SECRET_PATH`): scripted, see below.
 - **Grafana**: `scripts/grafana-service-account.sh`, then redeploy.
+
+### Portal → server tokens
+
+From a workstation with `op` (1Password desktop integration), `cf`
+(`cf auth login`), `jq` and root SSH to docker-01:
+
+```bash
+cd docker/mcp-servers/scripts
+./rotate-portal-tokens.sh netbox            # one or more server ids
+./rotate-portal-tokens.sh --all             # all five
+./rotate-portal-tokens.sh --finish netbox   # complete a run that stopped part way
+```
+
+For each server it stores a new random value in 1Password, recreates the
+container, checks from docker-01 that the new value works and the old one is
+refused, updates the portal, and syncs until the portal says `ready`. The server
+is unreachable through the portal between the restart and the update. It never
+prints a value.
+
+It can't run on docker-01 or in CI: Connect there is read-only, and nothing in
+the homelab holds a Cloudflare token that can edit the portal. Keep it that way,
+or a compromised docker-01 could rewrite its own credentials.
+
+To go back to an old value, restore it from the 1Password item's history and run
+`--finish`.
+
+**Home Assistant is different.** Its secret is in the URL, which the API can't
+change, so the script removes the portal entry and creates it again with the
+same id. The Access app refers to that id and is checked afterwards. If the
+entry has tool overrides the script refuses, because they would be lost. ha-mcp
+also writes its path to its own log at every start, so the new path is in Loki
+straight after a rotation: this ends access for someone holding an old path, but
+doesn't make the path a secret from anyone who can read the logs.
 
 ## Verifying
 
