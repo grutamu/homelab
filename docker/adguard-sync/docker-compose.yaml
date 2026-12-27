@@ -10,8 +10,9 @@ services:
     environment:
       - ADGUARD_URL=http://192.168.99.5
       - CNAME_TARGET=docker-01.calzone.zone
-      # Published through the Cloudflare tunnel; home devices use the public
-      # address as well, so these resolve the same way everywhere.
-      - SKIP_HOSTS=requests.calzone.zone,invite.calzone.zone
+      # Published through Cloudflare; home devices use the public address as
+      # well, so these resolve the same way everywhere. auth is served by the
+      # Authflair Worker, not by the pocket-id container.
+      - SKIP_HOSTS=requests.calzone.zone,invite.calzone.zone,auth.calzone.zone
       - ADGUARD_USER=${ADGUARD_USER}
       - ADGUARD_PASSWORD=${ADGUARD_PASSWORD}
