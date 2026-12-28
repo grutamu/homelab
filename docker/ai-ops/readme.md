@@ -91,6 +91,27 @@ at 3 alerts per notification group and 20 per hour.
 Both tuning files are baked into the image, so a change deploys like any other
 stack change.
 
+## Message history
+
+Every message ai-ops posts is also kept in `/state/history/YYYY-MM.jsonl` for
+12 months, with the evidence behind it: all findings including the ones judged
+benign, the model's full reply, and for triage the alert, metrics and log lines
+it read.
+
+```bash
+# The last 7 days as they read in Discord.
+ssh root@docker-01 'docker exec ai-ops python -m aiops history'
+# One JSON record per line, with the evidence.
+ssh root@docker-01 'docker exec ai-ops python -m aiops history --days 2 --kind dns-digest --json'
+```
+
+Kinds: `log-digest`, `dns-digest`, `triage`. Dry runs aren't recorded. A
+message Discord rejected is recorded with an `error`.
+
+This covers only what ai-ops posts. Raw alerts come from `alertmanager-discord`
+(query `ALERTS` in Prometheus for their history), and the NixOS hosts post
+their own failure notices (look in Loki or the host's journal).
+
 ## Running by hand
 
 ```bash

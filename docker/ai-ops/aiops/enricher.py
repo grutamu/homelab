@@ -24,10 +24,9 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import metrics, sources
+from . import history, metrics, sources
 from .common import (UNTRUSTED_NOTICE, LLMUnavailable, build_embed, chat_json,
-                     clip, env, env_int, load_state, log, post_discord, save_state,
-                     verify_evidence)
+                     clip, env, env_int, load_state, log, save_state, verify_evidence)
 
 NS = 1_000_000_000
 DEDUPE_SECONDS = env_int("AI_OPS_ENRICH_DEDUPE_SECONDS", 6 * 3600)
@@ -366,7 +365,9 @@ class Enricher:
             return
         kept, dropped = check_evidence(result.get("evidence"), log_lines, trend + related)
         embed = format_embed(alert, alert_target(labels), result, kept, dropped, model, elapsed)
-        post_discord([embed], dry_run=self.dry_run)
+        history.post("triage", [embed],
+                     {"alert": alert, "log_queries": selectors, "trend": trend, "related": related,
+                      "log_lines": log_lines, "result": result}, dry_run=self.dry_run)
         log.info("triaged %s (%s) in %.1fs", labels.get("alertname"), result.get("verdict"), elapsed)
 
     def run_forever(self):

@@ -32,10 +32,11 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
+from . import history as message_history
 from . import sources
 from .common import (UNTRUSTED_NOTICE, LLMUnavailable, build_embed, chat_json,
-                     clip, env, env_int, load_state, log, post_discord,
-                     save_state, short_hash, verify_evidence)
+                     clip, env, env_int, load_state, log, save_state,
+                     short_hash, verify_evidence)
 
 NS = 1_000_000_000
 WINDOW_HOURS = env_int("AI_OPS_DIGEST_WINDOW_HOURS", 24)
@@ -604,8 +605,9 @@ def run(dry_run=False, allow_fallback=True):
     else:
         result = {"headline": "Nothing new or spiked in the last 24h.", "attention": [], "watch": []}
 
-    post_discord(format_embeds(picked, result, model, elapsed, bootstrapping, totals, len(sigs)),
-                 dry_run=dry_run)
+    message_history.post("log-digest",
+                         format_embeds(picked, result, model, elapsed, bootstrapping, totals, len(sigs)),
+                         {"signatures": picked, "result": result, "totals": totals}, dry_run=dry_run)
 
     if not dry_run:
         top = sorted(sigs.items(), key=lambda kv: kv[1]["count"], reverse=True)[:KEEP_SIGS_PER_DAY]

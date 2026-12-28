@@ -31,9 +31,10 @@ from collections import Counter, defaultdict
 from http.cookiejar import CookieJar
 from pathlib import Path
 
+from . import history
 from .common import (UNTRUSTED_NOTICE, LLMUnavailable, build_embed, chat_json,
-                     clip, env, env_int, load_state, log, post_discord,
-                     save_state, http)
+                     clip, env, env_int, load_state, log, save_state,
+                     http)
 
 WINDOW_HOURS = env_int("AI_OPS_DNS_WINDOW_HOURS", 24)
 MAX_QUERYLOG = env_int("AI_OPS_DNS_MAX_QUERYLOG", 200_000)
@@ -380,7 +381,8 @@ def run(dry_run=False, allow_fallback=True):
     else:
         result = {"headline": "No network anomalies in the last 24h.", "items": []}
 
-    post_discord(format_embeds(findings, result, model, elapsed, bootstrapping, totals), dry_run=dry_run)
+    history.post("dns-digest", format_embeds(findings, result, model, elapsed, bootstrapping, totals),
+                 {"findings": findings, "result": result, "totals": totals}, dry_run=dry_run)
     if not dry_run:
         save_state("dns_digest", update_state(state, clients, today))
     log.info("dns digest: %d queries, %d clients, %d findings", len(rows), len(clients), len(findings))

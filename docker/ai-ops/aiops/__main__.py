@@ -4,6 +4,7 @@
   python -m aiops log-digest [--dry-run]
   python -m aiops dns-digest [--dry-run]
   python -m aiops enrich FILE [--dry-run]   replay an Alertmanager payload
+  python -m aiops history [--days N] [--kind K] [--json]   past Discord messages
 
 --dry-run prints the Discord payload instead of posting and leaves /state alone.
 """
@@ -16,7 +17,7 @@ import signal
 import sys
 import time
 
-from . import dns_digest, enricher, log_digest
+from . import dns_digest, enricher, history, log_digest
 from .common import LLMUnavailable, env, env_int, log
 
 JOBS = {
@@ -101,6 +102,11 @@ def main(argv=None):
     e = sub.add_parser("enrich")
     e.add_argument("file")
     e.add_argument("--dry-run", action="store_true")
+    h = sub.add_parser("history")
+    h.add_argument("--days", type=float, default=7)
+    h.add_argument("--kind", choices=[*JOBS, "triage"])
+    h.add_argument("--json", action="store_true",
+                   help="one record per line, with the evidence behind each message")
     args = p.parse_args(argv)
 
     if args.cmd == "serve":
@@ -117,6 +123,9 @@ def main(argv=None):
         for alert in payload.get("alerts", []):
             if alert.get("status") == "firing":
                 en.process(alert)
+    elif args.cmd == "history":
+        for entry in history.read(args.days, args.kind):
+            print(json.dumps(entry, ensure_ascii=False) if args.json else history.to_text(entry))
     return 0
 
 

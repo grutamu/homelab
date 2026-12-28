@@ -64,6 +64,9 @@ Traefik handles TLS termination via Let's Encrypt with Cloudflare DNS challenge.
 ### Backup
 Application data is backed up to TrueNAS (`/mnt/hdd-pool/backups/docker01`) via Backrest. A pre-backup hook dumps all PostgreSQL databases (immich, netbox, paperless) before each run. NixOS `nas` then replicates the backup share offsite with rclone, daily to ChaMe S3 and weekly to Backblaze B2 (`nix/modules/storage/backups.nix`).
 
+### Reviewing alerts
+When asked about a digest or AI triage message from the Discord alerts channel, read it from the `ai-ops` history instead of asking for a screenshot: `ssh root@docker-01 'docker exec ai-ops python -m aiops history --days 2 --json'` (see `docker/ai-ops/readme.md`).
+
 ### Conventions
 - New stacks should use `environment:` passthrough (not `env_file:`) for secret injection
 - Containers on multiple networks **must** include `traefik.docker.network=proxy` label, otherwise Traefik picks the wrong network and returns a gateway timeout
