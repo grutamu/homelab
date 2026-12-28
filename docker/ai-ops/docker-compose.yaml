@@ -17,8 +17,9 @@ services:
     volumes:
       # Named volume, not a /docker-data bind: Docker seeds it from the image's
       # /state, which is owned by the non-root user, so no manual chown on
-      # first deploy. It only holds rolling 7-day baselines — losing it costs
-      # a couple of days of "baseline warming up", nothing more.
+      # first deploy. It holds the rolling 7-day baselines and the message
+      # history; losing it costs a couple of days of "baseline warming up" and
+      # the past messages.
       - ai-ops-state:/state
       - /etc/localtime:/etc/localtime:ro
     environment:

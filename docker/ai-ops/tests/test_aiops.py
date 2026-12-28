@@ -3,6 +3,9 @@
 Run from docker/ai-ops:  python3 -m unittest discover -s tests
 """
 
+import contextlib
+import datetime as dt
+import io
 import json
 import os
 import sys
@@ -10,12 +13,14 @@ import tempfile
 import unittest
 from collections import Counter
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("AI_OPS_STATE_DIR", tempfile.mkdtemp())
 
-from aiops import common, dns_digest, enricher, log_digest, metrics  # noqa: E402
+from aiops import __main__ as cli  # noqa: E402
+from aiops import common, dns_digest, enricher, history, log_digest, metrics  # noqa: E402
 
 
 class TemplateTests(unittest.TestCase):
@@ -566,6 +571,68 @@ class DiscordTests(unittest.TestCase):
         self.assertLessEqual(total, common.EMBED_TOTAL)
         for f in e.get("fields", []):
             self.assertLessEqual(len(f["value"]), common.FIELD_VALUE)
+
+
+class HistoryTests(unittest.TestCase):
+    EMBED = common.build_embed("Network digest", "one odd client", [("FYI", "details")], footer="3 flagged")
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name) / "history"
+        patch = mock.patch.object(common, "STATE_DIR", Path(tmp.name))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def _cli(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cli.main(["history", *args])
+        return out.getvalue()
+
+    def test_posted_message_can_be_read_back(self):
+        with mock.patch.object(history, "post_discord") as send:
+            history.post("dns-digest", [self.EMBED], {"findings": [{"client": "10.0.0.2"}]})
+            history.post("triage", [self.EMBED])
+        self.assertEqual(send.call_count, 2)
+        text = self._cli("--kind", "dns-digest")
+        self.assertEqual(text.count("==="), 1)
+        for part in ("Network digest", "one odd client", "FYI", "details", "3 flagged"):
+            self.assertIn(part, text)
+        entry = json.loads(self._cli("--kind", "dns-digest", "--json"))
+        self.assertEqual(entry["context"]["findings"][0]["client"], "10.0.0.2")
+
+    def test_dry_run_is_not_recorded(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            history.post("triage", [self.EMBED], dry_run=True)
+        self.assertEqual(history.read(1), [])
+
+    def test_failed_post_is_recorded_and_still_raises(self):
+        with mock.patch.object(history, "post_discord", side_effect=ValueError("https://hook/secret")):
+            with self.assertRaises(ValueError):
+                history.post("triage", [self.EMBED])
+        self.assertIn("ValueError", history.read(1)[0]["error"])
+        self.assertNotIn("secret", self._cli("--json"))
+
+    def test_unwritable_history_does_not_break_posting(self):
+        self.dir.write_text("a file where the directory should be")
+        with mock.patch.object(history, "post_discord") as send, self.assertLogs("aiops", "WARNING"):
+            history.post("triage", [self.EMBED])
+        send.assert_called_once()
+
+    def test_days_window_and_damaged_lines(self):
+        now = dt.datetime(2026, 12, 2, 7, 0, tzinfo=dt.timezone.utc)
+        for days_ago in (10, 3, 0):
+            history.record("triage", [self.EMBED], {"ago": days_ago}, now=now - dt.timedelta(days=days_ago))
+        with (self.dir / "2026-12.jsonl").open("a") as fh:
+            fh.write('{"time": "2026-12-0')
+        self.assertEqual([e["context"]["ago"] for e in history.read(7, now=now)], [3, 0])
+
+    def test_old_months_are_deleted(self):
+        for i in range(history.KEEP_MONTHS + 2):
+            history.record("triage", [], now=dt.datetime(2025 + i // 12, i % 12 + 1, 1, tzinfo=dt.timezone.utc))
+        kept = sorted(p.stem for p in self.dir.glob("*.jsonl"))
+        self.assertEqual((len(kept), kept[0], kept[-1]), (history.KEEP_MONTHS, "2025-03", "2026-02"))
 
 
 class JsonReplyTests(unittest.TestCase):
