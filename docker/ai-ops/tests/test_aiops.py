@@ -679,6 +679,41 @@ class DnsTests(unittest.TestCase):
         self.assertIn(("new_domains", "10.0.0.2"), kinds)
         self.assertIn(("new_dns_client", "10.0.0.9"), kinds)
 
+    def _detail(self, rows, days, kind):
+        state = {"days": days, "seen_clients": ["10.0.0.2"], "seen_domains": {}}
+        findings, _ = dns_digest.detect(dns_digest.summarize_querylog(rows, [], []), None, state, since=0)
+        return next((f["detail"] for f in findings if f["kind"] == kind), None)
+
+    def test_blocked_spike_names_hosts_rules_and_activity(self):
+        rows = self._rows("10.0.0.2", ["a1.hls.live-video.net"] * 600, reason="FilteredBlackList")
+        for row in rows:
+            row["rules"] = [{"text": "||player.stats.live-video.net^"}]
+        rows += self._rows("10.0.0.2", ["gql.twitch.tv"] * 700)
+        days = {f"2026-12-1{i}": {"10.0.0.2": {"queries": 900, "nx": 0, "blocked": 10 * i}} for i in range(3, 10)}
+        detail = self._detail(rows, days, "blocked_spike")
+        for part in ("a1.hls.live-video.net×600 (rule ||player.stats.live-video.net^)", "twitch.tv×700", "max 90"):
+            self.assertIn(part, detail)
+
+    def test_nxdomain_names_the_lookups(self):
+        rows = self._rows("10.0.0.2", ["wpad.example.com"] * 250, status="NXDOMAIN")
+        self.assertIn("1 distinct names, top: wpad.example.com×250", self._detail(rows, {}, "nxdomain_heavy"))
+
+    def test_absent_days_are_not_zeros(self):
+        days = {f"2026-12-1{i}": {} for i in range(3, 10)}
+        days["2026-12-18"] = days["2026-12-19"] = {"10.0.0.2": {"queries": 800, "nx": 0, "blocked": 0}}
+        # As zeros, the average would be 229/day and this would be flagged.
+        self.assertIsNone(self._detail(self._rows("10.0.0.2", ["example.com"] * 900), days, "query_spike"))
+        self.assertIn("800/day avg, max 800 (days seen: 2 of last 7)",
+                      self._detail(self._rows("10.0.0.2", ["example.com"] * 3000), days, "query_spike"))
+
+    def test_no_allowlist_suggestion_for_open_clients(self):
+        findings = [{"kind": "k", "client": "10.0.0.2 (laptop)", "detail": ""},
+                    {"kind": "k", "client": "10.0.0.3", "detail": ""},
+                    {"kind": "k", "client": "10.0.0.4", "detail": ""}]
+        rated = {0: {"rating": "fyi"}, 1: {"rating": "benign"}}  # the third wasn't rated
+        patterns = [r"^10\.0\.0\.2$", "^laptop$", r"10\.0\.0\.3", r"10\.0\.0\.4", "(", None]
+        self.assertEqual(dns_digest.safe_client_suggestions(patterns, findings, rated), [r"10\.0\.0\.3"])
+
     def test_detect_quiet_while_bootstrapping(self):
         clients = dns_digest.summarize_querylog(self._rows("10.0.0.2", ["example.com"] * 900), [], [])
         findings, boot = dns_digest.detect(clients, None, {}, since=0)
