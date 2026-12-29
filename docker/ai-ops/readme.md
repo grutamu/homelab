@@ -37,7 +37,10 @@ summarising, weaker at finding a needle in 50k raw lines. So:
 - **Network digest.** Every anomaly is a fixed statistical rule (see
   `aiops/dns_digest.py`). The model is told most items are benign CDN /
   telemetry / IoT noise and must cite the specific detail behind any
-  "investigate" rating.
+  "investigate" rating. It sees full hostnames, the AdGuard rule that blocked
+  them and what else the client was doing. Averages cover only the days a
+  client was seen. A client allowlist suggestion is dropped if it matches a
+  client the digest didn't judge benign.
 - **Alert triage.** Memory, CPU and disk alerts rarely have a log line that
   explains them, so `aiops/metrics.py` adds the metrics someone would look up
   next, chosen by the metric in the alert's expression (container memory: process
