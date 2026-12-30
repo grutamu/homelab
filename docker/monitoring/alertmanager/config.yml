@@ -19,6 +19,12 @@ route:
     - job = pikiosk
     - alertname =~ "HighMemoryLoad|UnusualMemoryGrowth"
 
+  # Fires for up to two weeks; one reminder a day is enough.
+  - receiver: 'discord-info'
+    matchers:
+    - alertname = AuthflairKeyExpiringSoon
+    repeat_interval: 24h
+
   # Critical alerts page immediately and repeat hourly until resolved.
   - receiver: 'discord'
     matchers:

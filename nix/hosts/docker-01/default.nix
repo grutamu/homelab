@@ -110,6 +110,8 @@ in
       inherit repoDir;
       opConnectEnvFile = config.sops.templates."op-connect.env".path;
     };
+
+    authflairKeyMetrics.enable = true;
   };
 
   # dockerd live-restore keeps containers running across userspace-only bumps;

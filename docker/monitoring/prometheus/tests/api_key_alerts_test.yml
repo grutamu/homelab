@@ -1,0 +1,91 @@
+---
+# Unit tests for rules/api_key_alerts.yml. See backup_alerts_test.yml for why
+# they live outside rules/. promtool's clock starts at 0, so an expiry of
+# 15d = 1296000 means "15 days after the test starts".
+
+evaluation_interval: 5m
+
+rule_files:
+  - ../rules/api_key_alerts.yml
+
+tests:
+  - interval: 5m
+    name: warns from 14 days before expiry, and stops once the key is replaced
+    input_series:
+      # Gone from the API after 3 days: revoked.
+      - series: 'authflair_api_key_expiry_timestamp_seconds{id="a",name="mcp-old",instance="node-exporter:9100",job="node-exporter"}'
+        values: '1296000+0x864 stale'
+      - series: 'authflair_api_key_expiry_timestamp_seconds{id="b",name="mcp-new",instance="node-exporter:9100",job="node-exporter"}'
+        values: '7776000+0x1000'
+    alert_rule_test:
+      - eval_time: 23h
+        alertname: AuthflairKeyExpiringSoon
+        exp_alerts: []
+      - eval_time: 48h
+        alertname: AuthflairKeyExpiringSoon
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              id: a
+              name: mcp-old
+              instance: node-exporter:9100
+              job: node-exporter
+            exp_annotations:
+              summary: "Authflair API key expiring soon (mcp-old)"
+              description: "mcp-old expires in 13d 0h 0m 0s. If pocket-id-mcp uses it, run docker/mcp-servers/scripts/rotate-authflair-key.sh. If it was already replaced, revoke it in Authflair."
+      - eval_time: 73h
+        alertname: AuthflairKeyExpiringSoon
+        exp_alerts: []
+
+  - interval: 5m
+    name: an expired key that is still listed stays quiet
+    input_series:
+      - series: 'authflair_api_key_expiry_timestamp_seconds{id="a",name="unused"}'
+        values: '3600+0x100'
+      - series: 'authflair_api_key_accepted'
+        values: '1+0x100'
+    alert_rule_test:
+      - eval_time: 3h
+        alertname: AuthflairKeyExpiringSoon
+        exp_alerts: []
+      - eval_time: 3h
+        alertname: AuthflairKeyRefused
+        exp_alerts: []
+
+  - interval: 5m
+    name: a refused key alerts
+    input_series:
+      - series: 'authflair_api_key_accepted{instance="node-exporter:9100",job="node-exporter"}'
+        values: '1+0x5 0+0x20'
+    alert_rule_test:
+      - eval_time: 1h
+        alertname: AuthflairKeyRefused
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: node-exporter:9100
+              job: node-exporter
+            exp_annotations:
+              summary: "Authflair refuses the API key in 1Password"
+              description: "POCKET_ID_API_KEY has expired or was revoked, so pocket-id-mcp can't manage Authflair. Run docker/mcp-servers/scripts/rotate-authflair-key.sh."
+
+  - interval: 5m
+    name: a check that stopped alerts after a day, and other textfiles are ignored
+    input_series:
+      - series: 'node_textfile_mtime_seconds{file="/var/lib/prometheus-node-exporter-text/authflair.prom"}'
+        values: '0+0x400'
+      - series: 'node_textfile_mtime_seconds{file="/var/lib/prometheus-node-exporter-text/storage.prom"}'
+        values: '0+0x400'
+    alert_rule_test:
+      - eval_time: 23h
+        alertname: AuthflairKeyCheckStale
+        exp_alerts: []
+      - eval_time: 25h
+        alertname: AuthflairKeyCheckStale
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              file: /var/lib/prometheus-node-exporter-text/authflair.prom
+            exp_annotations:
+              summary: "Authflair API key check has stopped"
+              description: "No result for 1d 1h 0m 0s, so an expiring key would go unnoticed. On docker-01: journalctl -u homelab-authflair-key-metrics"

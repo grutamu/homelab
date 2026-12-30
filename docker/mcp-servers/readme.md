@@ -265,7 +265,12 @@ that the key has admin access, and confirms the old key is refused.
 
 The two browser steps stay manual on purpose: Authflair only lets a person with
 a passkey create or renew keys, so a leaked key can't extend its own life.
-Nothing warns before a key expires; `pocket-id-mcp` just starts failing.
+
+Discord gets a daily reminder from 14 days before a key expires, a warning if
+Authflair refuses the key in 1Password, and a note if the check itself stops. An
+hourly timer on docker-01 collects the dates
+(`nix/modules/docker/authflair-key.nix`); the rules are in
+`docker/monitoring/prometheus/rules/api_key_alerts.yml`.
 
 ## Verifying
 
