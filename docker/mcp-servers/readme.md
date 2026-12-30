@@ -23,6 +23,7 @@ docker-compose.yaml              the six servers, static IPs on `mcp-servers`
 .env.tpl                         upstream credentials + the portal→server tokens
 scripts/grafana-service-account.sh   (re)mint the Viewer token for grafana-mcp
 scripts/rotate-portal-tokens.sh      rotate what the portal presents to each server
+scripts/rotate-authflair-key.sh      rotate the Authflair API key pocket-id-mcp uses
 ```
 
 ## Why it looks like this
@@ -209,6 +210,7 @@ own policy, not a per-client allow-list.
 - **Portal → server token** (`*_MCP_AUTH_TOKEN`, `PROXMOX_RO_MCP_API_KEY`,
   `POCKET_ID_MCP_HTTP_TOKEN`, `HA_MCP_SECRET_PATH`): scripted, see below.
 - **Grafana**: `scripts/grafana-service-account.sh`, then redeploy.
+- **Authflair API key** (`POCKET_ID_API_KEY`): partly scripted, see below.
 
 ### Portal → server tokens
 
@@ -242,6 +244,28 @@ entry has tool overrides the script refuses, because they would be lost. ha-mcp
 also writes its path to its own log at every start, so the new path is in Loki
 straight after a rotation: this ends access for someone holding an old path, but
 doesn't make the path a secret from anyone who can read the logs.
+
+### Authflair API key
+
+`pocket-id-mcp` manages Authflair (`auth.calzone.zone`) with an API key that
+should live about 90 days. From a workstation with `op`, `jq` and root SSH to
+docker-01:
+
+```bash
+cd docker/mcp-servers/scripts
+./rotate-authflair-key.sh            # rotate
+./rotate-authflair-key.sh --finish   # complete a run that stopped part way
+./rotate-authflair-key.sh --status   # list the keys and when they expire
+```
+
+You create the new key in the browser and paste it in, and revoke the old one
+when asked. The script refuses a key that lacks permissions or lives longer than
+100 days, stores it in 1Password, recreates the container, checks from docker-01
+that the key has admin access, and confirms the old key is refused.
+
+The two browser steps stay manual on purpose: Authflair only lets a person with
+a passkey create or renew keys, so a leaked key can't extend its own life.
+Nothing warns before a key expires; `pocket-id-mcp` just starts failing.
 
 ## Verifying
 
