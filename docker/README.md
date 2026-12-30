@@ -17,7 +17,7 @@ Docker Compose configurations for the self-hosted homelab (`grutamu/homelab`). E
 ### Authentication
 | Service | Description |
 |---------|-------------|
-| [Pocket ID](https://github.com/stonith404/pocket-id) | Self-hosted OIDC provider — SSO for all internal services |
+| [Authflair](https://github.com/grutamu/authflair) | OIDC provider at `auth.calzone.zone` — SSO for all internal services. A Cloudflare Worker deployed from its own repo, not a stack here |
 
 ### Monitoring
 | Service | Description |
@@ -116,7 +116,7 @@ ssh root@docker-01 'bash -l -c "/root/homelab/docker/deploy.sh"'
 
 ### DNS
 
-All services are accessed at `[service].calzone.zone` over HTTPS. DNS rewrites are managed automatically by the `adguard-sync` container — when a container with Traefik labels starts, a CNAME rewrite (`service.calzone.zone → docker-01.calzone.zone`) is created in AdGuard Home automatically. No manual DNS configuration needed when adding new services. Hosts listed in `SKIP_HOSTS` (`requests`, `invite`) are left out on purpose: they use their public Cloudflare address at home too.
+All services are accessed at `[service].calzone.zone` over HTTPS. DNS rewrites are managed automatically by the `adguard-sync` container — when a container with Traefik labels starts, a CNAME rewrite (`service.calzone.zone → docker-01.calzone.zone`) is created in AdGuard Home automatically. No manual DNS configuration needed when adding new services. Hosts listed in `SKIP_HOSTS` (`requests`, `invite`, `auth`) are left out on purpose: they use their public Cloudflare address at home too.
 
 ### Viewing logs
 

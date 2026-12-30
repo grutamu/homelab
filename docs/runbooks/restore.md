@@ -136,6 +136,20 @@ Clean up `/tmp/<db>.sql` once verified.
 
 ---
 
+### Pocket ID archive (retired 2026-12-30)
+
+Authflair replaced Pocket ID as the OIDC provider at `auth.calzone.zone`. The final Pocket ID v3.5.0 data is in `/docker-data/archive/pocket-id-2026-12-30/` on `docker-01` (and in Backrest snapshots from 2026-12-31 on, under `/source/archive/`): a `pocket-id export` ZIP, copies of both SQLite databases, uploads and a README. The databases need `ENCRYPTION_KEY` from the `pocket-id` item in the 1Password `docker` vault, so keep that item as long as the archive.
+
+To go back:
+
+1. Revert the PR that removed `docker/pocket-id/`, and take `auth.calzone.zone` out of `SKIP_HOSTS` in `docker/adguard-sync/`.
+2. If `/docker-data/pocket-id` is gone, recreate it from the archive (`pocket-id.db`, `francis.db`, unpacked `uploads.tar.gz`) and create `/docker-data/pocket-id-cache`. Both must be owned by `1000:1000`.
+3. Take the hostname off the Authflair Worker and restore its previous public DNS record.
+
+Anything changed in Authflair after 2026-12-27 is not in the archive.
+
+---
+
 ## 3. Full VM restore (Proxmox — disaster recovery)
 
 Use when docker-01 itself needs to be recovered. This restores the entire VM to a known-good state.

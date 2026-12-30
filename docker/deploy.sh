@@ -34,7 +34,7 @@ REPO="$(cd "$(dirname "$0")" && pwd)"
 #   infra      before mcp-servers. It owns the `mcp-servers` network, which
 #              mcp-servers attaches to as external.
 #   backup     last. It attaches to other stacks' networks as external.
-STACKS=(1password traefik infra monitoring pocket-id
+STACKS=(1password traefik infra monitoring
         mediaserver torrent immich paperless frigate netbox
         audiobookshelf mealie grimmory shelfmark
         minio syncthing scrutiny mcp-servers cliproxyapi ai-ops backup adguard-sync)

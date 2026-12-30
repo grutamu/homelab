@@ -55,7 +55,7 @@ All services join an external Docker network called `proxy`, which is created an
 AdGuard Home runs at `192.168.99.5`. The `adguard-sync` container watches Docker events and automatically creates CNAME rewrites (`service.calzone.zone → docker-01.calzone.zone`) for any container with Traefik host labels. No manual DNS setup needed when adding new services.
 
 ### Reverse Proxy (Traefik)
-Traefik handles TLS termination via Let's Encrypt with Cloudflare DNS challenge. Services expose themselves to Traefik through Docker labels — copy the label block from an existing stack. Auth-protected services route through the `pocket-id-auth@file` middleware.
+Traefik handles TLS termination via Let's Encrypt with Cloudflare DNS challenge. Services expose themselves to Traefik through Docker labels — copy the label block from an existing stack. Auth-protected services route through the `pocket-id-auth@file` middleware. The name is historical: the OIDC provider at `auth.calzone.zone` is [Authflair](https://github.com/grutamu/authflair), a Cloudflare Worker deployed from its own repo.
 
 ### Storage
 - **Local persistent data**: bind-mounted from `/docker-data/[stack]/`
@@ -81,4 +81,4 @@ This repository is **public** and merges to `main` **auto-deploy** to `docker-01
 - **Do not weaken CI or repo protections**: Never disable checks, alter GitHub rulesets/branch protection, or skip hooks to make a PR pass.
 - **Strict secret hygiene**: Never commit `.env` files, resolved configs (`acme.json`, `1password-credentials.json`, `docker/frigate/config/config.yml`, `docker/mediaserver/recyclarr/recyclarr.yml`), unencrypted `secrets/*.yaml`, `.age` keys, or literal secret values. Use `op://` templates for Docker stacks and SOPS for host secrets, and never read or echo secret values from 1Password into files or logs.
 - **Bot comments**: Automation that posts to GitHub must use `upsert_comment` from `.github/scripts/github_comments.py`, which stops quoted or model-written text from pinging people or linking back to other repos' issues. Never post such text any other way.
-- **High-blast-radius paths**: Call out blast radius and rollback steps explicitly in the PR description whenever touching `.github/workflows/`, `docker/deploy.sh`, `docker/github-runner/`, `docker/traefik/`, `docker/pocket-id/`, `docker/1password/`, `docker/immich/`, `docker/frigate/`, `docker/mcp-servers/`, `docker/cliproxyapi/`, `tofu/`, `flake.nix`, `flake.lock`, `.sops.yaml`, `secrets/`, `Makefile`, `nix/modules/common/`, or `nix/hosts/`.
+- **High-blast-radius paths**: Call out blast radius and rollback steps explicitly in the PR description whenever touching `.github/workflows/`, `docker/deploy.sh`, `docker/github-runner/`, `docker/traefik/`, `docker/1password/`, `docker/immich/`, `docker/frigate/`, `docker/mcp-servers/`, `docker/cliproxyapi/`, `tofu/`, `flake.nix`, `flake.lock`, `.sops.yaml`, `secrets/`, `Makefile`, `nix/modules/common/`, or `nix/hosts/`.

@@ -5,7 +5,7 @@
 ## Changed Stacks / Paths
 
 - [ ] Stack(s): `...`
-- [ ] Touches high-blast-radius path (`.github/workflows/`, `deploy.sh`, `github-runner/`, `traefik/`, `pocket-id/`, `1password/`, `immich/`, `frigate/`, `mcp-servers/`, `cliproxyapi/`)
+- [ ] Touches high-blast-radius path (`.github/workflows/`, `deploy.sh`, `github-runner/`, `traefik/`, `1password/`, `immich/`, `frigate/`, `mcp-servers/`, `cliproxyapi/`)
 
 ## Blast Radius & Downtime
 
