@@ -296,10 +296,11 @@ home-assistant 77, unifi 208, adguard 29.
   changed from the old stdio pin (`UNIFI_NETWORK_HOST` → `UNIFI_HOST`).
 - **Pocket ID** ([`grutamu/pocket-id-mcp`](https://github.com/grutamu/pocket-id-mcp),
   fork of `vplme/pocket-id-mcp`, Rust) — **read + write** since 2026-10-03
-  (`POCKET_ID_MCP_READ_ONLY=false`): users, sessions, groups, OIDC clients,
+  (`POCKET_ID_MCP_READ_ONLY=false`). Manages **Authflair** at
+  `auth.calzone.zone`, which follows the Pocket ID API: users, sessions, groups, OIDC clients,
   claim mapping policies, custom scopes, audit logs. The "dangerous" tier
   (user/passkey deletion, login-token minting, API-key revocation) is still not
-  registered. That matters more here than anywhere: Pocket ID is the SSO for
+  registered. That matters more here than anywhere: Authflair is the SSO for
   every `pocket-id-auth@file` service, so scope/expire and rotate the API key.
   Binds `172.30.100.16:8756` rather than `0.0.0.0` because the Host-header
   check accepts only loopback and the bind host. Published to GHCR as

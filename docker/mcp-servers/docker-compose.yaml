@@ -164,6 +164,7 @@ services:
   pocket-id-mcp:
     <<: *common
     container_name: pocket-id-mcp
+    # Manages Authflair (auth.calzone.zone), which follows the Pocket ID API.
     # Maintained fork of vplme/pocket-id-mcp with Pocket ID v3 (/api/admin/*)
     # support, HTTP_AUTH=token, and security hardening. Published to GHCR so
     # Renovate tracks releases like the other MCP servers.
@@ -177,8 +178,8 @@ services:
       POCKET_ID_MCP_HTTP_BIND: 172.30.100.16:8756
       POCKET_ID_MCP_HTTP_AUTH: token
       POCKET_ID_MCP_HTTP_TOKEN: ${POCKET_ID_MCP_HTTP_TOKEN}
-      # Read + write (opened 2026-10-03 to manage Pocket ID from the portal,
-      # e.g. the Cloudflare Access OIDC client). Pocket ID is the SSO for
+      # Read + write (opened 2026-10-03 to manage SSO from the portal,
+      # e.g. the Cloudflare Access OIDC client). Authflair is the SSO for
       # everything behind pocket-id-auth@file: anyone through the portal can
       # now create users, OIDC clients and group memberships. Set "true" to go
       # back to the 38 read tools. ALLOW_DANGEROUS (user/passkey deletion,

@@ -53,11 +53,6 @@
       "enabled": false
     },
     {
-      "description": "Group pocket-id stack updates",
-      "matchFileNames": ["docker/pocket-id/**"],
-      "groupName": "pocket-id stack"
-    },
-    {
       "description": "Group immich stack updates (always manual in renovate-review.yml due to irreversible postgres DB migrations)",
       "matchFileNames": ["docker/immich/**"],
       "groupName": "immich stack"
