@@ -1,6 +1,6 @@
 services:
   sabnzbd:
-    image: lscr.io/linuxserver/sabnzbd:5.2.0
+    image: lscr.io/linuxserver/sabnzbd:5.2.1
     container_name: sabnzbd
     restart: unless-stopped
     volumes:
@@ -140,7 +140,7 @@ services:
       - proxy
 
   recyclarr:
-    image: ghcr.io/recyclarr/recyclarr:9.2.0
+    image: ghcr.io/recyclarr/recyclarr:9.3.0
     container_name: recyclarr
     restart: unless-stopped
     environment:
@@ -221,7 +221,7 @@ services:
       - proxy
 
   maintainerr:
-    image: ghcr.io/maintainerr/maintainerr:3.35.0
+    image: ghcr.io/maintainerr/maintainerr:3.36.0
     container_name: maintainerr
     # Plex and Seerr run on edge-01. Keeps the names this app already uses.
     extra_hosts:
