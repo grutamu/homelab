@@ -1,0 +1,36 @@
+groups:
+- name: api_key_alerts
+  rules:
+  # The metrics come from an hourly timer on docker-01
+  # (nix/modules/docker/authflair-key.nix). A key past its date is left to
+  # AuthflairKeyRefused: Authflair keeps listing expired keys until they are
+  # revoked, and one that nothing uses is not worth an alert.
+  #
+  # Alertmanager repeats this one daily, by name.
+  - alert: AuthflairKeyExpiringSoon
+    expr: (authflair_api_key_expiry_timestamp_seconds - time() < 14 * 24 * 3600) and (authflair_api_key_expiry_timestamp_seconds - time() > 0)
+    for: 15m
+    labels:
+      severity: info
+    annotations:
+      summary: "Authflair API key expiring soon ({{ $labels.name }})"
+      description: "{{ $labels.name }} expires in {{ $value | humanizeDuration }}. If pocket-id-mcp uses it, run docker/mcp-servers/scripts/rotate-authflair-key.sh. If it was already replaced, revoke it in Authflair."
+
+  - alert: AuthflairKeyRefused
+    expr: authflair_api_key_accepted == 0
+    for: 15m
+    labels:
+      severity: warning
+    annotations:
+      summary: "Authflair refuses the API key in 1Password"
+      description: "POCKET_ID_API_KEY has expired or was revoked, so pocket-id-mcp can't manage Authflair. Run docker/mcp-servers/scripts/rotate-authflair-key.sh."
+
+  # Without this, a broken check looks the same as a key that is fine.
+  - alert: AuthflairKeyCheckStale
+    expr: time() - node_textfile_mtime_seconds{file=~".*/authflair\\.prom"} > 24 * 3600
+    for: 15m
+    labels:
+      severity: info
+    annotations:
+      summary: "Authflair API key check has stopped"
+      description: "No result for {{ $value | humanizeDuration }}, so an expiring key would go unnoticed. On docker-01: journalctl -u homelab-authflair-key-metrics"
