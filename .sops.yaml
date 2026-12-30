@@ -46,7 +46,7 @@ creation_rules:
       - age:
           - *admin_workstation
           - *edge_01
-  - path_regex: secrets/gpu-host\.yaml$
+  - path_regex: secrets/gpu-host(-1password)?\.yaml$
     key_groups:
       - age:
           - *admin_workstation
