@@ -11,6 +11,7 @@ in
   imports = [
     ./disko.nix
     ./hardware.nix
+    ./onepassword.nix
     ./pikiosk-update.nix
   ];
 

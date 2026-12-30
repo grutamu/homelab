@@ -147,6 +147,12 @@ t_alerts() {
   test -s /run/secrets/discord_webhook_url
   command -v homelab-notify >/dev/null
 }
+
+# Lists the vaults, so it also fails if the service account can see more than one.
+t_onepassword() {
+  [[ $(stat -c '%U %a' "$(readlink -f /run/secrets/op_service_account_token)") == "zbardwell 400" ]]
+  [[ $(runuser -l zbardwell -c 'op vault list --format json' | jq -r '.[].name') == docker ]]
+}
 EOF
 
 PRELUDE=$(printf 'TAILSCALE_IP=%q\nEXPECTED_HOSTKEY_FP=%q\nPOWER_LIMIT_W=%q\nGPU_TEST_IMAGE=%q\n' \
@@ -175,6 +181,7 @@ echo "=== 3. Monitoring, user services, alerts ==="
 run_test "node_exporter (:9100), nvidia_gpu_exporter (:9835), rsyslog forwarding" remote t_exporters
 run_test "zbardwell UID 1000, linger, nix-ld, t3code running, club-3090 restored" remote t_user_services
 run_test "Discord webhook secret decrypted" remote t_alerts
+run_test "op reaches the 1Password docker vault, and only that one, as zbardwell" remote t_onepassword
 run_test "docker-01 can scrape gpu-host exporters over Tailscale" \
   "${SSH_DOCKER[@]}" "curl -fsS --max-time 5 http://${TAILSCALE_IP}:9100/metrics >/dev/null && curl -fsS --max-time 10 http://${TAILSCALE_IP}:9835/metrics | grep -q '^nvidia_smi_'"
 
