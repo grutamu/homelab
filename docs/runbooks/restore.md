@@ -11,7 +11,7 @@ docker-01 has two independent backup layers:
 
 **Primary recovery path is always Proxmox.** Backrest exists for fast granular restores — recovering a single service or database without the overhead of a full VM restore.
 
-> **Note:** NFS-mounted data (Immich photos, Paperless documents, Grimmory ebooks, media) lives on `nas` (`truenas.calzone.zone`, running NixOS) directly and is not on docker-01's disk. `nas` manages its own ZFS snapshots and offsite `rclone` replication (`nix/modules/storage/backups.nix`) for those datasets.
+> **Note:** NFS-mounted data (Immich photos, Paperless documents, Grimmory ebooks, media) lives on `nas` (`truenas.calzone.zone`, running NixOS) directly and is not on docker-01's disk. `nas` manages ZFS snapshots (`nix/modules/storage/snapshots.nix`: 24 hourly / 7 daily on `ssd-pool/{nas-data,photos,apps/paperless,apps/paperless/consume,apps/syncthing}`; 14 daily on `hdd-pool/backups` including `docker01` and `homeassistant`; 3 daily on `hdd-pool/backups/{proxmox,veeam}` for ransomware/deletion rollback without pinning weeks of rotated archive churn) and offsite `rclone` replication (`nix/modules/storage/backups.nix`). Media and ebooks live on the mergerfs/SnapRAID pool (`/mnt/hdd-pool/media`) and Frigate recordings live on `ssd-pool/frigate` — none of those have ZFS snapshots.
 
 ---
 
