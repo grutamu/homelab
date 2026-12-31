@@ -11,6 +11,9 @@ services:
     build: .
     container_name: ai-ops
     restart: unless-stopped
+    # Standalone webhook/digest helper with no depends_on; stops 60s wget execs.
+    healthcheck:
+      disable: true
     mem_limit: 256m
     # No Traefik labels and no published port: only Alertmanager, on the same
     # `proxy` network, needs to reach the webhook.

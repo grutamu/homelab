@@ -4,6 +4,9 @@ services:
     container_name: syncthing
     hostname: syncthing
     restart: unless-stopped
+    # Monitored externally by Prometheus Blackbox (syncthing.calzone.zone).
+    healthcheck:
+      disable: true
     volumes:
       # Migrated from TrueNAS /mnt/ssd-pool/apps/syncthing (~26 MiB). Keeping this
       # local on /docker-data removes any NFS dependency during NAS maintenance and

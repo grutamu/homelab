@@ -8,9 +8,11 @@ services:
       - /etc/localtime:/etc/localtime:ro
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8086/health"]
-      interval: 10s
+      interval: 5m
       timeout: 5s
       retries: 10
+      start_period: 30s
+      start_interval: 5s
     networks:
       - scrutiny
 

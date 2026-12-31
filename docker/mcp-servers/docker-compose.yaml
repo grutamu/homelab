@@ -131,6 +131,9 @@ services:
       # Register every tool up front. The default (lazy) exposes only
       # meta-tools, which defeats the portal's per-tool toggles.
       UNIFI_TOOL_REGISTRATION_MODE: eager
+      # Disable the 24/7 UDM Pro WebSocket ring buffer (~1.2% idle CPU);
+      # on-demand unifi_list_events and all other tools continue working.
+      UNIFI_NETWORK_WEBSOCKET_ENABLED: "false"
       # Dedicated local UniFi admin without MFA — not Ubiquiti SSO.
       UNIFI_HOST: ${UNIFI_HOST}
       UNIFI_USERNAME: ${UNIFI_USERNAME}

@@ -109,12 +109,9 @@ services:
       - ./request-gateway:/etc/nginx/conf.d:ro
     ports:
       - "8444:8444"
+    # Standalone reverse proxy with no depends_on; disabling stops 30s wget execs.
     healthcheck:
-      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]
-      start_period: 10s
-      interval: 30s
-      timeout: 5s
-      retries: 3
+      disable: true
     networks:
       - request-gateway
       - arr-api
@@ -143,6 +140,9 @@ services:
     image: ghcr.io/recyclarr/recyclarr:9.3.0
     container_name: recyclarr
     restart: unless-stopped
+    # Standalone daily scheduler with no depends_on; stops 30s wget execs.
+    healthcheck:
+      disable: true
     environment:
       # v9 is a server with an HTTP API (7982, not published) and exits at
       # startup without a key of 32+ chars. Injected from 1Password via op run
@@ -229,6 +229,9 @@ services:
       - "seerr:192.168.30.10"
     restart: unless-stopped
     user: 1000:1000
+    # Monitored externally by Prometheus Blackbox (maintainerr.calzone.zone).
+    healthcheck:
+      disable: true
     volumes:
       - /docker-data/maintainerr:/opt/data
       - /etc/localtime:/etc/localtime:ro

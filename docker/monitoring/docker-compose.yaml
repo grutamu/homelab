@@ -31,6 +31,9 @@ services:
     image: gcr.io/cadvisor/cadvisor:v0.55.1
     container_name: cadvisor
     restart: unless-stopped
+    # Scraped directly by Prometheus; stops the image's 30s wget execs.
+    healthcheck:
+      disable: true
     mem_limit: 256m
     environment:
       GOMEMLIMIT: 192MiB

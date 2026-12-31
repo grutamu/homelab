@@ -15,8 +15,10 @@ services:
     healthcheck:
       test: ["CMD", "pg_isready", "-q", "-d", "netbox", "-U", "netbox"]
       timeout: 45s
-      interval: 10s
-      retries: 10   
+      interval: 5m
+      retries: 10
+      start_period: 30s
+      start_interval: 5s
     volumes:
       - /docker-data/netbox/postgres:/var/lib/postgresql/data
     networks:
@@ -29,6 +31,11 @@ services:
     command: redis-server
     healthcheck:
       test: ["CMD-SHELL", "redis-cli ping || exit 1"]
+      interval: 5m
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 5s
     volumes:
       - /docker-data/netbox/redis:/data
     networks:
