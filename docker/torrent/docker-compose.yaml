@@ -23,6 +23,15 @@ services:
       # Cached server list, so a restart doesn't have to re-download it.
       - /docker-data/gluetun:/gluetun
       - /etc/localtime:/etc/localtime:ro
+    # Image defaults to a 5s interval (~2.7% CPU from 17k execs/day). Keep fast
+    # 5s startup checks for qbittorrent's depends_on, then 5m steady-state.
+    healthcheck:
+      test: ["CMD-SHELL", "/gluetun-entrypoint healthcheck"]
+      interval: 5m
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 5s
     # No host ports. qBittorrent's web UI is reached through Traefik and the
     # proxy network, and its peer port only matters on the VPN side — publishing
     # 6881 on docker01 would accept connections that never reach the tunnel.

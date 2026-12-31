@@ -3,6 +3,9 @@ services:
     container_name: mealie
     image: ghcr.io/mealie-recipes/mealie:v3.33.0
     restart: always
+    # Monitored externally by Prometheus Blackbox (mealie.calzone.zone/api/app/about).
+    healthcheck:
+      disable: true
     volumes:
       - /docker-data/mealie:/app/data/
     # ports:

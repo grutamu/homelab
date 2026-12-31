@@ -5,6 +5,10 @@ services:
     # Pinned, not `:stable` — bump this and config/frigate.yml's `version:` together.
     # See readme.md.
     image: ghcr.io/blakeblackshear/frigate:0.18.4
+    # Monitored externally by Prometheus Blackbox (frigate.calzone.zone/api/version);
+    # disabling stops the image's 15s curl execs (5,760/day).
+    healthcheck:
+      disable: true
     shm_size: "200mb"
     devices:
       # OpenVINO on the Arc A310; no Coral.

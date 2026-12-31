@@ -32,9 +32,11 @@ services:
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
-      interval: 10s
+      interval: 5m
       timeout: 5s
       retries: 5
+      start_period: 30s
+      start_interval: 5s
     volumes:
       - /docker-data/paperless/redisdata:/data
     networks:
@@ -48,10 +50,11 @@ services:
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "pg_isready", "-q", "-d", "paperless", "-U", "paperless"]
-      interval: 10s
+      interval: 5m
       timeout: 5s
       retries: 10
       start_period: 30s
+      start_interval: 5s
     volumes:
       - /docker-data/paperless/pgdata:/var/lib/postgresql/data
     environment:
@@ -63,6 +66,9 @@ services:
   webserver:
     image: ghcr.io/paperless-ngx/paperless-ngx:3.6.3
     restart: unless-stopped
+    # Monitored externally by Prometheus Blackbox + CriticalContainerDown.
+    healthcheck:
+      disable: true
     depends_on:
       db:
         condition: service_healthy

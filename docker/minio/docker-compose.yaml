@@ -12,6 +12,9 @@ services:
       # MinIO calls debug.SetMemoryLimit() at startup from MINIO_MEMLIMIT
       # (defaulting to ~90% of cgroup RAM), overwriting raw GOMEMLIMIT.
       - MINIO_MEMLIMIT=384MiB
+      # /data sits on NFS where metadata walks are expensive (~2.4% idle CPU /
+      # 36M read syscalls over 6d); throttle the background scanner.
+      - MINIO_SCANNER_SPEED=slowest
       - MINIO_ROOT_USER
       - MINIO_ROOT_PASSWORD
     labels:
