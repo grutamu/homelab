@@ -4,6 +4,7 @@ services:
     container_name: syncthing
     hostname: syncthing
     restart: unless-stopped
+    mem_limit: 256m
     # Monitored externally by Prometheus Blackbox (syncthing.calzone.zone).
     healthcheck:
       disable: true

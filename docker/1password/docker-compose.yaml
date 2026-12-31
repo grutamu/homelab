@@ -6,6 +6,7 @@ services:
     image: docker.io/1password/connect-api:1.8.5
     network_mode: host
     restart: unless-stopped
+    mem_limit: 128m
     volumes:
       # Rendered by sops-nix on docker-01 (nix/hosts/docker-01) with mode 0444.
       - "/run/secrets/onepassword_credentials_json:/home/opuser/.op/1password-credentials.json:ro"
@@ -17,6 +18,7 @@ services:
     image: docker.io/1password/connect-sync:1.8.5
     network_mode: host
     restart: unless-stopped
+    mem_limit: 128m
     volumes:
       - "/run/secrets/onepassword_credentials_json:/home/opuser/.op/1password-credentials.json:ro"
       - "data:/home/opuser/.op/data"

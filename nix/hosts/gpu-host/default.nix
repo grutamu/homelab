@@ -229,6 +229,9 @@ in
   # to Alloy over Tailscale: this host is not on VLAN 99.
   homelab.monitoring = {
     enable = true;
+    # Grafana pikiosk dashboard tracks pikiosk-update.service failure state here.
+    enableSystemdCollector = true;
+    systemdUnitInclude = "^pikiosk-update[.]service$";
     enableSyslogForwarding = true;
     syslogTarget = "100.79.25.97:1514";
   };

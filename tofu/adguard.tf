@@ -9,7 +9,7 @@ module "adguard" {
   tags        = concat(local.common_tags, ["dns", "adguard", "prod"])
   on_boot     = true
   started     = true
-  cores       = 2
+  cores       = 1
   cpu_type    = "host"
   # 4 GiB while booted from the RAM-backed NixOS installer ISO; 1 GiB (ballooning 512–1024 MiB,
   # plus zramSwap + 2 GiB swapfile) in steady state.
@@ -17,6 +17,7 @@ module "adguard" {
   floating_memory_mb = var.adguard_attach_iso ? 0 : 512
   datastore_id       = var.vm_datastore
   bridge             = var.vlan99_bridge
+  firewall           = false
   iso_file_id        = var.adguard_attach_iso ? var.nixos_iso_file_id : null
   agent_enabled      = !var.adguard_attach_iso
   # Boot first (order 1) alongside nas and tailscale-home so LAN/Tailscale DNS is up before docker-01.

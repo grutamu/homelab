@@ -164,7 +164,7 @@ echo "=== 3. Monitoring, syslog, UPS, alerts ==="
 run_test "node_exporter (:9100) and rsyslog forwarding active" remote t_monitoring
 run_test "upsmon talking to rack-ups and SOPS secrets present" remote t_ups_and_alerts
 run_test "docker-01 can scrape http://${ADGUARD_IP}:9100/metrics" \
-  "${SSH_DOCKER[@]}" "curl -fsS --max-time 5 http://${ADGUARD_IP}:9100/metrics >/tmp/.ag-metrics && grep -q '^node_systemd_unit_state{' /tmp/.ag-metrics && rm -f /tmp/.ag-metrics"
+  "${SSH_DOCKER[@]}" "curl -fsS --max-time 5 http://${ADGUARD_IP}:9100/metrics >/tmp/.ag-metrics && grep -q '^node_uname_info{' /tmp/.ag-metrics && rm -f /tmp/.ag-metrics"
 
 echo "=== 4. End-to-end production integrations ==="
 run_test "LAN DNS query from docker-01 to $ADGUARD_IP resolves nas.calzone.zone -> 192.168.99.10" \

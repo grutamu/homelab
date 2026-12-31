@@ -9,6 +9,7 @@ services:
     # in renovate.json, same as postgres.
     image: mariadb:11.8
     restart: unless-stopped
+    mem_limit: 384m
     environment:
       MARIADB_DATABASE: grimmory
       MARIADB_USER: grimmory

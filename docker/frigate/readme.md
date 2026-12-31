@@ -95,15 +95,13 @@ Every camera pulls two go2rtc streams, low-res for `detect` and high-res for
 | `frigate_frontdoor` | 480×360 @ 3 fps | 1600×1200 |
 | `frigate_garage` | 640×360 @ 3 fps | 2688×1512 |
 | `frigate_indoor` | 640×360 @ 3 fps | full size |
-| `frigate_packagecam` | 800×600 @ 3 fps (scaled from 1600×1200) | 1600×1200 |
+| `frigate_packagecam` | disabled (640×480 @ 1 fps thumbnail pipe only) | 1600×1200 |
 
-`packagecam` has its own `motion` settings because it is pitch black at night.
-Frigate's default `improve_contrast` stretches each frame to full range, so on a
-black frame it amplified sensor noise into motion on every frame, and Frigate
-used about twice its usual CPU from 00:00 to 07:00. With contrast stretching off,
-the default `threshold: 30` is too coarse: at 20, a replay of recorded footage
-already missed a person in daylight. At 12 it caught all 56 person events tested,
-with no motion in the dark.
+`packagecam` runs record-only (`detect.enabled: false`, `motion.enabled: false`)
+because Apple Home handles package alerts. Frigate still attaches an internal
+detect pipe on every enabled camera for dashboard thumbnails, so it is capped at
+640×480 @ 1 fps while recording stream-copies the full 1600×1200 feed and live
+view comes straight from go2rtc.
 
 Stream URLs use `rtspx://`, which is go2rtc's UniFi Protect scheme. It is the
 equivalent of the `rtsps://…?enableSrtp` URL that the Protect UI hands out —
@@ -124,7 +122,7 @@ If 16 kHz recordings fail to play back with audio in a browser, override
 
 `OPENCV_FOR_THREADS_NUM=1` in `docker-compose.yaml` keeps each camera's OpenCV
 motion/crop pipeline single-threaded. Without it, OpenCV spawns one pthread per
-host vCPU (8) per camera and burns >2× as much CPU in futex overhead on small
+host vCPU per camera and burns >2× as much CPU in futex overhead on small
 detect frames.
 
 Detection is limited to `person` and `car` (`objects.track`), and both raise
@@ -172,7 +170,7 @@ plus 30 days of motion-only for alerts and detections.
 
 `shm_size` is 200 MB. In 0.18, Frigate reserves 50 MB for `/dev/shm/logs` and
 nginx cache plus `(w × h × 1.5 + 270480)` bytes per frame per camera (and two
-dynamic 720p slots), warning below 20 frames (166 MB minimum here) and sizing
-for ~25 frames at 200 MB. Downscaling `packagecam` from 1600×1200 to 800×600
-cut its detect footprint by 4×. Check `docker exec frigate df -h /dev/shm`
+dynamic 720p slots), warning below 20 frames (161 MB minimum here) and sizing
+for ~27 frames at 200 MB. Downscaling `packagecam` from 1600×1200 to 640×480
+cut its detect pipe footprint by over 6×. Check `docker exec frigate df -h /dev/shm`
 after adding a camera.

@@ -33,6 +33,8 @@ let
   '';
 
   # Helper to render one rclone sync invocation with optional pre-flight guard.
+  # --fast-list batches recursive remote listings (S3 ListObjectsV2 / B2) into
+  # far fewer requests instead of one per directory, avoiding multi-hour scans.
   mkRcloneCmd =
     {
       sourcePath,
@@ -44,6 +46,7 @@ let
       ${guardScript}
       ${pkgs.rclone}/bin/rclone sync \
         --config "${cfg.rcloneConfigFile}" \
+        --fast-list \
         --transfers 16 \
         --stats 60s \
         --stats-one-line \
@@ -140,7 +143,6 @@ let
   ];
 
   b2Args = [
-    "--fast-list"
     "--b2-chunk-size"
     "96M"
   ];

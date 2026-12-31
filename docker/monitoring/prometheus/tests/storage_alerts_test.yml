@@ -95,7 +95,7 @@ tests:
               instance: 192.168.99.10:9633
             exp_annotations:
               summary: "Drive SMART failure (/dev/sdj on nas)"
-              description: "SMART overall health check failed for /dev/sdj on nas. Check `smartctl -a /dev/sdj` and Scrutiny."
+              description: "SMART overall health check failed for /dev/sdj on nas. Check `smartctl -a /dev/sdj` and the Grafana nas · Disks & SMART dashboard."
       - eval_time: 15m
         alertname: SmartDriveHighTemp
         exp_alerts:

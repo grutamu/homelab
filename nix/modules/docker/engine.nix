@@ -107,6 +107,11 @@ in
     boot.kernel.sysctl = {
       # Ubuntu 24.04 default; mmap-heavy databases expect it.
       "vm.max_map_count" = 1048576;
+      # Keep anonymous app pages in RAM rather than swapping aggressively into
+      # zram/swapfile while file cache sits reclaimable.
+      "vm.swappiness" = 10;
+      # Reclaim dentry/inode caches slightly ahead of page cache on container hosts.
+      "vm.vfs_cache_pressure" = 150;
       # The default of 128 instances is easy to exhaust with ~60 containers.
       "fs.inotify.max_user_instances" = 1024;
       # Syncthing, Plex and the *arr library watchers.

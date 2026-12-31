@@ -15,6 +15,7 @@ module "games" {
   floating_memory_mb = var.games_attach_iso ? 0 : 4096
   datastore_id       = var.vm_datastore
   bridge             = var.vlan99_bridge
+  firewall           = false
   iso_file_id        = var.games_attach_iso ? var.nixos_iso_file_id : null
   agent_enabled      = !var.games_attach_iso
   # Start after core infra (nas, tailscale-home, adguard) is up.

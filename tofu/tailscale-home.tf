@@ -15,6 +15,7 @@ module "tailscale_home" {
   memory_mb     = var.tailscale_home_attach_iso ? 4096 : 1024
   datastore_id  = var.vm_datastore
   bridge        = var.vlan99_bridge
+  firewall      = false
   iso_file_id   = var.tailscale_home_attach_iso ? var.nixos_iso_file_id : null
   agent_enabled = !var.tailscale_home_attach_iso
   # Boot early alongside adguard (order 1) and nas (order 1) so remote access comes up immediately.
