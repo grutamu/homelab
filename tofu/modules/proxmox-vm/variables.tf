@@ -92,6 +92,18 @@ variable "firewall" {
   default     = true
 }
 
+variable "net_queues" {
+  description = "VirtIO-net multiqueue count (null uses Proxmox default of 1 queue)."
+  type        = number
+  default     = null
+}
+
+variable "tablet_device" {
+  description = "Enable the emulated USB tablet pointer (disable on headless Linux VMs to avoid constant UHCI host wakeups)."
+  type        = bool
+  default     = false
+}
+
 variable "mac_address" {
   description = "Optional static MAC address."
   type        = string

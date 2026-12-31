@@ -76,7 +76,6 @@ https://backrest.calzone.zone/
 https://maintainerr.calzone.zone/
 https://traefik-dashboard.calzone.zone/
 https://syncthing.calzone.zone/
-https://scrutiny.calzone.zone/
 https://minio.calzone.zone/
 https://cliproxy.calzone.zone/
 "

@@ -24,6 +24,7 @@ services:
     image: lscr.io/linuxserver/radarr:7.1.2
     container_name: radarr
     restart: unless-stopped
+    mem_limit: 1536m
     volumes:
       - /docker-data/radarr:/config
       - nfs-media:/media
@@ -47,6 +48,7 @@ services:
     image: lscr.io/linuxserver/radarr:7.1.2
     container_name: radarr-4k
     restart: unless-stopped
+    mem_limit: 1536m
     volumes:
       - /docker-data/radarr-4k:/config
       - nfs-media:/media
@@ -70,6 +72,7 @@ services:
     image: lscr.io/linuxserver/sonarr:4.0.20
     container_name: sonarr
     restart: unless-stopped
+    mem_limit: 1g
     volumes:
       - /docker-data/sonarr:/config
       - nfs-media:/media
@@ -120,6 +123,7 @@ services:
     image: lscr.io/linuxserver/prowlarr:3.2.1
     container_name: prowlarr
     restart: unless-stopped
+    mem_limit: 512m
     volumes:
       - /docker-data/prowlarr:/config
       - /etc/localtime:/etc/localtime:ro
@@ -140,6 +144,7 @@ services:
     image: ghcr.io/recyclarr/recyclarr:9.3.0
     container_name: recyclarr
     restart: unless-stopped
+    mem_limit: 512m
     # Standalone daily scheduler with no depends_on; stops 30s wget execs.
     healthcheck:
       disable: true
@@ -181,6 +186,7 @@ services:
     image: lscr.io/linuxserver/bazarr:1.6.3
     container_name: bazarr
     restart: unless-stopped
+    mem_limit: 768m
     volumes:
       - /docker-data/bazarr:/config
       - nfs-media:/media
@@ -205,6 +211,7 @@ services:
     extra_hosts:
       - "plex:192.168.30.10"
     restart: unless-stopped
+    mem_limit: 512m
     environment:
       - PUID=1000
       - PGID=1000
@@ -228,6 +235,7 @@ services:
       - "plex:192.168.30.10"
       - "seerr:192.168.30.10"
     restart: unless-stopped
+    mem_limit: 1536m
     user: 1000:1000
     # Monitored externally by Prometheus Blackbox (maintainerr.calzone.zone).
     healthcheck:
@@ -257,6 +265,7 @@ services:
     image: ghcr.io/grutamu/arr-tools:0.1.1@sha256:d003ab3fcfb9c23fa66f752ccc1b7372e5b5b70f1547d298a36f851bde81032c
     container_name: arr-tools
     restart: unless-stopped
+    mem_limit: 128m
     # Runs as uid 1000 (set in the image) with nothing writable but /data and
     # /tmp. It holds arr API keys and acts on the queues, so keep it boxed in.
     read_only: true

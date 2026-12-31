@@ -37,7 +37,7 @@ REPO="$(cd "$(dirname "$0")" && pwd)"
 STACKS=(1password traefik infra monitoring
         mediaserver torrent immich paperless frigate netbox
         audiobookshelf mealie grimmory shelfmark
-        minio syncthing scrutiny mcp-servers cliproxyapi ai-ops backup adguard-sync)
+        minio syncthing mcp-servers cliproxyapi ai-ops backup adguard-sync)
 
 if [ "${1:-}" = "--list" ]; then
     printf '%s\n' "${STACKS[@]}"

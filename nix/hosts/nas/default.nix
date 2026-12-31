@@ -72,6 +72,7 @@
     enable = true;
     enableZfsExporter = true;
     enableSmartctlExporter = true;
+    enableSystemdCollector = true;
     enableSyslogForwarding = true;
     syslogTarget = "192.168.99.41:1514";
   };
@@ -92,6 +93,11 @@
       ];
       devNodes = "/dev/disk/by-partuuid";
       enableSmartd = true;
+      # 16 GiB VM sharing RAM with XFS/mergerfs media pool, SnapRAID, rclone, and nfsd:
+      # pin ARC between 4 GiB and 10 GiB so media-pool page cache stops starving ARC
+      # while keeping 6 GiB headroom for Linux page cache and services.
+      arcMinBytes = 4 * 1024 * 1024 * 1024;
+      arcMaxBytes = 10 * 1024 * 1024 * 1024;
     };
 
     mediaPool.enable = true;
@@ -115,11 +121,6 @@
     backups = {
       enable = true;
       rcloneConfigFile = config.sops.templates."rclone.conf".path;
-    };
-
-    scrutiny = {
-      enable = true;
-      apiEndpoint = "http://192.168.99.41:8080";
     };
   };
 

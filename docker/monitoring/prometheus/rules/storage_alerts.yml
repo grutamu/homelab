@@ -30,7 +30,7 @@ groups:
       severity: critical
     annotations:
       summary: "Drive SMART failure (/dev/{{ $labels.device }} on {{ $labels.host }})"
-      description: "SMART overall health check failed for /dev/{{ $labels.device }} on {{ $labels.host }}. Check `smartctl -a /dev/{{ $labels.device }}` and Scrutiny."
+      description: "SMART overall health check failed for /dev/{{ $labels.device }} on {{ $labels.host }}. Check `smartctl -a /dev/{{ $labels.device }}` and the Grafana nas · Disks & SMART dashboard."
 
   - alert: SmartDriveHighTemp
     expr: smartctl_device_temperature{temperature_type="current"} > 55

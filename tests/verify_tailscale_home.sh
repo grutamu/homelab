@@ -155,7 +155,7 @@ echo "=== 3. Monitoring, syslog, UPS, alerts ==="
 run_test "node_exporter (:9100) and rsyslog forwarding active" remote t_monitoring
 run_test "upsmon talking to rack-ups and SOPS secrets present" remote t_ups_and_alerts
 run_test "docker-01 can scrape http://${TAILSCALE_HOME_IP}:9100/metrics" \
-  "${SSH_DOCKER[@]}" "curl -fsS --max-time 5 http://${TAILSCALE_HOME_IP}:9100/metrics > /tmp/ts_metrics.\$\$ && grep -q '^node_systemd_unit_state{' /tmp/ts_metrics.\$\$ && rm -f /tmp/ts_metrics.\$\$"
+  "${SSH_DOCKER[@]}" "curl -fsS --max-time 5 http://${TAILSCALE_HOME_IP}:9100/metrics > /tmp/ts_metrics.\$\$ && grep -q '^node_uname_info{' /tmp/ts_metrics.\$\$ && rm -f /tmp/ts_metrics.\$\$"
 
 echo "=== 4. End-to-end workstation checks ==="
 run_test "Tailscale SSH reaches tailscale-home at $TAILSCALE_IP" \

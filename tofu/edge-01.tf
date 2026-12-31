@@ -19,6 +19,7 @@ module "edge_01" {
   memory_mb     = 6144
   datastore_id  = var.vm_datastore
   bridge        = var.dmz_bridge
+  net_queues    = 4
   iso_file_id   = var.edge_01_attach_iso ? var.nixos_iso_file_id : null
   agent_enabled = !var.edge_01_attach_iso
   # Last: it needs nas (media) and nothing needs it.

@@ -3,6 +3,7 @@ services:
     image: qmcgaw/gluetun:v3.41.4
     container_name: gluetun
     restart: unless-stopped
+    mem_limit: 512m
     cap_add:
       - NET_ADMIN
     devices:
@@ -52,6 +53,7 @@ services:
     image: lscr.io/linuxserver/qbittorrent:5.3.2
     container_name: qbittorrent
     restart: unless-stopped
+    mem_limit: 768m
     # All traffic goes through gluetun's tunnel. Gluetun's firewall is the kill
     # switch: if the VPN drops, qBittorrent has no route out.
     #

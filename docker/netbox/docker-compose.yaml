@@ -12,6 +12,7 @@ services:
       POSTGRES_USER: netbox
       POSTGRES_PASSWORD:
     restart: unless-stopped
+    mem_limit: 384m
     healthcheck:
       test: ["CMD", "pg_isready", "-q", "-d", "netbox", "-U", "netbox"]
       timeout: 45s
@@ -28,6 +29,7 @@ services:
     container_name: netbox-redis
     image: redis:8-alpine
     restart: unless-stopped
+    mem_limit: 128m
     command: redis-server
     healthcheck:
       test: ["CMD-SHELL", "redis-cli ping || exit 1"]
@@ -58,6 +60,7 @@ services:
       REDIS_HOST: netbox-redis
       REDIS_PORT: "6379"
     restart: unless-stopped
+    mem_limit: 1536m
     volumes:
       - /docker-data/netbox/config:/config
       - /etc/localtime:/etc/localtime:ro

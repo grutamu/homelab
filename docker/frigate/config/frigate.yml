@@ -158,15 +158,19 @@ cameras:
           roles:
             - record
 
+  # Record-only: Apple Home handles package alerts. Detection and motion are
+  # disabled to cut OpenVINO/OpenCV load while keeping continuous 1600x1200
+  # stream-copied recording and go2rtc live view. Frigate still attaches an
+  # internal detect pipe for thumbnails, so keep it small and at 1 fps to
+  # minimize VA-API decode and /dev/shm usage — see readme.md.
   frigate_packagecam:
     detect:
-      width: 800
-      height: 600
+      enabled: false
+      width: 640
+      height: 480
+      fps: 1
     motion:
-      # Pitch black at night: contrast stretching turned sensor noise into
-      # constant motion. threshold is lowered to compensate — see readme.md.
-      improve_contrast: false
-      threshold: 12
+      enabled: false
     ffmpeg:
       inputs:
         - path: rtsp://localhost:8554/frigate_packagecam

@@ -10,11 +10,13 @@ module "docker_01" {
   tags          = concat(local.common_tags, ["docker", "prod"])
   on_boot       = true
   started       = true
-  cores         = 8
+  cores         = 6
   cpu_type      = "host"
   memory_mb     = 16384
   datastore_id  = var.vm_datastore
   bridge        = var.vlan99_bridge
+  firewall      = false
+  net_queues    = 4
   iso_file_id   = var.docker_01_attach_iso ? var.nixos_iso_file_id : null
   agent_enabled = !var.docker_01_attach_iso
   # Starts after nas (order 1, 120s up-delay) so NFS is serving before stacks mount it.

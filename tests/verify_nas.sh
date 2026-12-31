@@ -4,7 +4,7 @@ set -euo pipefail
 
 # Read-only verification suite for the production NixOS storage host (nas).
 # Verifies OS/network identity, ZFS pools & features, sops-nix secrets, SMB/NFS
-# configuration, Sanoid snapshot policy, rclone/Scrutiny timers, NUT UPS,
+# configuration, Sanoid snapshot policy, rclone timers, NUT UPS,
 # Tailscale, and Prometheus exporters without mutating production data.
 #
 # Usage: make test-nas
@@ -136,12 +136,11 @@ run_test "Core services active (smbd, wsdd, avahi, nfs, zed, smartd, tailscale, 
   done
 '
 
-run_test "Timers active (sanoid, zfs-scrub, zfs-trim, scrutiny-collector, snapraid, storage-metrics, 4x rclone)" on_nas '
+run_test "Timers active (sanoid, zfs-scrub, zfs-trim, snapraid, storage-metrics, 4x rclone)" on_nas '
   for t in \
     sanoid.timer \
     zfs-scrub.timer \
     zpool-trim.timer \
-    scrutiny-collector.timer \
     homelab-snapraid-sync.timer \
     homelab-snapraid-scrub.timer \
     homelab-storage-metrics.timer \
