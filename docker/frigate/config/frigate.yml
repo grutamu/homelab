@@ -26,9 +26,12 @@ model:
 
 detect:
   enabled: true # must be explicit — see readme.md
+  fps: 3
 
 ffmpeg:
-  hwaccel_args: preset-intel-qsv-h264
+  hwaccel_args: preset-vaapi
+  output_args:
+    record: preset-record-generic-audio-copy
 
 birdseye:
   enabled: false
@@ -94,8 +97,6 @@ cameras:
           input_args: preset-rtsp-restream
           roles:
             - record
-      output_args:
-        record: preset-record-ubiquiti
     zones:
       driveway:
         coordinates: 0.136,0.285,0.433,0.163,0.671,0.354,0.977,0.659,0.86,1,0.221,0.997,0.161,0.676
@@ -116,8 +117,6 @@ cameras:
           input_args: preset-rtsp-restream
           roles:
             - record
-      output_args:
-        record: preset-record-ubiquiti
 
   frigate_garage:
     live:
@@ -134,8 +133,6 @@ cameras:
           input_args: preset-rtsp-restream
           roles:
             - record
-      output_args:
-        record: preset-record-ubiquiti
 
   # Off while the camera is offline: Frigate retried it about every 11 seconds
   # and filled the logs. To turn it back on, remove `enabled: false`.
@@ -150,10 +147,7 @@ cameras:
     detect:
       width: 640
       height: 360
-      fps: 5
     ffmpeg:
-      # Works for H.264 and H.265; this model can send either.
-      hwaccel_args: preset-vaapi
       inputs:
         - path: rtsp://localhost:8554/frigate_indoor_lq
           input_args: preset-rtsp-restream
@@ -163,14 +157,11 @@ cameras:
           input_args: preset-rtsp-restream
           roles:
             - record
-      output_args:
-        record: preset-record-ubiquiti
 
   frigate_packagecam:
     detect:
       width: 800
       height: 600
-      fps: 5
     motion:
       # Pitch black at night: contrast stretching turned sensor noise into
       # constant motion. threshold is lowered to compensate — see readme.md.
@@ -183,7 +174,5 @@ cameras:
           roles:
             - record
             - detect
-      output_args:
-        record: preset-record-ubiquiti
 
 version: 0.18-0 # must match the image tag — see readme.md
