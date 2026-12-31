@@ -110,8 +110,17 @@ equivalent of the `rtsps://…?enableSrtp` URL that the Protect UI hands out —
 drop the scheme's `s`, drop the query string. Both forms work, but keep the
 whole file on `rtspx://` so they stay comparable.
 
-`preset-record-ubiquiti` stream-copies video and re-encodes audio to 44.1 kHz
-AAC, which is what makes Protect's recordings play back correctly.
+`preset-record-generic-audio-copy` stream-copies both video and audio. The
+cameras already send AAC (16 kHz or 48 kHz, depending on the model), and go2rtc
+passes it on with a valid sample rate. `preset-record-ubiquiti` re-encodes that
+audio to 44.1 kHz, which cost 1.5–2% of a core per camera. Frigate's docs
+recommend it for streams pulled directly from Protect; these go through go2rtc.
+If recordings ever have missing or garbled sound, switch back to it.
+
+Video is decoded with `preset-vaapi`, which used less CPU than QSV on the
+low-res streams and handles both H.264 and H.265 (`frigate_indoor` can send
+either). `packagecam` stays on `preset-intel-qsv-h264`, which was slightly
+cheaper for its larger stream. Both decode on the Arc.
 
 Detection is limited to `person` and `car` (`objects.track`), and both raise
 alerts (`review.alerts.labels`). Other labels the bundled model supports —
