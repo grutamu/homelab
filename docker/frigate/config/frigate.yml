@@ -160,9 +160,8 @@ cameras:
 
   frigate_packagecam:
     detect:
-      width: 640
-      height: 480
-      fps: 2
+      width: 800
+      height: 600
     motion:
       # Pitch black at night: contrast stretching turned sensor noise into
       # constant motion. threshold is lowered to compensate — see readme.md.

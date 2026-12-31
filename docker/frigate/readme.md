@@ -95,7 +95,7 @@ Every camera pulls two go2rtc streams, low-res for `detect` and high-res for
 | `frigate_frontdoor` | 480×360 @ 3 fps | 1600×1200 |
 | `frigate_garage` | 640×360 @ 3 fps | 2688×1512 |
 | `frigate_indoor` | 640×360 @ 3 fps | full size |
-| `frigate_packagecam` | 640×480 @ 2 fps (scaled from 1600×1200) | 1600×1200 |
+| `frigate_packagecam` | 800×600 @ 3 fps (scaled from 1600×1200) | 1600×1200 |
 
 `packagecam` has its own `motion` settings because it is pitch black at night.
 Frigate's default `improve_contrast` stretches each frame to full range, so on a
@@ -172,6 +172,7 @@ plus 30 days of motion-only for alerts and detections.
 
 `shm_size` is 200 MB. In 0.18, Frigate reserves 50 MB for `/dev/shm/logs` and
 nginx cache plus `(w × h × 1.5 + 270480)` bytes per frame per camera (and two
-dynamic 720p slots). Downscaling `packagecam` from 1600×1200 to 640×480 keeps
-ample headroom at 200 MB. Check `docker exec frigate df -h /dev/shm` after
-adding a camera.
+dynamic 720p slots), warning below 20 frames (166 MB minimum here) and sizing
+for ~25 frames at 200 MB. Downscaling `packagecam` from 1600×1200 to 800×600
+cut its detect footprint by 4×. Check `docker exec frigate df -h /dev/shm`
+after adding a camera.
