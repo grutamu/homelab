@@ -21,6 +21,9 @@ services:
           size: 1000000000
     environment:
       CONFIG_FILE: /config-src/frigate.yml
+      # OpenCV defaults to one pthread per host vCPU (8) in every camera process,
+      # spending most of its time in futex spin/wake overhead on small detect frames.
+      OPENCV_FOR_THREADS_NUM: "1"
       # Injected from 1Password via op run (frigate/.env.tpl); Frigate
       # substitutes "{FRIGATE_*}" placeholders in config/frigate.yml at startup.
       FRIGATE_MQTT_HOST:

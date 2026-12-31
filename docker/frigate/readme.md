@@ -91,11 +91,11 @@ Every camera pulls two go2rtc streams, low-res for `detect` and high-res for
 
 | camera | detect | record |
 |---|---|---|
-| `frigate_front` | 640×360 | 2688×1512 |
-| `frigate_frontdoor` | 480×360 | 1600×1200 |
-| `frigate_garage` | 640×360 | 2688×1512 |
-| `frigate_indoor` | 640×360 | full size |
-| `frigate_packagecam` | 800×600 (scaled from 1600×1200) | 1600×1200 |
+| `frigate_front` | 640×360 @ 3 fps | 2688×1512 |
+| `frigate_frontdoor` | 480×360 @ 3 fps | 1600×1200 |
+| `frigate_garage` | 640×360 @ 3 fps | 2688×1512 |
+| `frigate_indoor` | 640×360 @ 3 fps | full size |
+| `frigate_packagecam` | 640×480 @ 2 fps (scaled from 1600×1200) | 1600×1200 |
 
 `packagecam` has its own `motion` settings because it is pitch black at night.
 Frigate's default `improve_contrast` stretches each frame to full range, so on a
@@ -110,8 +110,22 @@ equivalent of the `rtsps://…?enableSrtp` URL that the Protect UI hands out —
 drop the scheme's `s`, drop the query string. Both forms work, but keep the
 whole file on `rtspx://` so they stay comparable.
 
-`preset-record-ubiquiti` stream-copies video and re-encodes audio to 44.1 kHz
-AAC, which is what makes Protect's recordings play back correctly.
+`preset-vaapi` is used instead of `preset-intel-qsv-h264` because VA-API talks
+directly to `iHD_drv_video.so` without QSV's extra translation layer (~43% less
+FFmpeg CPU on the Arc A310) and works for both H.264 and H.265.
+
+`preset-record-generic-audio-copy` stream-copies both video and Protect's native
+AAC-LC audio (`-c copy`) instead of resampling/re-encoding to 44.1 kHz AAC
+(`preset-record-ubiquiti`), cutting recording FFmpeg CPU by ~70%. `frontdoor`
+and `packagecam` send 48 kHz AAC-LC; `front` and `garage` send 16 kHz AAC-LC.
+If 16 kHz recordings fail to play back with audio in a browser, override
+`ffmpeg.output_args.record: preset-record-ubiquiti` on `frigate_front` and
+`frigate_garage` (or switch them to `preset-record-generic` to drop audio).
+
+`OPENCV_FOR_THREADS_NUM=1` in `docker-compose.yaml` keeps each camera's OpenCV
+motion/crop pipeline single-threaded. Without it, OpenCV spawns one pthread per
+host vCPU (8) per camera and burns >2× as much CPU in futex overhead on small
+detect frames.
 
 Detection is limited to `person` and `car` (`objects.track`), and both raise
 alerts (`review.alerts.labels`). Other labels the bundled model supports —
@@ -158,7 +172,6 @@ plus 30 days of motion-only for alerts and detections.
 
 `shm_size` is 200 MB. In 0.18, Frigate reserves 50 MB for `/dev/shm/logs` and
 nginx cache plus `(w × h × 1.5 + 270480)` bytes per frame per camera (and two
-dynamic 720p slots), warning below 20 frames (166 MB minimum here) and sizing
-for ~25 frames at 200 MB. Downscaling `packagecam` from 1600×1200 to 800×600
-cut its detect footprint by 4×. Check `docker exec frigate df -h /dev/shm`
-after adding a camera.
+dynamic 720p slots). Downscaling `packagecam` from 1600×1200 to 640×480 keeps
+ample headroom at 200 MB. Check `docker exec frigate df -h /dev/shm` after
+adding a camera.
