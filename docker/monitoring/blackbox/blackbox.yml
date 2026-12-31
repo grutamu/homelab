@@ -10,17 +10,35 @@ modules:
       fail_if_ssl: false
       fail_if_not_ssl: false
 
-  http_2xx_or_redirect:
+  # Apps behind the pocket-id-auth middleware. Traefik answers these itself, so a
+  # pass proves DNS, certificate, route and login, and says NOTHING about the app
+  # behind them: it can hang and this stays green. The canary stack covers the app.
+  sso_redirect:
     prober: http
     timeout: 5s
     http:
-      valid_status_codes: [200, 301, 302, 303]
+      valid_status_codes: [302]
       valid_http_versions: ["HTTP/1.1", "HTTP/2.0"]
       method: GET
       follow_redirects: false
       preferred_ip_protocol: ip4
-      fail_if_ssl: false
-      fail_if_not_ssl: false
+      fail_if_not_ssl: true
+      fail_if_header_not_matches:
+        - header: Location
+          regexp: '^https://auth\.calzone\.zone/authorize\?'
+
+  # Asks the DNS server itself, so a cached answer cannot hide that it is down.
+  dns_internal:
+    prober: dns
+    timeout: 5s
+    dns:
+      transport_protocol: udp
+      preferred_ip_protocol: ip4
+      query_name: docker-01.calzone.zone
+      query_type: A
+      valid_rcodes: [NOERROR]
+      validate_answer_rrs:
+        fail_if_none_matches_regexp: ['192\.168\.99\.41']
 
   http_2xx_tls:
     prober: http

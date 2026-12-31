@@ -431,6 +431,14 @@ jobs:
           fi
           cd docker/ai-ops && python3 -m unittest discover -s tests -v
 
+      # Always runs: besides the canary's own tests, it checks that every web
+      # address and every stack in the repo is monitored.
+      - name: Test canary and monitoring coverage
+        run: cd docker/canary && python3 -m unittest discover -s tests -v
+
+      - name: Test adguard-sync
+        run: cd docker/adguard-sync && python3 -m unittest discover -s tests -v
+
       - name: Check if NixOS flake files changed
         id: nix-changes
         run: |

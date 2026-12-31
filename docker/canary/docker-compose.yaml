@@ -1,0 +1,43 @@
+# Uses each app the way a person would and reports whether it worked, instead of
+# whether a port answers (see readme.md). Prometheus scrapes the results, and the
+# deploy workflow compares them from before and after every deploy.
+services:
+  canary:
+    build: .
+    container_name: canary
+    restart: unless-stopped
+    mem_limit: 128m
+    # It holds API keys for other apps, so keep it boxed in. No published ports
+    # and no Traefik labels: only Prometheus needs to reach it.
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Without this, `sonarr` could resolve to sonarr.calzone.zone (musl tries the
+    # host's search domain first) and the check would test Traefik, not Sonarr.
+    dns_search: .
+    volumes:
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      SONARR_API_KEY:
+      RADARR_API_KEY:
+      RADARR_4K_API_KEY:
+      QBITTORRENT_USERNAME:
+      QBITTORRENT_PASSWORD:
+      GRAFANA_TOKEN:
+      NETBOX_TOKEN:
+      CLIPROXY_API_KEY:
+      HOMEASSISTANT_URL:
+      IMMICH_API_KEY:
+      PAPERLESS_TOKEN:
+    networks:
+      - proxy
+      # Immich's machine learning container is only reachable here.
+      - immich_immich
+
+networks:
+  proxy:
+    external: true
+  immich_immich:
+    external: true

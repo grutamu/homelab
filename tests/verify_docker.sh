@@ -70,13 +70,14 @@ https://sabnzbd.calzone.zone/
 https://qbittorrent.calzone.zone/
 https://bookrequests.calzone.zone/
 https://frigate.calzone.zone/api/version
-https://tautulli.calzone.zone/
+https://tautulli.calzone.zone/status
 https://alertmanager.calzone.zone/
 https://backrest.calzone.zone/
 https://maintainerr.calzone.zone/
 https://traefik-dashboard.calzone.zone/
 https://syncthing.calzone.zone/
 https://minio.calzone.zone/
+https://s3.calzone.zone/minio/health/live
 https://cliproxy.calzone.zone/
 "
 
@@ -291,6 +292,11 @@ t_prometheus() {
   [[ -z "$probes" ]] || { echo "failing blackbox probes: $probes" >&2; return 1; }
 }
 
+t_canary() {
+  # Uses every app for real; prints what is broken. See docker/canary/readme.md.
+  docker exec canary python -m canary verify --timeout 60 >&2
+}
+
 t_loki() {
   # {host="docker-01",job="journal"}, {host="docker-01",stack=~".+"}, {job="syslog",host="nas"}
   for sel in '%7Bhost%3D%22docker-01%22%2Cjob%3D%22journal%22%7D' \
@@ -372,6 +378,7 @@ run_test "All 10 NFS volume mounts are NFSv4.2 and healthy in node_exporter" rem
 run_test "Every Traefik route answers with a valid certificate; Plex on edge-01 answers" remote t_endpoints
 run_test "Plex server identity and Syncthing device ID match expected values" remote t_identities
 run_test "Prometheus: all targets up (except flapping gpu-host-llama/qengine), node_exporter is docker-01, no failing probes" remote t_prometheus
+run_test "Every app does its job when used (canary)" remote t_canary
 run_test "Loki receiving docker-01 journal + container logs and nas syslog" remote t_loki
 run_test "GitHub runner listening and able to fetch the repo" remote t_runner
 run_test "Tailscale SSH reaches docker-01 at $TAILSCALE_IP" \
