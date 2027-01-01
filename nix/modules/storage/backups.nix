@@ -11,6 +11,52 @@ let
   mediaPoolEnabled = mediaCfg.enable;
   mediaMountUnit = "${utils.escapeSystemdPath mediaCfg.mountPoint}.mount";
 
+  # Guard for ZFS dataset syncs: empty /mnt/{ssd,hdd}-pool mountpoint directories
+  # exist on the root filesystem, so an unimported pool (or mid-rebuild unmount)
+  # would otherwise make `rclone sync` see an empty source and wipe offsite copies.
+  mkZfsGuardScript =
+    paths:
+    ''
+      for mp in ${lib.concatMapStringsSep " " lib.escapeShellArg paths}; do
+        if ! ${pkgs.util-linux}/bin/mountpoint -q "$mp"; then
+          echo "ERROR: ZFS dataset is not mounted at $mp — aborting sync to protect offsite data" >&2
+          exit 1
+        fi
+        if [ -z "$(${pkgs.coreutils}/bin/ls -A "$mp")" ]; then
+          echo "ERROR: ZFS dataset at $mp is empty — aborting sync to protect offsite data" >&2
+          exit 1
+        fi
+      done
+    '';
+
+  ssdGuardScript = mkZfsGuardScript [
+    "/mnt/ssd-pool"
+    "/mnt/ssd-pool/apps"
+    "/mnt/ssd-pool/apps/paperless"
+    "/mnt/ssd-pool/nas-data"
+    "/mnt/ssd-pool/photos"
+  ];
+
+  hddBackupsGuardScript = mkZfsGuardScript [
+    "/mnt/hdd-pool"
+    "/mnt/hdd-pool/backups"
+    "/mnt/hdd-pool/backups/docker01"
+    "/mnt/hdd-pool/backups/proxmox"
+    "/mnt/hdd-pool/backups/veeam"
+    "/mnt/hdd-pool/backups/homeassistant"
+  ];
+
+  hddB2CoreGuardScript = mkZfsGuardScript [
+    "/mnt/hdd-pool"
+    "/mnt/hdd-pool/backups"
+    "/mnt/hdd-pool/backups/docker01"
+    "/mnt/hdd-pool/backups/proxmox"
+    "/mnt/hdd-pool/backups/veeam"
+    "/mnt/hdd-pool/backups/homeassistant"
+    "/mnt/hdd-pool/apps"
+    "/mnt/hdd-pool/apps/minio"
+  ];
+
   # Guard for any sync reading from the mergerfs media pool:
   # checks both the pool mountpoint AND every underlying data branch + sentinel
   # file read (catches a shut-down XFS returning EIO or an unmounted branch
@@ -142,6 +188,21 @@ let
     "25"
   ];
 
+  # Belt-and-suspenders deletion caps in addition to the mount guards above.
+  # Sized generously for normal churn (photo/doc cleanups, Restic prune pack
+  # rotation) while aborting runaway deletions on large trees. Small backup
+  # datasets (proxmox, veeam, homeassistant — <200 files total) rely on the
+  # ZFS mount/non-empty guards above rather than the 2000-file cap.
+  ssdMaxDeleteArgs = [
+    "--max-delete"
+    "1000"
+  ];
+
+  hddMaxDeleteArgs = [
+    "--max-delete"
+    "2000"
+  ];
+
   b2Args = [
     "--b2-chunk-size"
     "96M"
@@ -154,7 +215,8 @@ let
       schedule = "*-*-* 00:00:00";
       sourcePath = "/mnt/ssd-pool";
       destination = cfg.targets.ssdChame;
-      extraArgs = ssdIncludeArgs;
+      extraArgs = ssdIncludeArgs ++ ssdMaxDeleteArgs;
+      guardScript = ssdGuardScript;
     };
 
     # Sync ZFS backups first (unconditional) so a media-pool outage never blocks
@@ -165,6 +227,8 @@ let
       schedule = "*-*-* 02:00:00";
       sourcePath = "/mnt/hdd-pool/backups";
       destination = cfg.targets.hddChame;
+      extraArgs = hddMaxDeleteArgs;
+      guardScript = hddBackupsGuardScript;
       extraAfter = lib.optional mediaPoolEnabled mediaMountUnit;
       extraSyncs = [
         {
@@ -182,7 +246,8 @@ let
       schedule = "Sun *-*-* 01:00:00";
       sourcePath = "/mnt/ssd-pool";
       destination = cfg.targets.ssdB2;
-      extraArgs = ssdIncludeArgs ++ b2Args;
+      extraArgs = ssdIncludeArgs ++ ssdMaxDeleteArgs ++ b2Args;
+      guardScript = ssdGuardScript;
     };
 
     # Split core ZFS backups/apps (unconditional; without --delete-excluded, B2's
@@ -193,7 +258,8 @@ let
       schedule = "Sun *-*-* 03:00:00";
       sourcePath = "/mnt/hdd-pool";
       destination = cfg.targets.hddB2;
-      extraArgs = hddB2CoreIncludeArgs ++ b2Args;
+      extraArgs = hddB2CoreIncludeArgs ++ hddMaxDeleteArgs ++ b2Args;
+      guardScript = hddB2CoreGuardScript;
       extraAfter = lib.optional mediaPoolEnabled mediaMountUnit;
       extraSyncs = [
         {

@@ -6,7 +6,7 @@ docker-01 has two independent backup layers:
 
 | Layer | Tool | Schedule | Destination | Retention | Best for |
 |-------|------|----------|-------------|-----------|----------|
-| VM snapshot | Proxmox | Nightly 21:00 | `nas` (`truenas.calzone.zone`) → ChaMe S3 (daily) & Backblaze B2 (weekly) | 7 daily, 12 monthly, 1 yearly | Full VM recovery, disaster recovery |
+| VM snapshot | Proxmox | Nightly 21:00 | `nas` (`truenas.calzone.zone`) → ChaMe S3 (daily) & Backblaze B2 (weekly) | 7 daily (`keep-last=7`) | Full VM recovery, disaster recovery |
 | File-level | Backrest (Restic) | Nightly 03:00 | `nas` (`/mnt/hdd-pool/backups/docker01`) → ChaMe S3 (daily) & Backblaze B2 (weekly) | 7 daily, 4 weekly, 6 monthly | Granular file/DB restore without touching the VM |
 
 **Primary recovery path is always Proxmox.** Backrest exists for fast granular restores — recovering a single service or database without the overhead of a full VM restore.
@@ -272,6 +272,29 @@ EOF
 ```
 
 Also verify offsite replication health on `nas` (via the Grafana **nas · Backups & Maintenance** dashboard or `systemctl status rclone-sync-hdd-chame.service rclone-sync-hdd-b2.service` on `nas`) and confirm `op://docker/backrest/RESTIC_PASSWORD` is present in 1Password outside `docker-01`.
+
+---
+
+## 6. Overriding `rclone --max-delete` After a Large Cleanup
+
+The `rclone-sync-*` jobs in `nix/modules/storage/backups.nix` cap deletions per run (`1000` on `ssd-pool`, `2000` on `hdd-pool`, `25` on personal videos) in addition to ZFS mount/non-empty guards. Because the cap applies **per run**, an unattended timer deletes up to the limit and exits non-zero on each run until it catches up. ChaMe and Backblaze B2 track deletions independently, so each destination needs its own override if a large intentional cleanup (e.g., pruning >1,000 Immich files) trips the cap.
+
+Reuse the unit's generated script rather than running `rclone sync` by hand so the ZFS mount/non-empty guards stay in place (and `RCLONE_DRY_RUN=true` covers every sync inside the two-stage `hdd-*` scripts):
+
+```bash
+# On nas, after confirming why the files were deleted:
+u=rclone-sync-ssd-chame   # or rclone-sync-ssd-b2, rclone-sync-hdd-chame, rclone-sync-hdd-b2
+systemctl stop "$u.timer"
+s=$(systemctl show -p ExecStart --value "$u" | grep -oE '/nix/store/[^ ;]+' | head -1)
+
+# 1. Dry-run without the cap (note the expected deletion count):
+sed -E 's/--max-delete (1000|2000)//' "$s" | RCLONE_DRY_RUN=true bash
+
+# 2. Real run with N set just above the dry-run delete count:
+sed -E 's/--max-delete (1000|2000)/--max-delete N/' "$s" | bash
+
+systemctl start "$u.timer"
+```
 
 ---
 
