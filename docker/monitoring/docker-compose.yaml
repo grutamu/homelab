@@ -152,18 +152,25 @@ services:
     image: ghcr.io/unpoller/unpoller:v5.16.1
     container_name: unpoller
     restart: unless-stopped
-    # It only re-reads the config, every 30s; Prometheus shows if this is down.
+    # It only re-reads the config, every 30s; UnifiMetricsMissing alerts instead.
     healthcheck:
       disable: true
     mem_limit: 128m
     environment:
       GOMEMLIMIT: 96MiB
       UP_INFLUXDB_DISABLE: "true"
+      # Ask the gateway on every scrape. The image's own config keeps the last
+      # good answer instead and serves it for as long as the gateway is
+      # unreachable, so the dashboards would stay green through an outage.
+      UP_PROMETHEUS_INTERVAL: "0"
       UP_UNIFI_DEFAULT_URL: https://192.168.99.1
       UP_UNIFI_DEFAULT_USER: ${UNIFI_USERNAME}
       UP_UNIFI_DEFAULT_PASS: ${UNIFI_PASSWORD}
       # The gateway serves a self-signed certificate.
       UP_UNIFI_DEFAULT_VERIFY_SSL: "false"
+      # Reading device tags leaks memory on the gateway (unpoller/unpoller#1119),
+      # and every series would repeat once per tag.
+      UP_UNIFI_DEFAULT_SKIP_DEVICE_TAGS: "true"
     networks:
       - proxy
 

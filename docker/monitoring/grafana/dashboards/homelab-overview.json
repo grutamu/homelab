@@ -1347,7 +1347,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max(pve_memory_usage_bytes{id=~\"node/.+\"} / pve_memory_size_bytes{id=~\"node/.+\"})",
+          "expr": "max(pve_memory_usage_bytes{id=~\"node/.+\"} / (pve_memory_size_bytes{id=~\"node/.+\"} > 0))",
           "legendFormat": "__auto",
           "instant": true,
           "range": false
@@ -1432,7 +1432,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "count((pve_up{id=~\"(qemu|lxc)/.+\"} == 0) and on (id) (pve_onboot_status == 1) and on (id) pve_guest_info{template=\"0\"}) or 0 * count(pve_up{id=~\"(qemu|lxc)/.+\"})",
+          "expr": "count((pve_up{id=~\"(qemu|lxc)/.+\"} == 0) and on (id) (pve_onboot_status == 1) and on (id) pve_guest_info{template!=\"1\"}) or 0 * count(pve_up{id=~\"(qemu|lxc)/.+\"})",
           "legendFormat": "__auto",
           "instant": true,
           "range": false

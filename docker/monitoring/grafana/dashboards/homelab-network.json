@@ -1805,7 +1805,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max(unpoller_speedtest_download_mbps)",
+          "expr": "max(unpoller_device_speedtest_download > 0) or max(unpoller_speedtest_download_mbps)",
           "legendFormat": "down",
           "instant": true,
           "range": false
@@ -1816,7 +1816,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "max(unpoller_speedtest_upload_mbps)",
+          "expr": "max(unpoller_device_speedtest_upload > 0) or max(unpoller_speedtest_upload_mbps)",
           "legendFormat": "up",
           "instant": true,
           "range": false
@@ -1874,7 +1874,7 @@
       "id": 19,
       "type": "stat",
       "title": "Line delay",
-      "description": "Delay on the internet line, measured by the gateway.",
+      "description": "Delay on the internet line right now, measured by the gateway. No data while the line is down.",
       "datasource": {
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
@@ -1888,8 +1888,8 @@
           },
           "expr": "max(unpoller_device_wan_latency_seconds)",
           "legendFormat": "__auto",
-          "instant": false,
-          "range": true
+          "instant": true,
+          "range": false
         }
       ],
       "options": {
@@ -1903,7 +1903,7 @@
         "orientation": "auto",
         "textMode": "auto",
         "colorMode": "value",
-        "graphMode": "area",
+        "graphMode": "none",
         "justifyMode": "auto",
         "wideLayout": true,
         "showPercentChange": false
@@ -1918,8 +1918,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "#6e7079",
                 "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
               },
               {
                 "color": "orange",
@@ -1948,7 +1952,7 @@
       "id": 20,
       "type": "table",
       "title": "UniFi devices",
-      "description": "Up for shows Offline when UniFi cannot reach the device. Clients counts what is connected to that device directly.",
+      "description": "Up for shows Offline when UniFi cannot reach the device. Clients counts what is connected to that device directly, but for the gateway it is everyone.",
       "datasource": {
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
@@ -2349,7 +2353,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "sum(rate(unpoller_device_wan_receive_bytes_total[5m])) * 8",
+          "expr": "sum(max without (tag) (rate(unpoller_device_wan_receive_bytes_total[5m]))) * 8",
           "legendFormat": "download",
           "instant": false,
           "range": true
@@ -2360,7 +2364,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "sum(rate(unpoller_device_wan_transmit_bytes_total[5m])) * 8",
+          "expr": "sum(max without (tag) (rate(unpoller_device_wan_transmit_bytes_total[5m]))) * 8",
           "legendFormat": "upload",
           "instant": false,
           "range": true
@@ -2514,7 +2518,7 @@
       "id": 23,
       "type": "timeseries",
       "title": "Switch ports with errors",
-      "description": "Broken packets per hour, for ports that had any. Empty when no port did. Usually a bad cable or plug.",
+      "description": "Broken packets per hour, for ports that had any. Usually a bad cable or plug. Empty when no port did, and also while UniFi offline shows No data.",
       "datasource": {
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
@@ -2526,7 +2530,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "sum by (name, port_num) (increase(unpoller_device_port_receive_errors_total[1h]) + increase(unpoller_device_port_transmit_errors_total[1h])) > 0",
+          "expr": "sum by (name, port_num) (max without (tag) (increase(unpoller_device_port_receive_errors_total[1h]) + increase(unpoller_device_port_transmit_errors_total[1h]))) > 0",
           "legendFormat": "{{name}} port {{port_num}}",
           "instant": false,
           "range": true

@@ -1,0 +1,151 @@
+---
+# Unit tests for rules/exporter_alerts.yml. See backup_alerts_test.yml for why
+# they live outside rules/.
+
+evaluation_interval: 1m
+
+rule_files:
+  - ../rules/exporter_alerts.yml
+
+tests:
+  - interval: 1m
+    name: both exporters deliver, and a stopped VM or an offline device is not a missing exporter
+    input_series:
+      - series: 'up{job="pve",instance="pve-exporter:9221",host="pve-01"}'
+        values: '1x40'
+      - series: 'pve_up{job="pve",instance="pve-exporter:9221",host="pve-01",id="node/pve-01"}'
+        values: '1x40'
+      - series: 'pve_up{job="pve",instance="pve-exporter:9221",host="pve-01",id="qemu/106"}'
+        values: '0x40'
+      - series: 'up{job="unifi",instance="unpoller:9130"}'
+        values: '1x40'
+      - series: 'unpoller_site_disconnected{job="unifi",instance="unpoller:9130",subsystem="lan",status="ok",site_name="Default (default)",source="https://192.168.99.1"}'
+        values: '2x40'
+      - series: 'unpoller_site_disconnected{job="unifi",instance="unpoller:9130",subsystem="wlan",status="ok",site_name="Default (default)",source="https://192.168.99.1"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: ProxmoxMetricsMissing
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: UnifiMetricsMissing
+        exp_alerts: []
+
+  - interval: 1m
+    name: the exporter itself cannot be reached
+    input_series:
+      - series: 'up{job="pve",instance="pve-exporter:9221",host="pve-01"}'
+        values: '1x5 0x30'
+      - series: 'pve_up{job="pve",instance="pve-exporter:9221",host="pve-01",id="node/pve-01"}'
+        values: '1x5 stale'
+      - series: 'up{job="unifi",instance="unpoller:9130"}'
+        values: '1x5 0x30'
+      - series: 'unpoller_site_disconnected{job="unifi",instance="unpoller:9130",subsystem="lan",status="ok",site_name="Default (default)",source="https://192.168.99.1"}'
+        values: '0x5 stale'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: ProxmoxMetricsMissing
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: UnifiMetricsMissing
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: ProxmoxMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: pve
+              instance: pve-exporter:9221
+              host: pve-01
+            exp_annotations:
+              summary: "No metrics from Proxmox"
+              description: "pve-exporter has returned nothing about the Proxmox host for >=10m, so the dashboards and VM counts are blank. Check `docker logs pve-exporter`, then the prometheus@pve token."
+      - eval_time: 20m
+        alertname: UnifiMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: unifi
+              instance: unpoller:9130
+            exp_annotations:
+              summary: "No metrics from UniFi"
+              description: "unpoller has returned nothing about the UniFi network for >=10m, so the UniFi panels are blank. Check `docker logs unpoller`, then the unpoller admin on the gateway."
+
+  - interval: 1m
+    name: the exporter answers but has no data, as when unpoller is refused by the gateway
+    input_series:
+      - series: 'up{job="pve",instance="pve-exporter:9221",host="pve-01"}'
+        values: '1x35'
+      - series: 'pve_up{job="pve",instance="pve-exporter:9221",host="pve-01",id="node/pve-01"}'
+        values: '1x5 stale'
+      - series: 'up{job="unifi",instance="unpoller:9130"}'
+        values: '1x35'
+      - series: 'unpoller_site_disconnected{job="unifi",instance="unpoller:9130",subsystem="lan",status="ok",site_name="Default (default)",source="https://192.168.99.1"}'
+        values: '0x5 stale'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ProxmoxMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: pve
+              instance: pve-exporter:9221
+              host: pve-01
+            exp_annotations:
+              summary: "No metrics from Proxmox"
+              description: "pve-exporter has returned nothing about the Proxmox host for >=10m, so the dashboards and VM counts are blank. Check `docker logs pve-exporter`, then the prometheus@pve token."
+      - eval_time: 20m
+        alertname: UnifiMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: unifi
+              instance: unpoller:9130
+            exp_annotations:
+              summary: "No metrics from UniFi"
+              description: "unpoller has returned nothing about the UniFi network for >=10m, so the UniFi panels are blank. Check `docker logs unpoller`, then the unpoller admin on the gateway."
+
+  - interval: 1m
+    name: the login never worked, so the data was never there
+    input_series:
+      - series: 'up{job="pve",instance="pve-exporter:9221",host="pve-01"}'
+        values: '0x35'
+      - series: 'up{job="unifi",instance="unpoller:9130"}'
+        values: '1x35'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: ProxmoxMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: pve
+              instance: pve-exporter:9221
+              host: pve-01
+            exp_annotations:
+              summary: "No metrics from Proxmox"
+              description: "pve-exporter has returned nothing about the Proxmox host for >=10m, so the dashboards and VM counts are blank. Check `docker logs pve-exporter`, then the prometheus@pve token."
+      - eval_time: 15m
+        alertname: UnifiMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: unifi
+              instance: unpoller:9130
+            exp_annotations:
+              summary: "No metrics from UniFi"
+              description: "unpoller has returned nothing about the UniFi network for >=10m, so the UniFi panels are blank. Check `docker logs unpoller`, then the unpoller admin on the gateway."
+
+  - interval: 1m
+    name: a gateway restart shorter than 10 minutes stays quiet
+    input_series:
+      - series: 'up{job="unifi",instance="unpoller:9130"}'
+        values: '1x40'
+      - series: 'unpoller_site_disconnected{job="unifi",instance="unpoller:9130",subsystem="lan",status="ok",site_name="Default (default)",source="https://192.168.99.1"}'
+        values: '0x5 stale _x6 0x27'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: UnifiMetricsMissing
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: UnifiMetricsMissing
+        exp_alerts: []

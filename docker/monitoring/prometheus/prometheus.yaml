@@ -192,18 +192,19 @@ scrape_configs:
         labels:
           host: pve-01
 
-  # UniFi gateway, switches, access points and WAN. The exporter asks the
-  # gateway once a minute, so scraping more often only repeats values.
+  # UniFi gateway, switches, access points and WAN. Each scrape makes the
+  # exporter ask the gateway some 20 questions, so not too often, and with time
+  # to answer. `up` stays 1 when the gateway refuses: see exporter_alerts.yml.
   - job_name: 'unifi'
     scrape_interval: 60s
-    scrape_timeout: 20s
+    scrape_timeout: 45s
     static_configs:
       - targets: ['unpoller:9130']
     # One set of series per phone, laptop and camera: personal, and many.
     # No dashboard or alert uses them.
     metric_relabel_configs:
       - source_labels: [__name__]
-        regex: unpoller_(client|dhcp|rogueap)_.+
+        regex: unpoller_(client|dhcp|rogueap|topology_link)_.+
         action: drop
 
   # canary: uses each app the way a person would (docker/canary/readme.md).
