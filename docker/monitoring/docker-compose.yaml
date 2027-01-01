@@ -129,6 +129,53 @@ services:
     networks:
       - proxy
 
+  # Proxmox host, VMs and storage, from its API on 192.168.10.10:8006. The token
+  # belongs to prometheus@pve, which has only PVEAuditor (read-only).
+  pve-exporter:
+    image: prompve/prometheus-pve-exporter:3.12.0
+    container_name: pve-exporter
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      PVE_USER: ${PVE_USER}
+      PVE_TOKEN_NAME: ${PVE_TOKEN_NAME}
+      PVE_TOKEN_VALUE: ${PVE_TOKEN_VALUE}
+      # Proxmox serves a self-signed certificate on 8006.
+      PVE_VERIFY_SSL: "false"
+    networks:
+      - proxy
+
+  # UniFi gateway, switches, access points and WAN. Logs in with an API
+  # key made on the gateway. The gateway's address on our own VLAN, so this does
+  # not depend on the firewall rules between networks.
+  unpoller:
+    image: ghcr.io/unpoller/unpoller:v5.16.1
+    container_name: unpoller
+    restart: unless-stopped
+    # It only re-reads the config, every 30s; UnifiMetricsMissing alerts instead.
+    healthcheck:
+      disable: true
+    mem_limit: 128m
+    environment:
+      GOMEMLIMIT: 96MiB
+      UP_INFLUXDB_DISABLE: "true"
+      # Ask the gateway on every scrape. The image's own config keeps the last
+      # good answer instead and serves it for as long as the gateway is
+      # unreachable, so the dashboards would stay green through an outage.
+      UP_PROMETHEUS_INTERVAL: "0"
+      UP_UNIFI_DEFAULT_URL: https://192.168.99.1
+      UP_UNIFI_DEFAULT_API_KEY: ${UNIFI_API_KEY}
+      # With a key, unpoller also reads Wi-Fi names, firewall zones, vouchers and
+      # more from the gateway's newer API. No dashboard uses them.
+      UP_UNIFI_DEFAULT_SKIP_INTEGRATION_0: all
+      # The gateway serves a self-signed certificate.
+      UP_UNIFI_DEFAULT_VERIFY_SSL: "false"
+      # Reading device tags leaks memory on the gateway (unpoller/unpoller#1119),
+      # and every series would repeat once per tag.
+      UP_UNIFI_DEFAULT_SKIP_DEVICE_TAGS: "true"
+    networks:
+      - proxy
+
   loki:
     image: grafana/loki:3.7.11
     container_name: loki

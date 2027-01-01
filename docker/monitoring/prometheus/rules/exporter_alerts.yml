@@ -1,0 +1,25 @@
+groups:
+- name: exporter_alerts
+  rules:
+  # Without these two, a broken Proxmox or UniFi login only shows as grey tiles.
+  # Both ask "is the scrape target there, but not its data?" rather than
+  # `up == 0`. unpoller answers 200 with its own process metrics when the
+  # gateway refuses it, and UP_PROMETHEUS_REPORT_ERRORS does not change that.
+  # A failed scrape has no data either, so this covers `up == 0` too.
+  - alert: ProxmoxMetricsMissing
+    expr: up{job="pve"} unless on (job) pve_up{id=~"node/.+"}
+    for: 10m
+    labels:
+      severity: warning
+    annotations:
+      summary: "No metrics from Proxmox"
+      description: "pve-exporter has returned nothing about the Proxmox host for >=10m, so the dashboards and VM counts are blank. Check `docker logs pve-exporter`, then the prometheus@pve token."
+
+  - alert: UnifiMetricsMissing
+    expr: up{job="unifi"} unless on (job) unpoller_site_disconnected
+    for: 10m
+    labels:
+      severity: warning
+    annotations:
+      summary: "No metrics from UniFi"
+      description: "unpoller has returned nothing about the UniFi network for >=10m, so the UniFi panels are blank. Check `docker logs unpoller`, then the API key on the gateway."

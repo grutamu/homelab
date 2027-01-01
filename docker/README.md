@@ -27,6 +27,8 @@ Docker Compose configurations for the self-hosted homelab (`grutamu/homelab`). E
 | [AlertManager](https://prometheus.io/docs/alerting/latest/alertmanager/) | Alerting |
 | [cAdvisor](https://github.com/google/cadvisor) | Container resource metrics |
 | [Node Exporter](https://github.com/prometheus/node_exporter) | Host system metrics (native NixOS service on `:9100`, scraped via `host-gateway`) |
+| [Proxmox VE Exporter](https://github.com/prometheus-pve/prometheus-pve-exporter) | Proxmox host, VM and storage metrics — see [docs/runbooks/proxmox-unifi-metrics.md](../docs/runbooks/proxmox-unifi-metrics.md) |
+| [UnPoller](https://github.com/unpoller/unpoller) | UniFi gateway, switch, access point and WAN metrics |
 | [Blackbox Exporter](https://github.com/prometheus/blackbox_exporter) | Probes the way to each app: DNS, certificate, route and login. Whether the app works is the canary's job |
 | [canary](./canary/) | Uses every app for real (reads its database, storage, download clients, cameras) and checks after each deploy that nothing broke |
 | [Loki](https://grafana.com/oss/loki/) | Log aggregation — 30-day retention, queryable from Grafana |
