@@ -6,10 +6,12 @@ their numbers. Prometheus collects them for the **Homelab** Grafana dashboards.
 | Container | Asks | Login | Prometheus job |
 |---|---|---|---|
 | `pve-exporter` | `192.168.10.10:8006` | API token of `prometheus@pve`, role PVEAuditor | `pve` |
-| `unpoller` | `https://192.168.99.1` | Local UniFi admin `unpoller`, view only | `unifi` |
+| `unpoller` | `https://192.168.99.1` | API key made on the gateway | `unifi` |
 
-Both logins can only read. They are separate from the ones the MCP servers use,
-so either can be replaced without touching the other.
+They are separate from the logins the MCP servers use, so either can be replaced
+without touching the other. The Proxmox token can only read. A UniFi key may
+carry the rights of the admin who made it, so make it as a view-only admin if
+the gateway allows that. `unpoller` itself only reads.
 
 ## Set up the logins
 
@@ -19,24 +21,27 @@ while a field named in `.env.tpl` is missing from 1Password.
 1. **Proxmox.** This prints the token once:
 
    ```bash
-   ssh root@pve-01 'pveum user add prometheus@pve --comment "Grafana metrics, read only" && pveum acl modify / --users prometheus@pve --roles PVEAuditor && pveum user token add prometheus@pve exporter --privsep 1 && pveum acl modify / --tokens "prometheus@pve!exporter" --roles PVEAuditor'
+   ssh root@pve-01 'pveum user add prometheus@pve --comment "Grafana metrics, read only" && pveum acl modify / --users prometheus@pve --roles PVEAuditor && pveum user token add prometheus@pve grafana-metrics --privsep 1 && pveum acl modify / --tokens "prometheus@pve!grafana-metrics" --roles PVEAuditor'
    ```
 
    With `--privsep 1` the token can do only what both it and the user are
    allowed, so both get the role. It stays read-only if the user ever gets more.
 
-2. **UniFi.** In the gateway's admin settings, add an admin limited to local
-   access, with View Only for Network and nothing for the other apps.
+2. **UniFi.** Make an API key on the gateway itself (`https://192.168.99.1`), in
+   the Network app's Integrations settings. A Site Manager key from
+   `unifi.ui.com` is a different kind and is not for the gateway.
 
 3. **1Password.** Add these fields to the `monitoring` item in the `docker` vault:
 
    | Field | Value |
    |---|---|
    | `PVE_USER` | `prometheus@pve` |
-   | `PVE_TOKEN_NAME` | `exporter` |
+   | `PVE_TOKEN_NAME` | the token's name: `grafana-metrics` |
    | `PVE_TOKEN_VALUE` | the token from step 1 |
-   | `UNIFI_USERNAME` | the admin from step 2 |
-   | `UNIFI_PASSWORD` | its password |
+   | `UNIFI_API_KEY` | the key from step 2 |
+
+   1Password refuses to change this item while its built-in `password` field is
+   empty. Nothing uses that field, so it holds a placeholder.
 
 ## Check that it works
 

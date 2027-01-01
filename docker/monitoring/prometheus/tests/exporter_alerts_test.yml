@@ -69,7 +69,7 @@ tests:
               instance: unpoller:9130
             exp_annotations:
               summary: "No metrics from UniFi"
-              description: "unpoller has returned nothing about the UniFi network for >=10m, so the UniFi panels are blank. Check `docker logs unpoller`, then the unpoller admin on the gateway."
+              description: "unpoller has returned nothing about the UniFi network for >=10m, so the UniFi panels are blank. Check `docker logs unpoller`, then the API key on the gateway."
 
   - interval: 1m
     name: the exporter answers but has no data, as when unpoller is refused by the gateway
@@ -103,7 +103,7 @@ tests:
               instance: unpoller:9130
             exp_annotations:
               summary: "No metrics from UniFi"
-              description: "unpoller has returned nothing about the UniFi network for >=10m, so the UniFi panels are blank. Check `docker logs unpoller`, then the unpoller admin on the gateway."
+              description: "unpoller has returned nothing about the UniFi network for >=10m, so the UniFi panels are blank. Check `docker logs unpoller`, then the API key on the gateway."
 
   - interval: 1m
     name: the login never worked, so the data was never there
@@ -133,7 +133,7 @@ tests:
               instance: unpoller:9130
             exp_annotations:
               summary: "No metrics from UniFi"
-              description: "unpoller has returned nothing about the UniFi network for >=10m, so the UniFi panels are blank. Check `docker logs unpoller`, then the unpoller admin on the gateway."
+              description: "unpoller has returned nothing about the UniFi network for >=10m, so the UniFi panels are blank. Check `docker logs unpoller`, then the API key on the gateway."
 
   - interval: 1m
     name: a gateway restart shorter than 10 minutes stays quiet

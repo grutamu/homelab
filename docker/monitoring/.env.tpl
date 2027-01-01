@@ -5,6 +5,5 @@ DISCORD_WEBHOOK_URL=op://docker/monitoring/DISCORD_WEBHOOK_URL
 PVE_USER=op://docker/monitoring/PVE_USER
 PVE_TOKEN_NAME=op://docker/monitoring/PVE_TOKEN_NAME
 PVE_TOKEN_VALUE=op://docker/monitoring/PVE_TOKEN_VALUE
-# UniFi metrics: local view-only account, not the admin that unifi-mcp uses.
-UNIFI_USERNAME=op://docker/monitoring/UNIFI_USERNAME
-UNIFI_PASSWORD=op://docker/monitoring/UNIFI_PASSWORD
+# UniFi metrics: API key made on the gateway, not the admin that unifi-mcp uses.
+UNIFI_API_KEY=op://docker/monitoring/UNIFI_API_KEY

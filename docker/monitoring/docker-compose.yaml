@@ -145,9 +145,9 @@ services:
     networks:
       - proxy
 
-  # UniFi gateway, switches, access points and WAN. Logs in with a local
-  # view-only account. The gateway's address on our own VLAN, so this does not
-  # depend on the firewall rules between networks.
+  # UniFi gateway, switches, access points and WAN. Logs in with an API
+  # key made on the gateway. The gateway's address on our own VLAN, so this does
+  # not depend on the firewall rules between networks.
   unpoller:
     image: ghcr.io/unpoller/unpoller:v5.16.1
     container_name: unpoller
@@ -164,8 +164,10 @@ services:
       # unreachable, so the dashboards would stay green through an outage.
       UP_PROMETHEUS_INTERVAL: "0"
       UP_UNIFI_DEFAULT_URL: https://192.168.99.1
-      UP_UNIFI_DEFAULT_USER: ${UNIFI_USERNAME}
-      UP_UNIFI_DEFAULT_PASS: ${UNIFI_PASSWORD}
+      UP_UNIFI_DEFAULT_API_KEY: ${UNIFI_API_KEY}
+      # With a key, unpoller also reads Wi-Fi names, firewall zones, vouchers and
+      # more from the gateway's newer API. No dashboard uses them.
+      UP_UNIFI_DEFAULT_SKIP_INTEGRATION_0: all
       # The gateway serves a self-signed certificate.
       UP_UNIFI_DEFAULT_VERIFY_SSL: "false"
       # Reading device tags leaks memory on the gateway (unpoller/unpoller#1119),
