@@ -1,0 +1,2183 @@
+{
+  "uid": "homelab-storage",
+  "title": "Homelab · Storage",
+  "description": "Pools, drives, backups and free space on every machine. The nas dashboards, in the menu above, go deeper.",
+  "tags": [
+    "homelab"
+  ],
+  "schemaVersion": 42,
+  "version": 1,
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "templating": {
+    "list": []
+  },
+  "links": [
+    {
+      "title": "Homelab",
+      "type": "dashboards",
+      "tags": [
+        "homelab"
+      ],
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false,
+      "icon": "external link",
+      "tooltip": "",
+      "url": ""
+    },
+    {
+      "title": "nas",
+      "type": "dashboards",
+      "tags": [
+        "nas"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "targetBlank": false,
+      "icon": "external link",
+      "tooltip": "",
+      "url": ""
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "PBFA97CFB590B2093"
+        },
+        "enable": true,
+        "hide": false,
+        "iconColor": "purple",
+        "name": "Host restarts",
+        "expr": "label_replace(label_replace(changes(node_boot_time_seconds{job=~\"node-exporter|pikiosk|.+-node\"}[2m]) > 0, \"node\", \"$1\", \"job\", \"(.+?)(?:-node)?\"), \"node\", \"docker-01\", \"job\", \"node-exporter\")",
+        "step": "60s",
+        "titleFormat": "{{node}} restarted",
+        "textFormat": "",
+        "tagKeys": "node"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Pools",
+      "description": "State of each storage pool. hdd-pool and ssd-pool are ZFS. media is SnapRAID + mergerfs: FAULTED means not mounted, DEGRADED means a disk cannot be read or is missing.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "zfs_pool_health{job=\"nas-zfs\"}",
+          "legendFormat": "{{pool}}",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "clamp_max(2 * (1 - (count(node_filesystem_size_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}) or vector(0))) + clamp_max(count(homelab_media_disk_readable{job=\"nas-node\"} == 0) or vector(0), 1) + clamp_max((max(mergerfs_branches_expected{job=\"nas-node\"}) - max(mergerfs_branches{job=\"nas-node\"}) > 0) or vector(0), 1), 2)",
+          "legendFormat": "media",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#6e7079",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "ONLINE",
+                  "color": "green"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "DEGRADED",
+                  "color": "orange"
+                },
+                "2": {
+                  "index": 2,
+                  "text": "FAULTED",
+                  "color": "red"
+                },
+                "3": {
+                  "index": 3,
+                  "text": "OFFLINE",
+                  "color": "red"
+                },
+                "4": {
+                  "index": 4,
+                  "text": "UNAVAIL",
+                  "color": "red"
+                },
+                "5": {
+                  "index": 5,
+                  "text": "REMOVED",
+                  "color": "red"
+                },
+                "6": {
+                  "index": 6,
+                  "text": "SUSPENDED",
+                  "color": "red"
+                }
+              }
+            }
+          ],
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "links": [
+        {
+          "title": "nas · Overview",
+          "url": "/d/nas-overview?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "gridPos": {
+        "h": 5,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Drives",
+      "description": "Drives passing their own SMART self-assessment, and drives failing it.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "count(smartctl_device_smart_status == 1) or vector(0)",
+          "legendFormat": "healthy",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "count(smartctl_device_smart_status == 0) or vector(0)",
+          "legendFormat": "failing",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#6e7079",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "No data"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "failing"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#6e7079",
+                      "value": null
+                    },
+                    {
+                      "color": "green",
+                      "value": 0
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "links": [
+        {
+          "title": "nas · Disks & SMART",
+          "url": "/d/nas-disks?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 6,
+        "y": 0
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Hottest drive",
+      "description": "The SMART temperature alert starts at 55 °C.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(smartctl_device_temperature{temperature_type=\"current\"})",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#6e7079",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "orange",
+                "value": 50
+              },
+              {
+                "color": "red",
+                "value": 55
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "No data",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "links": [
+        {
+          "title": "nas · Disks & SMART",
+          "url": "/d/nas-disks?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 10,
+        "y": 0
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "NFS mounts",
+      "description": "Shares from nas used by containers on docker-01 and edge-01. A failing mount stops the app that uses it.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "count(node_filesystem_device_error{fstype=~\"nfs4?\", mountpoint=~\"/var/lib/docker/volumes/.*\", device_error!=\"permission denied\"} == 0) or vector(0)",
+          "legendFormat": "working",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "count(node_filesystem_device_error{fstype=~\"nfs4?\", mountpoint=~\"/var/lib/docker/volumes/.*\", device_error!=\"permission denied\"} == 1) or vector(0)",
+          "legendFormat": "failing",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#6e7079",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "No data"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "failing"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#6e7079",
+                      "value": null
+                    },
+                    {
+                      "color": "green",
+                      "value": 0
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 5,
+        "x": 14,
+        "y": 0
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Media not yet protected",
+      "description": "Files added, changed or removed since the last SnapRAID sync. They cannot be recovered from parity until the nightly sync has run.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "sum(snapraid_diff_files{job=\"nas-node\", change=~\"added|removed|updated\"})",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "locale",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "links": [
+        {
+          "title": "nas · Media pool",
+          "url": "/d/nas-media?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "gridPos": {
+        "h": 5,
+        "w": 5,
+        "x": 19,
+        "y": 0
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Last good backup",
+      "description": "When each backup last finished without an error. Red means overdue: none in 36 h for the app backups (Backrest, nightly), 30 h for media parity (SnapRAID) and nas-01 (daily), or 8 days for Backblaze B2 (weekly).",
+      "datasource": {
+        "type": "datasource",
+        "uid": "-- Mixed --"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "(max(max_over_time(timestamp(increase(backrest_tasks_run_total{task_type=\"backup\", status=\"success\"}[10m]) > 0)[36h:5m])) * 1000) or vector(0)",
+          "legendFormat": "Apps → nas",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "((max(snapraid_job_last_success_timestamp_seconds{job=\"nas-node\", task=\"sync\"}) > time() - 30 * 3600) * 1000) or vector(0)",
+          "legendFormat": "Media parity",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^rclone-sync-ssd-chame[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30h])) * 1000 or vector(0)",
+          "legendFormat": "SSD pool → nas-01",
+          "queryType": "instant"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^rclone-sync-hdd-chame[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [30h])) * 1000 or vector(0)",
+          "legendFormat": "HDD pool → nas-01",
+          "queryType": "instant"
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^rclone-sync-ssd-b2[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [8d])) * 1000 or vector(0)",
+          "legendFormat": "SSD pool → B2",
+          "queryType": "instant"
+        },
+        {
+          "refId": "F",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "max(max_over_time({job=\"syslog\", host=\"nas\", app=\"systemd\"} |~ `^rclone-sync-hdd-b2[.]service: Deactivated successfully` | label_format ts=`{{ __timestamp__ | unixEpoch }}` | unwrap ts [8d])) * 1000 or vector(0)",
+          "legendFormat": "HDD pool → B2",
+          "queryType": "instant"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "value_and_name",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "text": {
+          "titleSize": 14,
+          "valueSize": 18
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "dateTimeFromNow",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#6e7079",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "Overdue",
+                  "color": "red"
+                }
+              }
+            }
+          ],
+          "noValue": "No data"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Apps → nas"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Media parity"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "SSD pool → nas-01"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "D"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "HDD pool → nas-01"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "E"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "SSD pool → B2"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "F"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "HDD pool → B2"
+              }
+            ]
+          }
+        ]
+      },
+      "links": [
+        {
+          "title": "nas · Backups & Maintenance",
+          "url": "/d/nas-backups?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "gridPos": {
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 5
+      }
+    },
+    {
+      "id": 7,
+      "type": "row",
+      "title": "Space",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      }
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Every disk and pool",
+      "description": "Growth is the trend over the last 7 days. Full in is how long the free space lasts at that pace or at the pace of the last 2 days, whichever is slower, so that one large copy does not raise a false alarm. A dash means it is not filling up, or not within 2 years.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (volume) (label_join(label_replace(label_replace(1 - node_filesystem_avail_bytes{job=~\"node-exporter|pikiosk|.+-node\", fstype=~\"ext4|xfs\", mountpoint!~\"/mnt/media-disks/.*|/nix/store\"} / node_filesystem_size_bytes{job=~\"node-exporter|pikiosk|.+-node\", fstype=~\"ext4|xfs\", mountpoint!~\"/mnt/media-disks/.*|/nix/store\"}, \"node\", \"$1\", \"job\", \"(.+?)(?:-node)?\"), \"node\", \"docker-01\", \"job\", \"node-exporter\"), \"volume\", \" \", \"node\", \"mountpoint\")) or max by (volume) (label_replace(zfs_pool_allocated_bytes / zfs_pool_size_bytes, \"volume\", \"$1\", \"pool\", \"(.+)\")) or max by (volume) (label_replace((1 - node_filesystem_avail_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"} / node_filesystem_size_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}), \"volume\", \"media\", \"\", \"\"))",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (volume) (label_join(label_replace(label_replace(node_filesystem_size_bytes{job=~\"node-exporter|pikiosk|.+-node\", fstype=~\"ext4|xfs\", mountpoint!~\"/mnt/media-disks/.*|/nix/store\"}, \"node\", \"$1\", \"job\", \"(.+?)(?:-node)?\"), \"node\", \"docker-01\", \"job\", \"node-exporter\"), \"volume\", \" \", \"node\", \"mountpoint\")) or max by (volume) (label_replace(zfs_pool_size_bytes, \"volume\", \"$1\", \"pool\", \"(.+)\")) or max by (volume) (label_replace(node_filesystem_size_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}, \"volume\", \"media\", \"\", \"\"))",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (volume) (label_join(label_replace(label_replace(node_filesystem_avail_bytes{job=~\"node-exporter|pikiosk|.+-node\", fstype=~\"ext4|xfs\", mountpoint!~\"/mnt/media-disks/.*|/nix/store\"}, \"node\", \"$1\", \"job\", \"(.+?)(?:-node)?\"), \"node\", \"docker-01\", \"job\", \"node-exporter\"), \"volume\", \" \", \"node\", \"mountpoint\")) or max by (volume) (label_replace((zfs_pool_size_bytes - zfs_pool_allocated_bytes), \"volume\", \"$1\", \"pool\", \"(.+)\")) or max by (volume) (label_replace(node_filesystem_avail_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}, \"volume\", \"media\", \"\", \"\"))",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "(max by (volume) (label_join(label_replace(label_replace(-deriv(node_filesystem_avail_bytes{job=~\"node-exporter|pikiosk|.+-node\", fstype=~\"ext4|xfs\", mountpoint!~\"/mnt/media-disks/.*|/nix/store\"}[7d]), \"node\", \"$1\", \"job\", \"(.+?)(?:-node)?\"), \"node\", \"docker-01\", \"job\", \"node-exporter\"), \"volume\", \" \", \"node\", \"mountpoint\")) or max by (volume) (label_replace(deriv(zfs_pool_allocated_bytes[7d]), \"volume\", \"$1\", \"pool\", \"(.+)\")) or max by (volume) (label_replace(-deriv(node_filesystem_avail_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}[7d]), \"volume\", \"media\", \"\", \"\"))) * 86400",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "((max by (volume) (label_join(label_replace(label_replace(node_filesystem_avail_bytes{job=~\"node-exporter|pikiosk|.+-node\", fstype=~\"ext4|xfs\", mountpoint!~\"/mnt/media-disks/.*|/nix/store\"}, \"node\", \"$1\", \"job\", \"(.+?)(?:-node)?\"), \"node\", \"docker-01\", \"job\", \"node-exporter\"), \"volume\", \" \", \"node\", \"mountpoint\")) or max by (volume) (label_replace((zfs_pool_size_bytes - zfs_pool_allocated_bytes), \"volume\", \"$1\", \"pool\", \"(.+)\")) or max by (volume) (label_replace(node_filesystem_avail_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}, \"volume\", \"media\", \"\", \"\"))) / ((((max by (volume) (label_join(label_replace(label_replace(-deriv(node_filesystem_avail_bytes{job=~\"node-exporter|pikiosk|.+-node\", fstype=~\"ext4|xfs\", mountpoint!~\"/mnt/media-disks/.*|/nix/store\"}[7d]), \"node\", \"$1\", \"job\", \"(.+?)(?:-node)?\"), \"node\", \"docker-01\", \"job\", \"node-exporter\"), \"volume\", \" \", \"node\", \"mountpoint\")) or max by (volume) (label_replace(deriv(zfs_pool_allocated_bytes[7d]), \"volume\", \"$1\", \"pool\", \"(.+)\")) or max by (volume) (label_replace(-deriv(node_filesystem_avail_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}[7d]), \"volume\", \"media\", \"\", \"\"))) < (max by (volume) (label_join(label_replace(label_replace(-deriv(node_filesystem_avail_bytes{job=~\"node-exporter|pikiosk|.+-node\", fstype=~\"ext4|xfs\", mountpoint!~\"/mnt/media-disks/.*|/nix/store\"}[2d]), \"node\", \"$1\", \"job\", \"(.+?)(?:-node)?\"), \"node\", \"docker-01\", \"job\", \"node-exporter\"), \"volume\", \" \", \"node\", \"mountpoint\")) or max by (volume) (label_replace(deriv(zfs_pool_allocated_bytes[2d]), \"volume\", \"$1\", \"pool\", \"(.+)\")) or max by (volume) (label_replace(-deriv(node_filesystem_avail_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}[2d]), \"volume\", \"media\", \"\", \"\")))) or (max by (volume) (label_join(label_replace(label_replace(-deriv(node_filesystem_avail_bytes{job=~\"node-exporter|pikiosk|.+-node\", fstype=~\"ext4|xfs\", mountpoint!~\"/mnt/media-disks/.*|/nix/store\"}[2d]), \"node\", \"$1\", \"job\", \"(.+?)(?:-node)?\"), \"node\", \"docker-01\", \"job\", \"node-exporter\"), \"volume\", \" \", \"node\", \"mountpoint\")) or max by (volume) (label_replace(deriv(zfs_pool_allocated_bytes[2d]), \"volume\", \"$1\", \"pool\", \"(.+)\")) or max by (volume) (label_replace(-deriv(node_filesystem_avail_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}[2d]), \"volume\", \"media\", \"\", \"\")))) > 0)) < 63072000",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Used",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No data",
+          "custom": {
+            "align": "left",
+            "filterable": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Volume"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 185
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Used"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 1
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.8
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.9
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Size"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Free"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Growth per day"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 125
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Full in"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "special",
+                    "options": {
+                      "match": "null+nan",
+                      "result": {
+                        "text": "–",
+                        "color": "text",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 2592000
+                    },
+                    {
+                      "color": "text",
+                      "value": 7776000
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 95
+              }
+            ]
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "volume": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3,
+              "Value #D": 4,
+              "Value #E": 5
+            },
+            "renameByName": {
+              "volume": "Volume",
+              "Value #A": "Used",
+              "Value #B": "Size",
+              "Value #C": "Free",
+              "Value #D": "Growth per day",
+              "Value #E": "Full in"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "h": 15,
+        "w": 13,
+        "x": 0,
+        "y": 10
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Pool space used, last 30 days",
+      "description": "Always shows 30 days, whatever the time range above. The dashed line is where the alert starts.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "zfs_pool_allocated_bytes{job=\"nas-zfs\"} / zfs_pool_size_bytes{job=\"nas-zfs\"}",
+          "legendFormat": "{{pool}}",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "1 - node_filesystem_avail_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"} / node_filesystem_size_bytes{job=\"nas-node\", mountpoint=\"/mnt/hdd-pool/media\", fstype=\"fuse.mergerfs\"}",
+          "legendFormat": "media",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear",
+            "gradientMode": "none",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.85
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "hdd-pool"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ssd-pool"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "media"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "links": [
+        {
+          "title": "nas · ZFS & Capacity",
+          "url": "/d/nas-zfs?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "timeFrom": "30d",
+      "gridPos": {
+        "h": 15,
+        "w": 11,
+        "x": 13,
+        "y": 10
+      }
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "Activity",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 25
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Read from disk, by host",
+      "description": "Local disks, including the pool drives in nas.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "sum by (node) (label_replace(label_replace(rate(node_disk_read_bytes_total{job=~\"node-exporter|pikiosk|.+-node\", device!~\"loop.*|dm-.*|sr.*|zram.*|md.*\"}[$__rate_interval]), \"node\", \"$1\", \"job\", \"(.+?)(?:-node)?\"), \"node\", \"docker-01\", \"job\", \"node-exporter\"))",
+          "legendFormat": "{{node}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear",
+            "gradientMode": "none",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "docker-01"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "nas"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "edge-01"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "gpu-host"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d28e05"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "games"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e24d8b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "adguard"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#0aac23"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "tailscale-home"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9887ef"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "pikiosk"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#eb6263"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 0,
+        "y": 26
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Written to disk, by host",
+      "description": "Local disks, including the pool drives in nas.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "sum by (node) (label_replace(label_replace(rate(node_disk_written_bytes_total{job=~\"node-exporter|pikiosk|.+-node\", device!~\"loop.*|dm-.*|sr.*|zram.*|md.*\"}[$__rate_interval]), \"node\", \"$1\", \"job\", \"(.+?)(?:-node)?\"), \"node\", \"docker-01\", \"job\", \"node-exporter\"))",
+          "legendFormat": "{{node}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear",
+            "gradientMode": "none",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "docker-01"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "nas"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "edge-01"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "gpu-host"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d28e05"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "games"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e24d8b"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "adguard"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#0aac23"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "tailscale-home"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9887ef"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "pikiosk"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#eb6263"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 8,
+        "y": 26
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "NFS served by nas",
+      "description": "What the other machines read from and write to nas.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "rate(node_nfsd_disk_bytes_read_total{job=\"nas-node\"}[$__rate_interval])",
+          "legendFormat": "read",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "rate(node_nfsd_disk_bytes_written_total{job=\"nas-node\"}[$__rate_interval])",
+          "legendFormat": "written",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps",
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "lineInterpolation": "linear",
+            "gradientMode": "none",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "read"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "written"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "links": [
+        {
+          "title": "nas · Overview",
+          "url": "/d/nas-overview?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 16,
+        "y": 26
+      }
+    },
+    {
+      "id": 14,
+      "type": "row",
+      "title": "Drives in nas",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 35
+      }
+    },
+    {
+      "id": 15,
+      "type": "table",
+      "title": "Drives",
+      "description": "SMART data, read every minute. Bad sectors adds up reallocated, pending and uncorrectable sectors. It is empty for drives that do not report those counters.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device, model_name) (smartctl_device and on (device) smartctl_device_smart_status)",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device, pool, member) (homelab_disk_pool_info)",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (smartctl_device_smart_status)",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (smartctl_device_temperature{temperature_type=\"current\"} and on (device) smartctl_device_smart_status)",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "sum by (device) (smartctl_device_attribute{attribute_value_type=\"raw\", attribute_name=~\"Reallocated_Sector_Ct|Current_Pending_Sector|Offline_Uncorrectable|Reported_Uncorrect\"})",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "F",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (smartctl_device_power_on_seconds)",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "G",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max by (device) (smartctl_device_capacity_bytes and on (device) smartctl_device_smart_status)",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Pool",
+            "desc": false
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No data",
+          "custom": {
+            "align": "left",
+            "filterable": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SMART"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "index": 0,
+                        "text": "Failing",
+                        "color": "red"
+                      },
+                      "1": {
+                        "index": 1,
+                        "text": "Healthy",
+                        "color": "green"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#6e7079",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 0
+                    },
+                    {
+                      "color": "green",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic",
+                  "applyToRow": false
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Temperature"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "celsius"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 50
+                    },
+                    {
+                      "color": "red",
+                      "value": 55
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Bad sectors"
+            },
+            "properties": [
+              {
+                "id": "noValue",
+                "value": "–"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Powered on for"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Size"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "decbytes"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              },
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          }
+        ]
+      },
+      "links": [
+        {
+          "title": "nas · Disks & SMART",
+          "url": "/d/nas-disks?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value #A": true,
+              "Value #B": true
+            },
+            "indexByName": {
+              "pool": 0,
+              "member": 1,
+              "device": 2,
+              "model_name": 3,
+              "Value #G": 4,
+              "Value #C": 5,
+              "Value #D": 6,
+              "Value #E": 7,
+              "Value #F": 8
+            },
+            "renameByName": {
+              "pool": "Pool",
+              "member": "Member",
+              "device": "Drive",
+              "model_name": "Model",
+              "Value #G": "Size",
+              "Value #C": "SMART",
+              "Value #D": "Temperature",
+              "Value #E": "Bad sectors",
+              "Value #F": "Powered on for"
+            }
+          }
+        }
+      ],
+      "gridPos": {
+        "h": 14,
+        "w": 24,
+        "x": 0,
+        "y": 36
+      }
+    }
+  ]
+}

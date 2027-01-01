@@ -23,7 +23,7 @@ Docker Compose configurations for the self-hosted homelab (`grutamu/homelab`). E
 | Service | Description |
 |---------|-------------|
 | [Prometheus](https://prometheus.io) | Metrics collection |
-| [Grafana](https://grafana.com) | Metrics visualization |
+| [Grafana](https://grafana.com) | Metrics visualization. Start at [Homelab · Overview](https://grafana.calzone.zone/d/homelab-overview), which links to Compute, Storage, Network and Services |
 | [AlertManager](https://prometheus.io/docs/alerting/latest/alertmanager/) | Alerting |
 | [cAdvisor](https://github.com/google/cadvisor) | Container resource metrics |
 | [Node Exporter](https://github.com/prometheus/node_exporter) | Host system metrics (native NixOS service on `:9100`, scraped via `host-gateway`) |
