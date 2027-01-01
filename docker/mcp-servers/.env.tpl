@@ -36,8 +36,8 @@ ADGUARD_URL=op://docker/mcp-servers/ADGUARD_URL
 ADGUARD_USERNAME=op://docker/mcp-servers/ADGUARD_USERNAME
 ADGUARD_PASSWORD=op://docker/mcp-servers/ADGUARD_PASSWORD
 
-# Pocket ID — admin API key (Pocket ID has no scoped keys). The server runs
-# read-only, but the key itself can do anything: give it an expiry and rotate.
+# Authflair API key for pocket-id-mcp (Authflair follows the Pocket ID API). The
+# server runs read + write, so scope the key, give it an expiry and rotate.
 POCKET_ID_URL=op://docker/mcp-servers/POCKET_ID_URL
 POCKET_ID_API_KEY=op://docker/mcp-servers/POCKET_ID_API_KEY
 

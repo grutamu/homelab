@@ -28,8 +28,10 @@ services:
       database:
         condition: service_healthy
     restart: always
+    # Monitored externally by Prometheus Blackbox + CriticalContainerDown;
+    # disabling avoids spawning Node's immich-healthcheck every 30s.
     healthcheck:
-      disable: false
+      disable: true
     networks:
       - proxy
       - immich
@@ -60,8 +62,11 @@ services:
       DB_DATABASE_NAME: immich
       MACHINE_LEARNING_MODEL_TTL: "120"
     restart: always
+    mem_limit: 4g
+    # Nothing depends_on ML; the image's 30s `python3 healthcheck.py` spawns a
+    # full Python interpreter continuously (~3.6% CPU at complete idle).
     healthcheck:
-      disable: false
+      disable: true
     networks:
       - immich
 
@@ -69,8 +74,14 @@ services:
     container_name: immich_redis
     image: docker.io/valkey/valkey:9.2.2
     healthcheck:
-      test: redis-cli ping || exit 1
+      test: ["CMD-SHELL", "redis-cli ping || exit 1"]
+      interval: 5m
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 5s
     restart: always
+    mem_limit: 256m
     networks:
       - immich
 
@@ -89,6 +100,7 @@ services:
     healthcheck:
       disable: false
     restart: always
+    mem_limit: 2g
     networks:
       - immich
 

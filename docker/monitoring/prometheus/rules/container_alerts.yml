@@ -2,13 +2,25 @@ groups:
 - name: container_alerts
   rules:
   - alert: ContainerRestarting
-    expr: increase(container_restart_count{name!=""}[15m]) > 0
+    # cAdvisor has no restart metric. It reports Docker's RestartCount as a label
+    # (see the cadvisor job in prometheus.yaml), so count the values that are new
+    # in the last 15 minutes. The label is absent until the first restart.
+    # Only restart-policy restarts count: deploys, `docker restart` and reboots
+    # reset it. A container that dies within seconds is not seen every time, so
+    # the number is a minimum. (container_start_time_seconds is no use as a
+    # value: it is when the container was created and does not move on restart.)
+    expr: |
+      count by (name) (
+        last_over_time(container_start_time_seconds{name!="", restart_count!=""}[15m])
+        unless
+        last_over_time(container_start_time_seconds{name!="", restart_count!=""}[15m] offset 15m)
+      )
     for: 0m
     labels:
       severity: warning
     annotations:
       summary: "Container restarting ({{ $labels.name }})"
-      description: "Container {{ $labels.name }} has restarted {{ $value | humanize }} time(s) in the last 15 minutes"
+      description: "Container {{ $labels.name }} has crashed or exited and been restarted at least {{ $value | humanize }} time(s) in the last 15 minutes"
 
   - alert: CriticalContainerDown
     # Compose recreates a container as "<12-hex-id>_<name>" before renaming it, and
@@ -35,10 +47,13 @@ groups:
       description: "Container {{ $labels.name }} has stopped and is no longer visible to cAdvisor"
       
   - alert: ContainerHighMemoryUsage
-    # Use working_set_bytes (excludes reclaimable inactive page cache, which Linux
-    # fills toward 100% of mem_limit for disk-backed workloads like Prometheus/Loki)
-    # and >85% so Go services with GOMEMLIMIT at ~75% of mem_limit don't false-alert.
-    expr: (container_memory_working_set_bytes{name!=""} / container_spec_memory_limit_bytes{name!=""} * 100) > 85 and container_spec_memory_limit_bytes{name!=""} > 0
+    # Working set minus active file cache. working_set_bytes only leaves out the
+    # *inactive* page cache, but the kernel reclaims active file pages under
+    # pressure too, so a burst of file reads is not a step towards an OOM kill.
+    # >85% so Go services with GOMEMLIMIT at ~75% of mem_limit don't false-alert.
+    #
+    # `limit > 0` skips containers without a limit.
+    expr: (container_memory_working_set_bytes{name!=""} - container_memory_total_active_file_bytes{name!=""}) / (container_spec_memory_limit_bytes{name!=""} > 0) * 100 > 85
     for: 5m
     labels:
       severity: warning

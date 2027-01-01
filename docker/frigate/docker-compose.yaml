@@ -5,6 +5,10 @@ services:
     # Pinned, not `:stable` — bump this and config/frigate.yml's `version:` together.
     # See readme.md.
     image: ghcr.io/blakeblackshear/frigate:0.18.4
+    # Monitored externally by Prometheus Blackbox (frigate.calzone.zone/api/version);
+    # disabling stops the image's 15s curl execs (5,760/day).
+    healthcheck:
+      disable: true
     shm_size: "200mb"
     devices:
       # OpenVINO on the Arc A310; no Coral.
@@ -21,11 +25,23 @@ services:
           size: 1000000000
     environment:
       CONFIG_FILE: /config-src/frigate.yml
+      # OpenCV defaults to one pthread per host vCPU in every camera process,
+      # spending most of its time in futex spin/wake overhead on small detect frames.
+      OPENCV_FOR_THREADS_NUM: "1"
       # Injected from 1Password via op run (frigate/.env.tpl); Frigate
       # substitutes "{FRIGATE_*}" placeholders in config/frigate.yml at startup.
       FRIGATE_MQTT_HOST:
       FRIGATE_MQTT_USER:
       FRIGATE_MQTT_PASSWORD:
+      FRIGATE_STREAM_FRONT_HQ:
+      FRIGATE_STREAM_FRONT_LQ:
+      FRIGATE_STREAM_FRONTDOOR_HQ:
+      FRIGATE_STREAM_FRONTDOOR_LQ:
+      FRIGATE_STREAM_GARAGE_HQ:
+      FRIGATE_STREAM_GARAGE_LQ:
+      FRIGATE_STREAM_PACKAGECAM:
+      FRIGATE_STREAM_INDOOR_HQ:
+      FRIGATE_STREAM_INDOOR_LQ:
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.frigate.rule=Host(`frigate.calzone.zone`)"

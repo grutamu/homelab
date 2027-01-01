@@ -7,5 +7,6 @@
     ./engine.nix
     ./gpu.nix
     ./deploy.nix
+    ./authflair-key.nix
   ];
 }

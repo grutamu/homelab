@@ -69,7 +69,7 @@ services:
   proxmox-ro-mcp:
     <<: *common
     container_name: proxmox-ro-mcp
-    image: ghcr.io/im-xiangda-li/proxmoxmcp-plus:v0.8.3
+    image: ghcr.io/im-xiangda-li/proxmoxmcp-plus:v0.8.4
     mem_limit: 384m
     environment:
       PROXMOX_MCP_MODE: mcp-http
@@ -99,7 +99,7 @@ services:
   ha-mcp:
     <<: *common
     container_name: ha-mcp
-    image: ghcr.io/homeassistant-ai/ha-mcp:9.5.0
+    image: ghcr.io/homeassistant-ai/ha-mcp:10.0.1
     mem_limit: 512m
     command: ["ha-mcp-web"]
     environment:
@@ -119,7 +119,7 @@ services:
   unifi-mcp:
     <<: *common
     container_name: unifi-mcp
-    image: ghcr.io/sirkirby/unifi-network-mcp:0.62.1
+    image: ghcr.io/sirkirby/unifi-network-mcp:0.64.2
     mem_limit: 384m
     environment:
       UNIFI_MCP_HTTP_ENABLED: "true"
@@ -131,6 +131,9 @@ services:
       # Register every tool up front. The default (lazy) exposes only
       # meta-tools, which defeats the portal's per-tool toggles.
       UNIFI_TOOL_REGISTRATION_MODE: eager
+      # Disable the 24/7 UDM Pro WebSocket ring buffer (~1.2% idle CPU);
+      # on-demand unifi_list_events and all other tools continue working.
+      UNIFI_NETWORK_WEBSOCKET_ENABLED: "false"
       # Dedicated local UniFi admin without MFA — not Ubiquiti SSO.
       UNIFI_HOST: ${UNIFI_HOST}
       UNIFI_USERNAME: ${UNIFI_USERNAME}
@@ -164,6 +167,7 @@ services:
   pocket-id-mcp:
     <<: *common
     container_name: pocket-id-mcp
+    # Manages Authflair (auth.calzone.zone), which follows the Pocket ID API.
     # Maintained fork of vplme/pocket-id-mcp with Pocket ID v3 (/api/admin/*)
     # support, HTTP_AUTH=token, and security hardening. Published to GHCR so
     # Renovate tracks releases like the other MCP servers.
@@ -177,8 +181,8 @@ services:
       POCKET_ID_MCP_HTTP_BIND: 172.30.100.16:8756
       POCKET_ID_MCP_HTTP_AUTH: token
       POCKET_ID_MCP_HTTP_TOKEN: ${POCKET_ID_MCP_HTTP_TOKEN}
-      # Read + write (opened 2026-10-03 to manage Pocket ID from the portal,
-      # e.g. the Cloudflare Access OIDC client). Pocket ID is the SSO for
+      # Read + write (opened 2026-10-03 to manage SSO from the portal,
+      # e.g. the Cloudflare Access OIDC client). Authflair is the SSO for
       # everything behind pocket-id-auth@file: anyone through the portal can
       # now create users, OIDC clients and group memberships. Set "true" to go
       # back to the 38 read tools. ALLOW_DANGEROUS (user/passkey deletion,

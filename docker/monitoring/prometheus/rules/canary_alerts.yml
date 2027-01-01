@@ -1,0 +1,39 @@
+groups:
+- name: canary_alerts
+  rules:
+  - alert: ServiceBroken
+    # The app was asked to do its job and could not, even if its container runs
+    # and its web address answers. Failing checks repeat every 2 minutes, so 6
+    # minutes means several failures in a row, and leaves room for a deploy.
+    expr: canary_check_success == 0
+    for: 6m
+    labels:
+      severity: warning
+    annotations:
+      summary: "{{ $labels.service }} is not working ({{ $labels.check }})"
+      # The reason is a label of a second metric. As a label of this one, a
+      # changing reason would look like a new alert each time.
+      description: >-
+        {{ $labels.service }}
+        {{ with printf "canary_check_failure_info{service=%q,check=%q}" $labels.service $labels.check | query }}{{ . | first | label "reason" }}{{ else }}failed its check{{ end }}.
+        Container {{ $labels.name }}, stack {{ $labels.stack }}.
+
+  # Without these two, a dead canary looks exactly like everything being fine.
+  - alert: CanaryDown
+    expr: absent(up{job="canary"} == 1)
+    for: 10m
+    labels:
+      severity: warning
+    annotations:
+      summary: "App checks are not running"
+      description: "Prometheus cannot reach the canary container, so nothing is testing whether the apps work."
+
+  - alert: CanaryStale
+    # The slowest checks run every 30 minutes.
+    expr: time() - canary_check_last_run_timestamp_seconds > 5400
+    for: 10m
+    labels:
+      severity: warning
+    annotations:
+      summary: "App check stopped running ({{ $labels.service }}, {{ $labels.check }})"
+      description: "Last ran {{ $value | humanizeDuration }} ago, so its result is out of date."

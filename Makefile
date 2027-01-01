@@ -1,8 +1,8 @@
 .PHONY: help tofu-init tofu-fmt tofu-validate tofu-plan \
-	deploy-nas deploy-docker-01 deploy-tailscale-home deploy-adguard deploy-games deploy-gpu-host deploy-pikiosk deploy-guides \
-	eval eval-nas eval-docker-01 eval-tailscale-home eval-adguard eval-games eval-gpu-host eval-pikiosk \
-	test-nas test-docker-01 test-tailscale-home test-adguard test-games test-gpu-host test-pikiosk \
-	sops-edit-nas sops-edit-docker-01 sops-edit-tailscale-home sops-edit-adguard sops-edit-games sops-edit-gpu-host sops-edit-pikiosk sops-edit-tofu
+	deploy-nas deploy-docker-01 deploy-tailscale-home deploy-adguard deploy-games deploy-edge-01 deploy-gpu-host deploy-pikiosk deploy-guides \
+	eval eval-nas eval-docker-01 eval-tailscale-home eval-adguard eval-games eval-edge-01 eval-gpu-host eval-pikiosk \
+	test-nas test-docker-01 test-tailscale-home test-adguard test-games test-edge-01 test-gpu-host test-pikiosk \
+	sops-edit-nas sops-edit-docker-01 sops-edit-tailscale-home sops-edit-adguard sops-edit-games sops-edit-edge-01 sops-edit-gpu-host sops-edit-pikiosk sops-edit-tofu
 
 SOPS_AGE_KEY_FILE ?= $(HOME)/.config/sops/age/keys.txt
 SSH_FLAGS ?=
@@ -14,12 +14,13 @@ DOCKER_01_IP ?= 192.168.99.41
 TAILSCALE_HOME_IP ?= 192.168.99.20
 ADGUARD_IP ?= 192.168.99.5
 GAMES_IP ?= 192.168.99.30
+EDGE_01_IP ?= 192.168.30.10
 # Tailscale: the LAN address is DHCP on 192.168.1.0/24, the Tailscale one is pinned.
 GPU_HOST_IP ?= 100.123.167.70
 PIKIOSK_IP ?= 100.86.212.93
 EVAL_HOST ?= root@$(NAS_IP)
 
-HOSTS = nas docker-01 tailscale-home adguard games gpu-host pikiosk
+HOSTS = nas docker-01 tailscale-home adguard games edge-01 gpu-host pikiosk
 
 help:
 	@echo "Homelab IaC targets:"
@@ -32,16 +33,18 @@ help:
 	@echo "  make deploy-tailscale-home   Sync flake and switch NixOS on tailscale-home ($(TAILSCALE_HOME_IP))"
 	@echo "  make deploy-adguard          Sync flake and switch NixOS on adguard ($(ADGUARD_IP))"
 	@echo "  make deploy-games            Sync flake and switch NixOS on games ($(GAMES_IP))"
+	@echo "  make deploy-edge-01          Sync flake and switch NixOS on edge-01 ($(EDGE_01_IP))"
 	@echo "  make deploy-gpu-host         Sync flake and switch NixOS on gpu-host ($(GPU_HOST_IP))"
 	@echo "  make deploy-pikiosk          Build on gpu-host and switch NixOS on pikiosk ($(PIKIOSK_IP))"
 	@echo "  make deploy-guides           Deploy static friend guides to https://guide.calzone.zone"
 	@echo "  make eval                    Evaluate all NixOS host configs on $(EVAL_HOST)"
-	@echo "  make eval-<host>             Evaluate a single host config (nas|docker-01|tailscale-home|adguard|games|gpu-host|pikiosk)"
+	@echo "  make eval-<host>             Evaluate a single host config (nas|docker-01|tailscale-home|adguard|games|edge-01|gpu-host|pikiosk)"
 	@echo "  make test-nas                Verify production nas ($(NAS_IP))"
 	@echo "  make test-docker-01          Verify production docker-01 ($(DOCKER_01_IP))"
 	@echo "  make test-tailscale-home     Verify production tailscale-home ($(TAILSCALE_HOME_IP))"
 	@echo "  make test-adguard            Verify production adguard ($(ADGUARD_IP))"
 	@echo "  make test-games              Verify production games ($(GAMES_IP))"
+	@echo "  make test-edge-01            Verify production edge-01 and its isolation ($(EDGE_01_IP))"
 	@echo "  make test-gpu-host           Verify production gpu-host ($(GPU_HOST_IP))"
 	@echo "  make test-pikiosk            Verify production pikiosk ($(PIKIOSK_IP))"
 	@echo "  make sops-edit-nas           Edit encrypted secrets for nas"
@@ -49,6 +52,7 @@ help:
 	@echo "  make sops-edit-tailscale-home Edit encrypted secrets for tailscale-home"
 	@echo "  make sops-edit-adguard       Edit encrypted secrets for adguard"
 	@echo "  make sops-edit-games         Edit encrypted secrets for games"
+	@echo "  make sops-edit-edge-01       Edit encrypted secrets for edge-01"
 	@echo "  make sops-edit-gpu-host      Edit encrypted secrets for gpu-host"
 	@echo "  make sops-edit-pikiosk       Edit encrypted secrets for pikiosk"
 	@echo "  make sops-edit-tofu          Edit encrypted OpenTofu / Proxmox API secrets"
@@ -85,6 +89,10 @@ deploy-games:
 	$(RSYNC_FLAKE) root@$(GAMES_IP):/etc/nixos-flake/
 	ssh $(SSH_FLAGS) root@$(GAMES_IP) 'nixos-rebuild switch --flake /etc/nixos-flake#games'
 
+deploy-edge-01:
+	$(RSYNC_FLAKE) root@$(EDGE_01_IP):/etc/nixos-flake/
+	ssh $(SSH_FLAGS) root@$(EDGE_01_IP) 'nixos-rebuild switch --flake /etc/nixos-flake#edge-01'
+
 deploy-gpu-host:
 	$(RSYNC_FLAKE) root@$(GPU_HOST_IP):/etc/nixos-flake/
 	ssh $(SSH_FLAGS) root@$(GPU_HOST_IP) 'nixos-rebuild switch --flake /etc/nixos-flake#gpu-host'
@@ -115,7 +123,7 @@ eval:
 	$(RSYNC_FLAKE) $(EVAL_HOST):/tmp/homelab-eval/
 	ssh $(SSH_FLAGS) $(EVAL_HOST) 'set -euo pipefail; trap "rm -rf /tmp/homelab-eval" EXIT; cd /tmp/homelab-eval; for o in $(HOSTS); do printf "%s " "$$o"; nix eval --raw ".#nixosConfigurations.$$o.config.system.build.toplevel.drvPath"; echo; done'
 
-eval-nas eval-docker-01 eval-tailscale-home eval-adguard eval-games eval-gpu-host eval-pikiosk:
+eval-nas eval-docker-01 eval-tailscale-home eval-adguard eval-games eval-edge-01 eval-gpu-host eval-pikiosk:
 	ssh $(SSH_FLAGS) $(EVAL_HOST) 'rm -rf /tmp/homelab-eval-$(@:eval-%=%) && mkdir -p /tmp/homelab-eval-$(@:eval-%=%)'
 	$(RSYNC_FLAKE) $(EVAL_HOST):/tmp/homelab-eval-$(@:eval-%=%)/
 	ssh $(SSH_FLAGS) $(EVAL_HOST) 'set -euo pipefail; trap "rm -rf /tmp/homelab-eval-$(@:eval-%=%)" EXIT; cd /tmp/homelab-eval-$(@:eval-%=%); printf "%s " "$(@:eval-%=%)"; nix eval --raw ".#nixosConfigurations.$(@:eval-%=%).config.system.build.toplevel.drvPath"; echo'
@@ -134,6 +142,9 @@ test-adguard:
 
 test-games:
 	GAMES_IP=$(GAMES_IP) ./tests/verify_games.sh
+
+test-edge-01:
+	EDGE_01_IP=$(EDGE_01_IP) ./tests/verify_edge_01.sh
 
 test-gpu-host:
 	GPU_HOST_IP=$(GPU_HOST_IP) ./tests/verify_gpu_host.sh
@@ -155,6 +166,9 @@ sops-edit-adguard:
 
 sops-edit-games:
 	SOPS_AGE_KEY_FILE="$(SOPS_AGE_KEY_FILE)" sops secrets/games.yaml
+
+sops-edit-edge-01:
+	SOPS_AGE_KEY_FILE="$(SOPS_AGE_KEY_FILE)" sops secrets/edge-01.yaml
 
 sops-edit-gpu-host:
 	SOPS_AGE_KEY_FILE="$(SOPS_AGE_KEY_FILE)" sops secrets/gpu-host.yaml

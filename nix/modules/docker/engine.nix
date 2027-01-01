@@ -25,7 +25,7 @@ in
       description = ''
         Host TCP ports that containers on Docker bridge networks may reach
         (e.g. Prometheus scraping the native node_exporter via `host-gateway`,
-        or same-bridge hairpin to published ports like 80/443/32400, where
+        or same-bridge hairpin to published ports like 80/443, where
         Docker's PREROUTING DNAT skips traffic arriving on the container's own
         bridge and delivers it to `docker-proxy` via the host INPUT chain).
       '';
@@ -76,6 +76,17 @@ in
     };
 
     systemd.services.docker = {
+      # dockerd starts its own containerd only if nothing exists at the standard
+      # path, and a dangling symlink counts as something: it then waits for a
+      # containerd that never comes, and no container starts. Older versions of
+      # this module left such a symlink. Tools that need the socket should be
+      # pointed at /run/docker/containerd/containerd.sock instead.
+      preStart = ''
+        if [ -L /run/containerd/containerd.sock ]; then
+          rm -f /run/containerd/containerd.sock
+        fi
+      '';
+
       # Containers with NFS volumes mount them as they start. Upstream's unit
       # waits for network-online; the NixOS one only orders after network.target,
       # which would let restart-policy containers race the static address.
@@ -90,24 +101,17 @@ in
 
     systemd.services.docker-prune.unitConfig.OnFailure = "homelab-notify-failure@%n.service";
 
-    # NixOS's virtualisation.docker starts a dockerd-managed containerd at
-    # /run/docker/containerd/containerd.sock instead of running containerd.service
-    # on /run/containerd/containerd.sock. Tools like cAdvisor (>= 0.55) dial the
-    # standard path by default. Creating a relative symlink at early boot (via
-    # systemd-tmpfiles-setup.service, before docker.service) works on the host
-    # and inside containers bind-mounting /var/run or /:/rootfs, and resolves
-    # once dockerd brings up its managed containerd before starting containers.
-    systemd.tmpfiles.rules = lib.mkIf (!config.virtualisation.containerd.enable) [
-      "d /run/containerd 0700 root root -"
-      "L+ /run/containerd/containerd.sock - - - - ../docker/containerd/containerd.sock"
-    ];
-
     # NFSv4.2 client for the Docker `local`-driver NFS volumes (nconnect=4).
     boot.supportedFilesystems = [ "nfs" ];
 
     boot.kernel.sysctl = {
       # Ubuntu 24.04 default; mmap-heavy databases expect it.
       "vm.max_map_count" = 1048576;
+      # Keep anonymous app pages in RAM rather than swapping aggressively into
+      # zram/swapfile while file cache sits reclaimable.
+      "vm.swappiness" = 10;
+      # Reclaim dentry/inode caches slightly ahead of page cache on container hosts.
+      "vm.vfs_cache_pressure" = 150;
       # The default of 128 instances is easy to exhaust with ~60 containers.
       "fs.inotify.max_user_instances" = 1024;
       # Syncthing, Plex and the *arr library watchers.

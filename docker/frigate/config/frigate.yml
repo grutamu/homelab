@@ -26,9 +26,12 @@ model:
 
 detect:
   enabled: true # must be explicit — see readme.md
+  fps: 3
 
 ffmpeg:
-  hwaccel_args: preset-intel-qsv-h264
+  hwaccel_args: preset-vaapi
+  output_args:
+    record: preset-record-generic-audio-copy
 
 birdseye:
   enabled: false
@@ -63,17 +66,27 @@ review:
       - person
 
 go2rtc:
+  # Anyone with a stream code can watch the camera, so the codes come from
+  # 1Password. See "Stream links" in readme.md.
   streams:
-    frigate_front_hq: rtspx://192.168.1.1:7441/Iu7PTWnVramD4hyn
-    frigate_front_lq: rtspx://192.168.1.1:7441/wJUTOiaAWvzFj0CX
-    frigate_frontdoor_hq: rtspx://192.168.1.1:7441/aW5kuiYd6041kfpv
-    frigate_frontdoor_lq: rtspx://192.168.1.1:7441/wGHaudajQAV9316J
-    frigate_garage_hq: rtspx://192.168.1.1:7441/xnexsGcsDCI8PxZY
-    frigate_garage_lq: rtspx://192.168.1.1:7441/aDWsDvkL16CmQpiB
-    frigate_packagecam: rtspx://192.168.1.1:7441/mpgv0uUu622nxXTQ
+    frigate_front_hq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_FRONT_HQ}"
+    frigate_front_lq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_FRONT_LQ}"
+    frigate_frontdoor_hq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_FRONTDOOR_HQ}"
+    frigate_frontdoor_lq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_FRONTDOOR_LQ}"
+    frigate_garage_hq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_GARAGE_HQ}"
+    frigate_garage_lq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_GARAGE_LQ}"
+    frigate_indoor_hq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_INDOOR_HQ}"
+    frigate_indoor_lq: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_INDOOR_LQ}"
+    frigate_packagecam: "rtspx://192.168.1.1:7441/{FRIGATE_STREAM_PACKAGECAM}"
 
+# `live` names the go2rtc streams for the live view, best first. Without it the
+# live view falls back to a blurry player made from the small detect stream.
 cameras:
   frigate_front:
+    live:
+      streams:
+        High quality: frigate_front_hq
+        Low quality: frigate_front_lq
     ffmpeg:
       inputs:
         - path: rtsp://localhost:8554/frigate_front_lq
@@ -84,14 +97,16 @@ cameras:
           input_args: preset-rtsp-restream
           roles:
             - record
-      output_args:
-        record: preset-record-ubiquiti
     zones:
       driveway:
         coordinates: 0.136,0.285,0.433,0.163,0.671,0.354,0.977,0.659,0.86,1,0.221,0.997,0.161,0.676
         loitering_time: 0
 
   frigate_frontdoor:
+    live:
+      streams:
+        High quality: frigate_frontdoor_hq
+        Low quality: frigate_frontdoor_lq
     ffmpeg:
       inputs:
         - path: rtsp://localhost:8554/frigate_frontdoor_lq
@@ -102,10 +117,12 @@ cameras:
           input_args: preset-rtsp-restream
           roles:
             - record
-      output_args:
-        record: preset-record-ubiquiti
 
   frigate_garage:
+    live:
+      streams:
+        High quality: frigate_garage_hq
+        Low quality: frigate_garage_lq
     ffmpeg:
       inputs:
         - path: rtsp://localhost:8554/frigate_garage_lq
@@ -116,19 +133,44 @@ cameras:
           input_args: preset-rtsp-restream
           roles:
             - record
-      output_args:
-        record: preset-record-ubiquiti
 
+  # Off while the camera is offline: Frigate retried it about every 11 seconds
+  # and filled the logs. To turn it back on, remove `enabled: false`.
+  # Size set here because Frigate cannot measure a stream that is offline when it
+  # starts.
+  frigate_indoor:
+    enabled: false
+    live:
+      streams:
+        High quality: frigate_indoor_hq
+        Low quality: frigate_indoor_lq
+    detect:
+      width: 640
+      height: 360
+    ffmpeg:
+      inputs:
+        - path: rtsp://localhost:8554/frigate_indoor_lq
+          input_args: preset-rtsp-restream
+          roles:
+            - detect
+        - path: rtsp://localhost:8554/frigate_indoor_hq
+          input_args: preset-rtsp-restream
+          roles:
+            - record
+
+  # Record-only: Apple Home handles package alerts. Detection and motion are
+  # disabled to cut OpenVINO/OpenCV load while keeping continuous 1600x1200
+  # stream-copied recording and go2rtc live view. Frigate still attaches an
+  # internal detect pipe for thumbnails, so keep it small and at 1 fps to
+  # minimize VA-API decode and /dev/shm usage — see readme.md.
   frigate_packagecam:
     detect:
-      width: 800
-      height: 600
-      fps: 5
+      enabled: false
+      width: 640
+      height: 480
+      fps: 1
     motion:
-      # Pitch black at night: contrast stretching turned sensor noise into
-      # constant motion. threshold is lowered to compensate — see readme.md.
-      improve_contrast: false
-      threshold: 12
+      enabled: false
     ffmpeg:
       inputs:
         - path: rtsp://localhost:8554/frigate_packagecam
@@ -136,7 +178,5 @@ cameras:
           roles:
             - record
             - detect
-      output_args:
-        record: preset-record-ubiquiti
 
 version: 0.18-0 # must match the image tag — see readme.md

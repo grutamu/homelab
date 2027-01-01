@@ -5,7 +5,7 @@ data that docker-01 already collects. One container, three jobs:
 
 | Job | When | Reads | Posts |
 |-----|------|-------|-------|
-| **Alert triage** | every firing alert (Alertmanager webhook) | the alert, its PromQL trend, Loki lines from the matching container/host | a follow-up Discord embed: verdict, likely cause, verified log evidence, next steps |
+| **Alert triage** | every firing `critical`/`warning` alert (Alertmanager webhook) | the alert, its value over the last 2h, related metrics, Loki lines from the matching container/host | a follow-up Discord embed: verdict, likely cause, verified log or metric evidence, next steps |
 | **Log digest** | daily 07:00 | 24h of error-ish lines from every Loki stream | ranked list of *new* and *spiked* error signatures |
 | **Network digest** | daily 07:10 | 24h AdGuard query log, UniFi client list | new devices, query/NXDOMAIN/blocked spikes, new domains per client |
 
@@ -37,11 +37,28 @@ summarising, weaker at finding a needle in 50k raw lines. So:
 - **Network digest.** Every anomaly is a fixed statistical rule (see
   `aiops/dns_digest.py`). The model is told most items are benign CDN /
   telemetry / IoT noise and must cite the specific detail behind any
-  "investigate" rating.
-- **Alert triage.** Every "evidence" quote the model returns is checked
-  against the log lines it was given; quotes that aren't there are removed and
-  counted in a "Guardrails" field, and if none survive, confidence is forced
-  to low.
+  "investigate" rating. It sees full hostnames, the AdGuard rule that blocked
+  them and what else the client was doing. Averages cover only the days a
+  client was seen. A client allowlist suggestion is dropped if it matches a
+  client the digest didn't judge benign.
+- **Alert triage.** Memory, CPU and disk alerts rarely have a log line that
+  explains them, so `aiops/metrics.py` adds the metrics someone would look up
+  next, chosen by the metric in the alert's expression (container memory: process
+  memory, file cache, limit, OOM kills). To cover a new kind of alert, add a
+  set to `RELATED` there. The trend is the alert's expression without its
+  threshold and guard clauses, so it shows the quiet points too. For an alert
+  raised by a Loki rule, triage also reads the exact lines the rule counted.
+  Other log lines are only fetched if they contain an error-like word, except
+  that a container with fewer than 20 of those also gets its last 30 lines.
+- **Alert triage guardrails.** Every "evidence" quote the model returns is
+  checked against the log and metric lines it was given; quotes that aren't
+  there are removed and counted in a "Guardrails" field, and if none survive,
+  confidence is forced to low.
+- **Thinking.** Alert triage lets the model think (`xhigh`), which takes about
+  5-20 seconds. QEngine turns thinking off for any request that sets
+  `response_format: json_object`, even if it also sets an effort, so triage
+  relies on the prompt for JSON and retries in JSON mode if the reply can't be
+  parsed. The digests still use JSON mode, so they run without thinking.
 
 Logs, hostnames, DNS names and alert annotations are wrapped as untrusted data
 in every prompt (prompt-injection framing as in the Renovate reviewer).
@@ -68,13 +85,35 @@ at 3 alerts per notification group and 20 per hour.
   digest.
 - Environment (compose): `AI_OPS_LOG_DIGEST_AT` / `AI_OPS_DNS_DIGEST_AT`
   (`HH:MM` local, or `off`), `LLM_MODEL` to pin a model instead of taking the
-  first one in `/v1/models`, `AI_OPS_ENRICH_MAX_PER_HOUR`,
+  first one in `/v1/models`, `AI_OPS_ENRICH_EFFORT` (thinking for alert triage:
+  `low`, `high`, `xhigh` (default) or `off`), `AI_OPS_ENRICH_MAX_PER_HOUR`,
   `AI_OPS_DIGEST_SAMPLE_PER_STREAM`, `AI_OPS_DIGEST_TREND_CANDIDATES` (Loki
   trend lookups per run, default 50) and `AI_OPS_DIGEST_TREND_BUDGET_S`
   (time cap for them, default 180).
 
 Both tuning files are baked into the image, so a change deploys like any other
 stack change.
+
+## Message history
+
+Every message ai-ops posts is also kept in `/state/history/YYYY-MM.jsonl` for
+12 months, with the evidence behind it: all findings including the ones judged
+benign, the model's full reply, and for triage the alert, metrics and log lines
+it read.
+
+```bash
+# The last 7 days as they read in Discord.
+ssh root@docker-01 'docker exec ai-ops python -m aiops history'
+# One JSON record per line, with the evidence.
+ssh root@docker-01 'docker exec ai-ops python -m aiops history --days 2 --kind dns-digest --json'
+```
+
+Kinds: `log-digest`, `dns-digest`, `triage`. Dry runs aren't recorded. A
+message Discord rejected is recorded with an `error`.
+
+This covers only what ai-ops posts. Raw alerts come from `alertmanager-discord`
+(query `ALERTS` in Prometheus for their history), and the NixOS hosts post
+their own failure notices (look in Loki or the host's journal).
 
 ## Running by hand
 

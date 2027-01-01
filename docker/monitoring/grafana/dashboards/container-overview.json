@@ -126,7 +126,7 @@
       "targets": [
         { "expr": "sum by(name) (rate(container_cpu_usage_seconds_total{name!=\"\", name!~\"POD.*\"}[2m])) * 100", "instant": true, "legendFormat": "", "refId": "A" },
         { "expr": "sum by(name) (container_memory_working_set_bytes{name!=\"\", name!~\"POD.*\"})", "instant": true, "legendFormat": "", "refId": "B" },
-        { "expr": "sum by(name) (increase(container_restart_count{name!=\"\", name!~\"POD.*\"}[1h]))", "instant": true, "legendFormat": "", "refId": "C" }
+        { "expr": "count by(name) (last_over_time(container_start_time_seconds{name!=\"\", restart_count!=\"\"}[1h]) unless last_over_time(container_start_time_seconds{name!=\"\", restart_count!=\"\"}[1h] offset 1h)) or 0 * count by(name) (container_last_seen{name!=\"\"})", "instant": true, "legendFormat": "", "refId": "C" }
       ]
     }
   ]

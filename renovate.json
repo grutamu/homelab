@@ -53,11 +53,6 @@
       "enabled": false
     },
     {
-      "description": "Group pocket-id stack updates",
-      "matchFileNames": ["docker/pocket-id/**"],
-      "groupName": "pocket-id stack"
-    },
-    {
       "description": "Group immich stack updates (always manual in renovate-review.yml due to irreversible postgres DB migrations)",
       "matchFileNames": ["docker/immich/**"],
       "groupName": "immich stack"
@@ -76,6 +71,11 @@
       "description": "Group all mediaserver stack updates",
       "matchFileNames": ["docker/mediaserver/**"],
       "groupName": "mediaserver stack"
+    },
+    {
+      "description": "Group edge stack updates (public-facing apps on edge-01, which pulls them from main at 04:00)",
+      "matchFileNames": ["docker/edge/**"],
+      "groupName": "edge stack"
     },
     {
       "description": "Group gluetun and qBittorrent — qBittorrent runs inside gluetun's network namespace, so the pair is recreated together anyway.",

@@ -3,6 +3,7 @@ services:
     image: cloudflare/cloudflared:2026.12.2
     container_name: cf-tunnel
     restart: unless-stopped
+    mem_limit: 128m
     command: tunnel --no-autoupdate run
     environment:
       - TUNNEL_TOKEN=${TUNNEL_TOKEN}

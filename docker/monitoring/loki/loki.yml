@@ -36,7 +36,9 @@ ruler:
   storage:
     type: local
     local:
-      directory: /loki/rules
+      directory: /etc/loki/rules
+  rule_path: /loki/rules-temp
+  external_url: https://grafana.calzone.zone
   alertmanager_url: http://alertmanager:9093
 
 analytics:

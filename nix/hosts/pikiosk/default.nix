@@ -159,10 +159,10 @@
   # ── Monitoring ────────────────────────────────────────────────────────────
   homelab.monitoring = {
     enable = true;
+    # Grafana pikiosk dashboard reads node_network_carrier* for wlan0.
+    enableNetclassCollector = true;
     enableSyslogForwarding = true;
   };
-  # The systemd collector alone takes 0.7 s of CPU here, four times a minute.
-  services.prometheus.exporters.node.enabledCollectors = lib.mkForce [ ];
   # The journal already keeps logs locally; don't write them to the card twice.
   services.rsyslogd.defaultConfig = "";
   services.journald.settings.Journal.SystemMaxUse = "100M";

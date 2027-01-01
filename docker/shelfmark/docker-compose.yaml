@@ -4,7 +4,7 @@ services:
     container_name: shelfmark
     # Standard image, not -lite: it bundles the Chromium that the built-in
     # Cloudflare bypasser drives for Direct Download, so no FlareSolverr needed.
-    image: ghcr.io/calibrain/shelfmark:v1.8.0
+    image: ghcr.io/calibrain/shelfmark:v1.9.1
     restart: unless-stopped
     environment:
       # Same uid/gid that owns grimmory's bookdrop dir, so imports are readable
@@ -26,12 +26,9 @@ services:
     # recommends 2 GB for Direct Download; capped so a runaway browser cannot
     # push docker01 (already deep in swap) into the OOM killer's path.
     mem_limit: 2g
+    # Monitored externally by Prometheus Blackbox (bookrequests.calzone.zone).
     healthcheck:
-      test: curl -sf http://localhost:8084/api/health
-      interval: 30s
-      timeout: 30s
-      retries: 3
-      start_period: 60s
+      disable: true
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.shelfmark.rule=Host(`bookrequests.calzone.zone`)"

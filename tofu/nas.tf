@@ -15,6 +15,8 @@ module "nas" {
   memory_mb        = 16384
   datastore_id     = var.vm_datastore
   bridge           = var.vlan99_bridge
+  firewall         = false
+  net_queues       = 4
   iso_file_id      = var.nas_attach_iso ? var.nixos_iso_file_id : null
   agent_enabled    = !var.nas_attach_iso
   startup_order    = 1

@@ -4,20 +4,19 @@ set -euo pipefail
 
 # Read-only verification suite for the production NixOS storage host (nas).
 # Verifies OS/network identity, ZFS pools & features, sops-nix secrets, SMB/NFS
-# configuration, Sanoid snapshot policy, rclone/Scrutiny timers, NUT UPS,
+# configuration, Sanoid snapshot policy, rclone timers, NUT UPS,
 # Tailscale, and Prometheus exporters without mutating production data.
 #
 # Usage: make test-nas
 
 NAS_HOST="${NAS_HOST:-192.168.99.10}"
-PVE_HOST="${PVE_HOST:-192.168.99.210}"
+DOCKER_HOST_IP="${DOCKER_HOST_IP:-192.168.99.41}"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/truenas}"
-PVE_KEY="${PVE_KEY:-$HOME/.ssh/pve01}"
 
 SSH_NAS=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none -o IdentitiesOnly=yes
   -o StrictHostKeyChecking=accept-new -i "$SSH_KEY" "root@${NAS_HOST}")
-SSH_PVE=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none -o IdentitiesOnly=yes
-  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i "$PVE_KEY" "root@${PVE_HOST}")
+SSH_DOCKER=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none -o IdentitiesOnly=yes
+  -o StrictHostKeyChecking=accept-new -i "$SSH_KEY" "root@${DOCKER_HOST_IP}")
 
 PASS_COUNT=0
 FAIL_COUNT=0
@@ -46,8 +45,8 @@ on_nas() {
   "${SSH_NAS[@]}" "set -euo pipefail"$'\n'"$1"
 }
 
-on_pve() {
-  "${SSH_PVE[@]}" "set -euo pipefail"$'\n'"$1"
+on_docker() {
+  "${SSH_DOCKER[@]}" "set -euo pipefail"$'\n'"$1"
 }
 
 echo "=== nas verification (host ${NAS_HOST}) ==="
@@ -136,12 +135,11 @@ run_test "Core services active (smbd, wsdd, avahi, nfs, zed, smartd, tailscale, 
   done
 '
 
-run_test "Timers active (sanoid, zfs-scrub, zfs-trim, scrutiny-collector, snapraid, storage-metrics, 4x rclone)" on_nas '
+run_test "Timers active (sanoid, zfs-scrub, zfs-trim, snapraid, storage-metrics, 4x rclone)" on_nas '
   for t in \
     sanoid.timer \
     zfs-scrub.timer \
     zpool-trim.timer \
-    scrutiny-collector.timer \
     homelab-snapraid-sync.timer \
     homelab-snapraid-scrub.timer \
     homelab-storage-metrics.timer \
@@ -154,10 +152,14 @@ run_test "Timers active (sanoid, zfs-scrub, zfs-trim, scrutiny-collector, snapra
   done
 '
 
-run_test "Sanoid snapshots present on protected datasets, absent on frigate, and hdd-pool/media ZFS dataset removed" on_nas '
+run_test "Sanoid snapshots present on protected datasets, capped on proxmox/veeam, absent on frigate, and hdd-pool/media ZFS dataset removed" on_nas '
   snaps=$(zfs list -H -t snapshot -o name)
-  for inc in ssd-pool/nas-data ssd-pool/photos ssd-pool/apps/paperless hdd-pool/backups/proxmox hdd-pool/backups/veeam; do
+  for inc in ssd-pool/nas-data ssd-pool/photos ssd-pool/apps/paperless hdd-pool/backups/docker01 hdd-pool/backups/homeassistant hdd-pool/backups/proxmox hdd-pool/backups/veeam; do
     grep -q "^${inc}@autosnap_" <<< "$snaps" || { echo "missing snapshot on $inc" >&2; exit 1; }
+  done
+  for short in hdd-pool/backups/proxmox hdd-pool/backups/veeam; do
+    count=$(grep -c "^${short}@autosnap_.*_daily$" <<< "$snaps" || true)
+    (( count <= 4 )) || { echo "too many daily snapshots on $short ($count > 4; expected <= 3 steady-state)" >&2; exit 1; }
   done
   if grep -q "^ssd-pool/frigate@autosnap_" <<< "$snaps"; then
     echo "unexpected snapshot on excluded dataset ssd-pool/frigate" >&2
@@ -181,7 +183,8 @@ run_test "testparm validates smb.conf cleanly and anonymous access is rejected" 
 '
 
 run_test "All 10 NFS exports present with zero wildcard (*) entries" on_nas '
-  out=$(exportfs -v)
+  # -s prints one line per export; -v wraps long paths onto a second line.
+  out=$(exportfs -s)
   for p in \
     /mnt/hdd-pool/media \
     /mnt/hdd-pool/backups/proxmox \
@@ -202,7 +205,7 @@ run_test "All 10 NFS exports present with zero wildcard (*) entries" on_nas '
   fi
   media_line=$(grep -E "^/mnt/hdd-pool/media[[:space:]]" <<< "$out")
   grep -q "fsid=100" <<< "$media_line" || { echo "missing fsid=100 on /mnt/hdd-pool/media export: $media_line" >&2; exit 1; }
-  grep -qE "(,|\()mp(,|\))" <<< "$media_line" || { echo "missing mp option on /mnt/hdd-pool/media export: $media_line" >&2; exit 1; }
+  grep -qE "(,|\()(mp|mountpoint)(,|\))" <<< "$media_line" || { echo "missing mp option on /mnt/hdd-pool/media export: $media_line" >&2; exit 1; }
 '
 
 echo "=== 6. Tailscale, NUT UPS, Alerts & Prometheus Exporters ==="
@@ -227,7 +230,8 @@ run_test "Storage metrics collector publishes pool membership, media disk and me
   if grep -q "^node_textfile_scrape_error 1$" <<< "$m"; then echo "node_exporter failed to parse a textfile" >&2; exit 1; fi
 '
 
-run_test "Prometheus node (9100), ZFS (9134), and smartctl (9633) exporters serve metrics on VLAN 99" on_pve "
+# From docker-01, where Prometheus runs: the exporters only accept VLAN 99.
+run_test "docker-01 can scrape the node (9100), ZFS (9134), and smartctl (9633) exporters" on_docker "
   m9100=\$(curl -sf -m 10 http://${NAS_HOST}:9100/metrics)
   grep -q '^node_uname_info' <<< \"\$m9100\"
   m9134=\$(curl -sf -m 10 http://${NAS_HOST}:9134/metrics)

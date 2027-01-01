@@ -91,6 +91,21 @@ loki.source.syslog "network" {
   forward_to    = [loki.write.default.receiver]
 }
 
+// UniFi gateway. Its messages have no syslog priority ("<134>"), so the
+// RFC3164 parser above rejects them ("unsupported framing. first byte: 'D'").
+// Take them unparsed on a port of their own; `raw` is why Alloy runs with
+// --stability.level=experimental.
+loki.source.syslog "unifi" {
+  listener {
+    address       = "0.0.0.0:1515"
+    protocol      = "udp"
+    syslog_format = "raw"
+    labels        = { job = "syslog", host = "udm-pro", app = "unifi" }
+  }
+
+  forward_to = [loki.write.default.receiver]
+}
+
 loki.write "default" {
   endpoint {
     url = "http://loki:3100/loki/api/v1/push"

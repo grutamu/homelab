@@ -8,7 +8,6 @@ Docker Compose configurations for the self-hosted homelab (`grutamu/homelab`). E
 | Service | Description |
 |---------|-------------|
 | [Traefik](https://traefik.io) | Reverse proxy and TLS termination via Let's Encrypt + Cloudflare DNS |
-| [Portainer](https://portainer.io) | Docker management UI |
 | [1Password Connect](https://developer.1password.com/docs/connect) | Local secrets API — serves credentials to `op` CLI at deploy time |
 | [AdGuard Home](https://adguard.com/en/adguard-home/overview.html) | DNS server with ad blocking (`192.168.99.5`) |
 | [adguard-sync](./adguard-sync/) | Watches Docker events and auto-creates AdGuard CNAME rewrites for Traefik-labelled containers |
@@ -18,17 +17,18 @@ Docker Compose configurations for the self-hosted homelab (`grutamu/homelab`). E
 ### Authentication
 | Service | Description |
 |---------|-------------|
-| [Pocket ID](https://github.com/stonith404/pocket-id) | Self-hosted OIDC provider — SSO for all internal services |
+| [Authflair](https://github.com/grutamu/authflair) | OIDC provider at `auth.calzone.zone` — SSO for all internal services. A Cloudflare Worker deployed from its own repo, not a stack here |
 
 ### Monitoring
 | Service | Description |
 |---------|-------------|
 | [Prometheus](https://prometheus.io) | Metrics collection |
-| [Grafana](https://grafana.com) | Metrics visualization |
+| [Grafana](https://grafana.com) | Metrics visualization. Start at [Homelab · Overview](https://grafana.calzone.zone/d/homelab-overview), which links to Compute, Storage, Network and Services |
 | [AlertManager](https://prometheus.io/docs/alerting/latest/alertmanager/) | Alerting |
 | [cAdvisor](https://github.com/google/cadvisor) | Container resource metrics |
 | [Node Exporter](https://github.com/prometheus/node_exporter) | Host system metrics (native NixOS service on `:9100`, scraped via `host-gateway`) |
-| [Blackbox Exporter](https://github.com/prometheus/blackbox_exporter) | HTTP/TCP/ICMP probes for service reachability and TLS cert expiry |
+| [Blackbox Exporter](https://github.com/prometheus/blackbox_exporter) | Probes the way to each app: DNS, certificate, route and login. Whether the app works is the canary's job |
+| [canary](./canary/) | Uses every app for real (reads its database, storage, download clients, cameras) and checks after each deploy that nothing broke |
 | [Loki](https://grafana.com/oss/loki/) | Log aggregation — 30-day retention, queryable from Grafana |
 | [Alloy](https://grafana.com/oss/alloy-opentelemetry-collector/) | Ships container logs, host journald, and network syslog (port 1514) to Loki — see [docs/runbooks/logging.md](../docs/runbooks/logging.md) |
 | [ai-ops](./ai-ops/) | gpu-host LLM helpers: AI triage follow-ups for Alertmanager alerts, plus daily Loki error and AdGuard/UniFi network digests to Discord (advisory only) |
@@ -36,15 +36,12 @@ Docker Compose configurations for the self-hosted homelab (`grutamu/homelab`). E
 ### Media
 | Service | Description |
 |---------|-------------|
-| [Plex](https://plex.tv) | Media server |
 | [Radarr](https://radarr.video) | Movie library management |
 | [Sonarr](https://sonarr.tv) | TV series library management |
 | [Sonarr (anime)](https://sonarr.tv) | Anime library management, TRaSH anime profile via Recyclarr |
 | [Prowlarr](https://github.com/Prowlarr/Prowlarr) | Indexer manager for the *arr suite |
 | [SABnzbd](https://sabnzbd.org) | Usenet download client |
 | [Bazarr](https://bazarr.media) | Subtitle management |
-| [Seerr](https://github.com/seerr-team/seerr) | Media request interface |
-| [Wizarr](https://github.com/wizarrrr/wizarr) | Plex invite links and a guided onboarding wizard for new users |
 | [Grimmory](https://github.com/grimmory-tools/grimmory) | Ebook/comic library and in-browser reader — OPDS, Kobo sync, KOReader |
 | [Shelfmark](https://github.com/calibrain/shelfmark) | Book search and download — drops into Grimmory's BookDrop for import |
 | [Recyclarr](https://recyclarr.dev) | Sync TRaSH Guide quality profiles to Radarr/Sonarr |
@@ -52,6 +49,11 @@ Docker Compose configurations for the self-hosted homelab (`grutamu/homelab`). E
 | [Maintainerr](https://github.com/Maintainerr/Maintainerr) | Automated media collection cleanup |
 | [Watchtower](https://containrrr.dev/watchtower) | Automatic container image updates |
 | [Audiobookshelf](https://audiobookshelf.org) | Audiobook and podcast server |
+
+### Public-facing apps
+| Service | Description |
+|---------|-------------|
+| [edge](./edge/) | [Plex](https://plex.tv) (media), [Seerr](https://github.com/seerr-team/seerr) (requests), [Wizarr](https://github.com/wizarrrr/wizarr) (invites) and their own Cloudflare Tunnel for `edge-01`. Not deployed by `deploy.sh`; the VM pulls it nightly. See [docs/runbooks/edge-01.md](../docs/runbooks/edge-01.md) |
 
 ### Surveillance
 | Service | Description |
@@ -115,7 +117,7 @@ ssh root@docker-01 'bash -l -c "/root/homelab/docker/deploy.sh"'
 
 ### DNS
 
-All services are accessed at `[service].calzone.zone` over HTTPS. DNS rewrites are managed automatically by the `adguard-sync` container — when a container with Traefik labels starts, a CNAME rewrite (`service.calzone.zone → docker-01.calzone.zone`) is created in AdGuard Home automatically. No manual DNS configuration needed when adding new services.
+All services are accessed at `[service].calzone.zone` over HTTPS. DNS rewrites are managed automatically by the `adguard-sync` container — when a container with Traefik labels starts, a CNAME rewrite (`service.calzone.zone → docker-01.calzone.zone`) is created in AdGuard Home automatically. A record is removed only once its host has been gone for 10 minutes, so a deploy never makes a name disappear. No manual DNS configuration needed when adding new services. Hosts listed in `SKIP_HOSTS` (`requests`, `invite`, `auth`) are left out on purpose: they use their public Cloudflare address at home too.
 
 ### Viewing logs
 
@@ -175,4 +177,4 @@ Application data in `/docker-data/` is backed up to TrueNAS (`/mnt/hdd-pool/back
 | `netbox` | `netbox-postgres` |
 | `paperless` | `paperless-db-1` |
 
-TrueNAS then syncs the backup share to Backblaze B2. Plex is excluded from backups (rebuilable metadata).
+NixOS `nas` then replicates the backup share offsite with rclone, daily to ChaMe S3 and weekly to Backblaze B2 (`nix/modules/storage/backups.nix`). Plex is excluded from backups (rebuilable metadata).

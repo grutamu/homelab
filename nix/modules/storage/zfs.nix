@@ -64,9 +64,29 @@ in
       default = true;
       description = "Enable smartd health monitoring (disable on virtual test disks without SMART).";
     };
+
+    arcMinBytes = lib.mkOption {
+      type = lib.types.nullOr lib.types.ints.positive;
+      default = null;
+      description = "Minimum ZFS ARC size in bytes (zfs_arc_min). Prevents non-ZFS page cache from evicting ARC too aggressively.";
+    };
+
+    arcMaxBytes = lib.mkOption {
+      type = lib.types.nullOr lib.types.ints.positive;
+      default = null;
+      description = "Maximum ZFS ARC size in bytes (zfs_arc_max). Leaves explicit headroom for Linux page cache, mergerfs, rclone, and nfsd.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion =
+          cfg.arcMinBytes == null || cfg.arcMaxBytes == null || cfg.arcMinBytes <= cfg.arcMaxBytes;
+        message = "homelab.storage.zfs.arcMinBytes must be <= arcMaxBytes";
+      }
+    ];
+
     boot.supportedFilesystems = [ "zfs" ];
 
     # OpenZFS >= 2.3 is required because both hdd-pool and ssd-pool have feature@fast_dedup=active.
@@ -75,6 +95,16 @@ in
     boot.zfs.extraPools = cfg.pools;
     boot.zfs.devNodes = cfg.devNodes;
     boot.zfs.forceImportRoot = false;
+
+    # Set ARC bounds at boot via kernel cmdline AND apply live on switch via tmpfiles.
+    # Write arc_max before arc_min so increasing arc_min from 0 never exceeds arc_max.
+    boot.kernelParams =
+      lib.optional (cfg.arcMinBytes != null) "zfs.zfs_arc_min=${toString cfg.arcMinBytes}"
+      ++ lib.optional (cfg.arcMaxBytes != null) "zfs.zfs_arc_max=${toString cfg.arcMaxBytes}";
+
+    systemd.tmpfiles.rules =
+      lib.optional (cfg.arcMaxBytes != null) "w- /sys/module/zfs/parameters/zfs_arc_max - - - - ${toString cfg.arcMaxBytes}"
+      ++ lib.optional (cfg.arcMinBytes != null) "w- /sys/module/zfs/parameters/zfs_arc_min - - - - ${toString cfg.arcMinBytes}";
 
     # Load mpt3sas in initrd/kernel for the passed-through Lenovo 430-16i / LSI SAS3416 HBA.
     boot.kernelModules = [ "mpt3sas" ];

@@ -31,13 +31,21 @@ services:
     image: gcr.io/cadvisor/cadvisor:v0.55.1
     container_name: cadvisor
     restart: unless-stopped
+    # Scraped directly by Prometheus; stops the image's 30s wget execs.
+    healthcheck:
+      disable: true
     mem_limit: 256m
     environment:
       GOMEMLIMIT: 192MiB
     command:
       - --docker_only=true
+      # dockerd runs its own containerd here, not at cAdvisor's default path
+      - --containerd=/var/run/docker/containerd/containerd.sock
       - --housekeeping_interval=15s
       - --store_container_labels=false
+      # Not a Docker label: cAdvisor adds it itself, from Docker's RestartCount.
+      # It has no restart metric, so this is what ContainerRestarting runs on.
+      - --whitelisted_container_labels=restartcount
       - --disable_metrics=advtcp,cpu_topology,cpuset,disk,diskIO,hugetlb,memory_numa,perf_event,percpu,process,referenced_memory,resctrl,sched,tcp,udp
     volumes:
       - /:/rootfs:ro
@@ -100,6 +108,7 @@ services:
     image: benjojo/alertmanager-discord:latest@sha256:7d27cd8494b269fe592cf6a9d7f6bdf14ac628bba34c381dc43cf533eaa95158
     container_name: alertmanager-discord
     restart: unless-stopped
+    mem_limit: 128m
     command: ["-webhook.url", "${DISCORD_WEBHOOK_URL}"]
     networks:
       - proxy
@@ -114,7 +123,9 @@ services:
     command:
       - --config.file=/etc/blackbox_exporter/blackbox.yml
     volumes:
-      - ./blackbox/blackbox.yml:/etc/blackbox_exporter/blackbox.yml:ro
+      # The directory, not the file: git replaces files, and a single-file mount
+      # would keep showing the old one. deploy.sh reloads it.
+      - ./blackbox:/etc/blackbox_exporter:ro
     networks:
       - proxy
 
@@ -129,6 +140,8 @@ services:
       - -config.file=/etc/loki/loki.yml
     volumes:
       - ./loki/loki.yml:/etc/loki/loki.yml:ro
+      # Read again every minute, so a changed rule needs no restart.
+      - ./loki/rules:/etc/loki/rules:ro
       - loki-data:/loki
     networks:
       - proxy
@@ -143,6 +156,8 @@ services:
     command:
       - run
       - --storage.path=/var/lib/alloy/data
+      # Needed only for `syslog_format = "raw"` (UniFi logs) in config.alloy.
+      - --stability.level=experimental
       - /etc/alloy/config.alloy
     volumes:
       - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
@@ -154,6 +169,8 @@ services:
       # syslog intake from non-Docker hosts (Proxmox, TrueNAS, UDM, ...)
       - "1514:1514/tcp"
       - "1514:1514/udp"
+      # UniFi gateway only; its messages are not valid RFC3164
+      - "1515:1515/udp"
     networks:
       - proxy
 

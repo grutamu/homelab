@@ -44,6 +44,7 @@ in
       "nvidia-persistenced"
       "nvidia-settings"
       "claude-code" # default.nix: Claude Code CLI, pointed at cliproxy
+      "1password-cli" # onepassword.nix
     ];
   hardware.graphics.enable = true;
 

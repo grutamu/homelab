@@ -50,8 +50,8 @@ ALWAYS_MANUAL_STACKS = {
 ALLOWED_AUTOMERGE_UPDATE_TYPES = {"patch", "minor"}
 
 # Database / datastore images that NEVER auto-merge.
-# App-only bumps in stacks that also run a DB (e.g. paperless, netbox, grimmory,
-# scrutiny) can still auto-merge when AI confirms no migration risk.
+# App-only bumps in stacks that also run a DB (e.g. paperless, netbox, grimmory)
+# can still auto-merge when AI confirms no migration risk.
 ALWAYS_MANUAL_DB_IMAGE_RE = re.compile(
     r"(?:^|/)(?:postgres(?:ql)?|postgis|timescaledb|mariadb|mysql|influxdb|redis|valkey|mongo(?:db)?|clickhouse)$",
     re.IGNORECASE,

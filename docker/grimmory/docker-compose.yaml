@@ -9,6 +9,7 @@ services:
     # in renovate.json, same as postgres.
     image: mariadb:11.8
     restart: unless-stopped
+    mem_limit: 384m
     environment:
       MARIADB_DATABASE: grimmory
       MARIADB_USER: grimmory
@@ -21,10 +22,11 @@ services:
       # flag grimmory can start against a server still replaying the redo log
       # and fail its Flyway migration on boot.
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-      interval: 10s
+      interval: 5m
       timeout: 5s
       retries: 10
       start_period: 30s
+      start_interval: 5s
     volumes:
       - /docker-data/grimmory/mariadb:/var/lib/mysql
       - /etc/localtime:/etc/localtime:ro
@@ -35,14 +37,15 @@ services:
     container_name: grimmory
     image: ghcr.io/grimmory-tools/grimmory:v3.7.0
     restart: unless-stopped
-    # Upstream's image ENV JAVA_TOOL_OPTIONS already sets ShenandoahGC compact
-    # with -XX:MaxRAMPercentage=60.0 and -XX:ShenandoahUncommitDelay=5000, which
-    # sizes against this cgroup limit automatically; don't override it here.
     mem_limit: 1g
     depends_on:
       grimmory-mariadb:
         condition: service_healthy
     environment:
+      # Upstream sets ShenandoahGC compact with GuaranteedGCInterval=30000,
+      # which forces full compacting GC every 30s (~2% CPU at complete idle).
+      # Keep all other upstream memory/JDK-25 flags and switch to G1GC.
+      JAVA_TOOL_OPTIONS: "-XX:+UseG1GC -XX:+UseCompactObjectHeaders -XX:MaxRAMPercentage=60.0 -XX:InitialRAMPercentage=8.0 -XX:+ExitOnOutOfMemoryError -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=48m -Xss512k -XX:CICompilerCount=2 -XX:+UseStringDeduplication -XX:MaxDirectMemorySize=256m -XX:-UseBASE64Intrinsics --enable-native-access=ALL-UNNAMED --enable-preview"
       # Matches the uid/gid that owns the NFS media share — the same pair
       # audiobookshelf runs as. Grimmory writes into /books when it moves a
       # BookDrop import into the library, so this has to line up.
@@ -66,12 +69,9 @@ services:
       # NFS mount would otherwise wedge the watcher.
       - /docker-data/grimmory/bookdrop:/bookdrop
       - /etc/localtime:/etc/localtime:ro
+    # Monitored externally by Prometheus Blackbox (books.calzone.zone/api/v1/healthcheck).
     healthcheck:
-      test: wget -q -O - http://localhost:6060/api/v1/healthcheck
-      interval: 60s
-      timeout: 10s
-      retries: 5
-      start_period: 60s
+      disable: true
     labels:
       - "traefik.enable=true"
       # Two networks — without this Traefik can pick the internal one and

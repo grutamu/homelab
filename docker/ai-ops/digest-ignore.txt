@@ -9,7 +9,7 @@
 
 # smartctl exit bit 6 (64) alone: "the device error log contains records".
 # The log is lifetime history (on nas: entries from years ago), and
-# smartctl_exporter / Scrutiny repeat it on every scan (~2k lines/day per
+# smartctl_exporter repeats it on every scan (~2k lines/day per
 # disk). Growth in the error log or in the sector/CRC counters is alerted by
 # Prometheus instead (SmartErrorLogGrew, SmartDiskErrorCountersIncreased in
 # docker/monitoring/prometheus/rules/storage_alerts.yml). Any other exit

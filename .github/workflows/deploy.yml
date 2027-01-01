@@ -26,6 +26,16 @@ jobs:
       - name: Pull latest
         run: git -C /root/homelab pull
 
+      # Compared with after the deploy, so that something which was broken all
+      # along is not blamed on this change. Never blocks a deploy: without it,
+      # the check at the end just has nothing to compare with.
+      - name: Record what works before the deploy
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          docker exec canary python -m canary snapshot > "$RUNNER_TEMP/before.json" \
+            || echo '{}' > "$RUNNER_TEMP/before.json"
+
       - name: Deploy changed stacks
         run: |
           # Must live inside /root/homelab: that is the only writable
@@ -106,3 +116,14 @@ jobs:
           # and the range stays pending for the next run to retry.
           echo "$AFTER" > "$MARKER"
           echo "Marked $AFTER as deployed."
+
+      # A green deploy only means the containers started. This uses every app and
+      # fails the run if one that worked before no longer does. Nothing is rolled
+      # back, and the SHA stays marked as deployed: it *is* what is running.
+      - name: Check that everything still works
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        run: |
+          set -o pipefail
+          docker exec -i canary python -m canary verify --baseline - \
+            < "$RUNNER_TEMP/before.json" | tee -a "$GITHUB_STEP_SUMMARY"

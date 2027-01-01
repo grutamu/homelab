@@ -11,8 +11,7 @@ set -euo pipefail
 
 DOCKER_HOST_IP="${DOCKER_HOST_IP:-192.168.99.41}"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/truenas}"
-PVE_HOST="${PVE_HOST:-192.168.99.210}"
-PVE_KEY="${PVE_KEY:-$HOME/.ssh/pve01}"
+NAS_HOST="${NAS_HOST:-192.168.99.10}"
 TAILSCALE_IP="${TAILSCALE_IP:-100.79.25.97}"
 TEST_IMAGE="${TEST_IMAGE:-alpine:3.21}"
 EXPECTED_HOSTKEY_FP="${EXPECTED_HOSTKEY_FP:-SHA256:PncHwUfU6KVzrJQY/o4k9S8PBk2ygvTqQ4lOsdmUhEA}"
@@ -21,8 +20,8 @@ EXPECTED_SYNCTHING_ID="${EXPECTED_SYNCTHING_ID:-VRBCD3V-CMVEJG5-I2DTPVG-ECMBTU3-
 
 SSH_D=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none -o IdentitiesOnly=yes
   -o StrictHostKeyChecking=accept-new -i "$SSH_KEY" "root@${DOCKER_HOST_IP}")
-SSH_PVE=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none -o IdentitiesOnly=yes
-  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i "$PVE_KEY" "root@${PVE_HOST}")
+SSH_NAS=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none -o IdentitiesOnly=yes
+  -o StrictHostKeyChecking=accept-new -i "$SSH_KEY" "root@${NAS_HOST}")
 
 PASS_COUNT=0
 FAIL_COUNT=0
@@ -52,16 +51,16 @@ run_test() {
 read -r -d '' LIB <<'EOF' || true
 set -euo pipefail
 
+# Hosts served by Traefik on docker-01 (each is resolved to its address below).
+# auth.calzone.zone runs on Cloudflare; its Blackbox probe is covered by t_prometheus.
 ENDPOINTS="
 https://photos.calzone.zone/api/server/ping
 https://mealie.calzone.zone/api/app/about
 https://audiobookshelf.calzone.zone/healthcheck
 https://grafana.calzone.zone/api/health
-https://requests.calzone.zone/api/v1/status
 https://books.calzone.zone/api/v1/healthcheck
 https://paperless.calzone.zone/accounts/login/
 https://netbox.calzone.zone/login/
-https://auth.calzone.zone/
 https://sonarr.calzone.zone/ping
 https://radarr.calzone.zone/ping
 https://radarr-4k.calzone.zone/ping
@@ -71,16 +70,14 @@ https://sabnzbd.calzone.zone/
 https://qbittorrent.calzone.zone/
 https://bookrequests.calzone.zone/
 https://frigate.calzone.zone/api/version
-https://tautulli.calzone.zone/
+https://tautulli.calzone.zone/status
 https://alertmanager.calzone.zone/
-https://portainer.calzone.zone/
 https://backrest.calzone.zone/
 https://maintainerr.calzone.zone/
 https://traefik-dashboard.calzone.zone/
 https://syncthing.calzone.zone/
-https://scrutiny.calzone.zone/
-https://invite.calzone.zone/
 https://minio.calzone.zone/
+https://s3.calzone.zone/minio/health/live
 https://cliproxy.calzone.zone/
 "
 
@@ -139,7 +136,8 @@ t_docker_engine() {
   systemctl is-active --quiet docker.service
   info=$(docker info --format '{{.Driver}}|{{.LoggingDriver}}|{{.CgroupDriver}}|{{.LiveRestoreEnabled}}|{{.DockerRootDir}}')
   [[ "$info" == "overlay2|json-file|systemd|true|/var/lib/docker" ]] || { echo "docker info: $info" >&2; return 1; }
-  [[ -S /run/containerd/containerd.sock ]] || { echo "/run/containerd/containerd.sock is not a live socket" >&2; return 1; }
+  [[ -S /run/docker/containerd/containerd.sock ]] || { echo "dockerd's containerd is not running" >&2; return 1; }
+  [[ ! -L /run/containerd/containerd.sock ]] || { echo "/run/containerd/containerd.sock is a symlink: dockerd will hang on its next start" >&2; return 1; }
   docker compose version >/dev/null
   docker buildx version >/dev/null
   systemctl is-active --quiet docker-prune.timer
@@ -219,7 +217,6 @@ t_gpu_host() {
 t_gpu_containers() {
   # Runs as uid 1000 with group_add 993: proves the pinned render GID.
   docker exec immich_server sh -c 'test -r /dev/dri/renderD128 && test -w /dev/dri/renderD128'
-  docker exec plex test -e /dev/dri/renderD128
   # Frigate pins its OpenVINO detector to GPU and fails loudly without one.
   docker exec frigate curl -fsS http://127.0.0.1:5000/api/stats \
     | jq -e '[.detectors[] | .inference_speed] | length > 0 and all(. > 0)' >/dev/null
@@ -278,7 +275,7 @@ t_endpoints() {
     code=$(curl -s -o /dev/null -m 15 -w '%{http_code}' --resolve "$h:443:$EXPECT_IP" "$u" || true)
     [[ "$code" =~ ^(2|3)[0-9][0-9]$ || "$code" == 401 || "$code" == 403 ]] || fails+=("$u -> ${code:-000}")
   done
-  curl -fsS -m 10 "http://$EXPECT_IP:32400/identity" | grep -q machineIdentifier || fails+=("plex :32400/identity")
+  curl -fsS -m 10 "http://192.168.30.10:32400/identity" | grep -q machineIdentifier || fails+=("plex :32400/identity")
   (( ${#fails[@]} == 0 )) || { printf '%s\n' "${fails[@]}" >&2; return 1; }
 }
 
@@ -295,6 +292,11 @@ t_prometheus() {
   [[ -z "$probes" ]] || { echo "failing blackbox probes: $probes" >&2; return 1; }
 }
 
+t_canary() {
+  # Uses every app for real; prints what is broken. See docker/canary/readme.md.
+  docker exec canary python -m canary verify --timeout 60 >&2
+}
+
 t_loki() {
   # {host="docker-01",job="journal"}, {host="docker-01",stack=~".+"}, {job="syslog",host="nas"}
   for sel in '%7Bhost%3D%22docker-01%22%2Cjob%3D%22journal%22%7D' \
@@ -306,7 +308,7 @@ t_loki() {
 }
 
 t_identities() {
-  plex=$(curl -fsS -m 10 http://127.0.0.1:32400/identity | grep -oE 'machineIdentifier="[^"]*"' | cut -d'"' -f2)
+  plex=$(curl -fsS -m 10 http://192.168.30.10:32400/identity | grep -oE 'machineIdentifier="[^"]*"' | cut -d'"' -f2)
   [[ "$plex" == "$EXPECTED_PLEX_ID" ]] || { echo "Plex machineIdentifier $plex, expected $EXPECTED_PLEX_ID" >&2; return 1; }
   st=$(docker exec syncthing syncthing device-id 2>/dev/null || docker exec syncthing syncthing --device-id 2>/dev/null || true)
   [[ "$st" == "$EXPECTED_SYNCTHING_ID" ]] || { echo "Syncthing device ID ${st:-unreadable}, expected $EXPECTED_SYNCTHING_ID" >&2; return 1; }
@@ -314,7 +316,9 @@ t_identities() {
 
 t_runner() {
   docker ps -q --filter name=^github_runner$ --filter status=running | grep -q .
-  docker logs --tail 300 github_runner 2>&1 | grep -q 'Listening for Jobs'
+  # Not a pipe: grep -q stops at the first match, which fails docker logs under pipefail.
+  logs=$(docker logs --tail 300 github_runner 2>&1)
+  grep -q 'Listening for Jobs' <<< "$logs"
   docker exec github_runner git -C /root/homelab fetch --dry-run origin
 }
 EOF
@@ -326,8 +330,8 @@ remote() {
   "${SSH_D[@]}" "${prelude}"$'\n'"${LIB}"$'\n'"$1"
 }
 
-on_pve() {
-  "${SSH_PVE[@]}" "$(printf 'set -euo pipefail\nTARGET=%q\n' "$DOCKER_HOST_IP")"$'\n'"$1"
+on_nas() {
+  "${SSH_NAS[@]}" "$(printf 'set -euo pipefail\nTARGET=%q\n' "$DOCKER_HOST_IP")"$'\n'"$1"
 }
 
 host_key_matches() {
@@ -352,8 +356,16 @@ run_test "HTTPS fetch works inside a container without SSH keys (github-runner's
 echo "=== 3. Docker Engine, networking and firewall ==="
 run_test "Docker: overlay2 (no containerd snapshotter), json-file logs, systemd cgroups, live-restore, compose + buildx, weekly prune" remote t_docker_engine
 run_test "networkd leaves veths unmanaged; bridge container reaches node_exporter via host-gateway:9100" remote t_bridges
-run_test "node_exporter :9100 reachable from VLAN 99 (pve-01)" on_pve 'curl -sf -m 5 "http://$TARGET:9100/metrics" | grep -q ^node_uname_info'
-run_test "1Password Connect :7070 is firewalled from the LAN" on_pve '! curl -s -m 3 -o /dev/null "http://$TARGET:7070/heartbeat"'
+run_test "node_exporter :9100 reachable from VLAN 99 (nas)" on_nas '
+  m=$(curl -sf -m 5 "http://$TARGET:9100/metrics")
+  grep -q ^node_uname_info <<< "$m"
+'
+# Same source host as above, so a timeout here (curl exit 28) is the firewall dropping :7070.
+run_test "1Password Connect :7070 is firewalled from the LAN" on_nas '
+  rc=0
+  curl -s -m 3 -o /dev/null "http://$TARGET:7070/heartbeat" || rc=$?
+  [[ "$rc" == 28 ]] || { echo "expected a timeout (28), curl exited $rc" >&2; exit 1; }
+'
 
 echo "=== 4. NFSv4.2 Docker volumes ==="
 run_test "local-driver NFS volume from nas mounts with vers=4.2,nconnect=4 and node_exporter can statfs it" remote t_nfs_volume
@@ -365,7 +377,7 @@ run_test "tailscaled running, node is docker-01 at $TAILSCALE_IP with Tailscale 
 
 echo "=== 6. Intel Arc A310 ==="
 run_test "Arc A310 on i915 with GuC firmware, render GID 993, VA-API HEVC" remote t_gpu_host
-run_test "immich (uid 1000 + group 993), plex and frigate (OpenVINO detector) can use the GPU" remote t_gpu_containers
+run_test "immich (uid 1000 + group 993) and frigate (OpenVINO detector) can use the GPU" remote t_gpu_containers
 
 echo "=== 7. Stacks ==="
 run_test "1Password Connect heartbeat and op vault list" remote t_connect
@@ -373,9 +385,10 @@ run_test "Every deploy.sh stack (and github-runner) has running containers" remo
 run_test "No restarting, unhealthy or non-zero-exited containers" remote t_container_health
 run_test "proxy is 172.19.0.0/16 (cliproxyapi trusts it) and mcp-servers is 172.30.100.0/24" remote t_networks
 run_test "All 10 NFS volume mounts are NFSv4.2 and healthy in node_exporter" remote t_nfs_mounts
-run_test "Every Traefik route answers with a valid certificate; Plex :32400 answers" remote t_endpoints
+run_test "Every Traefik route answers with a valid certificate; Plex on edge-01 answers" remote t_endpoints
 run_test "Plex server identity and Syncthing device ID match expected values" remote t_identities
 run_test "Prometheus: all targets up (except flapping gpu-host-llama/qengine), node_exporter is docker-01, no failing probes" remote t_prometheus
+run_test "Every app does its job when used (canary)" remote t_canary
 run_test "Loki receiving docker-01 journal + container logs and nas syslog" remote t_loki
 run_test "GitHub runner listening and able to fetch the repo" remote t_runner
 run_test "Tailscale SSH reaches docker-01 at $TAILSCALE_IP" \

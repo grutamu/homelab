@@ -15,6 +15,14 @@ let
       "rw,sync,insecure,no_subtree_check,fsid=100,mp"
     else
       "rw,sync,insecure,no_subtree_check";
+  # Only the libraries, not the download and backup folders next to them.
+  # Read-only, and every user becomes the media owner, so root on edge-01 gains
+  # nothing. No `insecure`: only that host's kernel may connect, not its apps.
+  edgeMediaExport = lib.optionalString (cfg.edgeIp != null) (
+    "/mnt/hdd-pool/media/media ${cfg.edgeIp}(ro,sync,no_subtree_check,all_squash,anonuid=1000,anongid=1000"
+    + lib.optionalString mediaPoolEnabled ",fsid=101,mp=${mediaCfg.mountPoint}"
+    + ")\n"
+  );
 in
 {
   options.homelab.storage.shares = {
@@ -43,20 +51,24 @@ in
 
     proxmoxIp = lib.mkOption {
       type = lib.types.str;
-      default = "192.168.99.210";
-      description = "Proxmox host IP on VLAN 99 allowed to mount backups/proxmox.";
-    };
-
-    proxmoxMgmtSubnet = lib.mkOption {
-      type = lib.types.str;
-      default = "192.168.10.0/24";
-      description = "Proxmox management VLAN CIDR also allowed to mount backups/proxmox over NFS.";
+      default = "192.168.10.10";
+      description = "Proxmox host IP (management VLAN) allowed to mount backups/proxmox over NFS.";
     };
 
     dockerIp = lib.mkOption {
       type = lib.types.str;
       default = "192.168.99.41";
       description = "docker-01 VM IP on VLAN 99 allowed to mount backups/docker01.";
+    };
+
+    edgeIp = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      example = "192.168.30.10";
+      description = ''
+        edge-01's address. When set, it may mount the media libraries read-only
+        over NFSv4 (TCP 2049) and nothing else. null disables this.
+      '';
     };
 
     serverSid = lib.mkOption {
@@ -230,13 +242,16 @@ in
     # Previously wildcard (*) exports are tightened to VLAN 99 (and VLAN 10 for Proxmox backups).
     services.nfs.server = {
       enable = true;
-      nproc = 8;
+      # One busy client can hold about 64 threads while its writes wait on the
+      # media disks. With 8, a download during a SnapRAID sync stalled every
+      # export, including the ssd-pool ones. Idle threads cost very little.
+      nproc = 256;
       lockdPort = 4001;
       mountdPort = 4002;
       statdPort = 4000;
       exports = ''
         /mnt/hdd-pool/media                  ${cfg.allowedSubnet}(${mediaExportOpts})
-        /mnt/hdd-pool/backups/proxmox        ${cfg.proxmoxIp}(rw,sync,insecure,no_subtree_check) ${cfg.proxmoxMgmtSubnet}(rw,sync,insecure,no_subtree_check)
+        /mnt/hdd-pool/backups/proxmox        ${cfg.proxmoxIp}(rw,sync,insecure,no_subtree_check)
         /mnt/hdd-pool/backups/docker01       ${cfg.dockerIp}(rw,sync,insecure,no_subtree_check,anonuid=0)
         /mnt/hdd-pool/apps/minio             ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check,anonuid=0)
         /mnt/hdd-pool/backups/homeassistant  ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check)
@@ -245,7 +260,8 @@ in
         /mnt/ssd-pool/apps/paperless/consume ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check)
         /mnt/ssd-pool/apps/syncthing         ${cfg.dockerIp}(rw,sync,insecure,no_subtree_check)
         /mnt/ssd-pool/photos                 ${cfg.allowedSubnet}(rw,sync,insecure,no_subtree_check)
-      '';
+      ''
+      + edgeMediaExport;
     };
 
     # Ensure ZFS pools (and mergerfs media pool when enabled) are mounted before
@@ -266,7 +282,7 @@ in
         smbCidrs = lib.concatStringsSep ", " cfg.allowedSmbSubnets;
         nfsCidrs = lib.concatStringsSep ", " [
           cfg.allowedSubnet
-          cfg.proxmoxMgmtSubnet
+          cfg.proxmoxIp
         ];
       in
       ''
@@ -274,6 +290,9 @@ in
         ip saddr { ${nfsCidrs} } udp dport { 111, 2049, 4000, 4001, 4002 } accept
         ip saddr { ${smbCidrs} } tcp dport { 139, 445, 5357 } accept
         ip saddr { ${smbCidrs} } udp dport { 137, 138, 3702, 5353 } accept
+      ''
+      + lib.optionalString (cfg.edgeIp != null) ''
+        ip saddr ${cfg.edgeIp} tcp dport 2049 accept
       '';
 
     # Expose smbclient, testparm, and smbpasswd in PATH for operations and verification.

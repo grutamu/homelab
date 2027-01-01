@@ -11,6 +11,14 @@ resource "proxmox_virtual_environment_vm" "this" {
   scsi_hardware   = "virtio-scsi-single"
   boot_order      = var.iso_file_id != null ? ["scsi0", "ide2"] : ["scsi0"]
   stop_on_destroy = true
+  tablet_device   = var.tablet_device
+  # Prevent `tofu apply` from power-cycling multiple VMs in parallel.
+  # Pending `cores` changes stay staged until a Proxmox-level `qm reboot <vmid>`
+  # (or stop/start; in-guest reboot keeps the same QEMU process). Note that
+  # `tablet_device` hot-unplugs harmlessly, while `network_device.queues`
+  # hot-replugs the live NIC immediately under default Proxmox hotplug, so
+  # apply NIC queue changes one VM at a time with `-target`.
+  reboot_after_update = false
 
   operating_system {
     type = "l26"
@@ -24,6 +32,7 @@ resource "proxmox_virtual_environment_vm" "this" {
   cpu {
     cores = var.cores
     type  = var.cpu_type
+    units = var.cpu_units
   }
 
   memory {
@@ -62,6 +71,7 @@ resource "proxmox_virtual_environment_vm" "this" {
     model       = "virtio"
     firewall    = var.firewall
     mac_address = var.mac_address
+    queues      = var.net_queues
   }
 
   # Serial console enables headless recovery via `qm terminal <vmid>` on Proxmox.

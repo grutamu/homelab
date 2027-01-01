@@ -302,7 +302,7 @@ make test-gpu-host
 
 Then from the outside: the **GPU Host** Grafana dashboard has data again
 (`gpu-host-node`, `gpu-host-gpu`, `gpu-host-qengine` up), and
-`curl http://gpu-host.calzone.zone:8090/v1/models` answers from the LAN.
+`curl http://100.123.167.70:8090/v1/models` answers over Tailscale.
 
 Things that need a human to look at:
 

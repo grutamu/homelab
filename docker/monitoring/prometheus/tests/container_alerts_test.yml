@@ -1,5 +1,6 @@
 ---
-# Unit tests for rules/container_alerts.yml.
+# Unit tests for rules/container_alerts.yml. See backup_alerts_test.yml for why
+# these live outside rules/ and why the firing assertions matter.
 
 evaluation_interval: 1m
 
@@ -7,6 +8,116 @@ rule_files:
   - ../rules/container_alerts.yml
 
 tests:
+  # The 2026-12-26 false positive: MinIO's own memory stayed flat while active
+  # file cache jumped from 13 to 147 MiB, taking the working set to 463 of
+  # 512 MiB (90%). Without the cache it was at 62%.
+  - interval: 1m
+    name: a burst of active file cache stays quiet
+    input_series:
+      - series: 'container_memory_working_set_bytes{name="minio"}'
+        values: '349175808x10 485490688x30'
+      - series: 'container_memory_total_active_file_bytes{name="minio"}'
+        values: '13631488x10 154140672x30'
+      - series: 'container_spec_memory_limit_bytes{name="minio"}'
+        values: '536870912x41'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: ContainerHighMemoryUsage
+        exp_alerts: []
+
+  # Same working set, but it is the process that grew: 470 MiB with 13 MiB of
+  # active cache is 457 of 512 MiB. This must still fire, after `for: 5m`.
+  - interval: 1m
+    name: real memory growth still fires
+    input_series:
+      - series: 'container_memory_working_set_bytes{name="minio"}'
+        values: '349175808x10 492830720x30'
+      - series: 'container_memory_total_active_file_bytes{name="minio"}'
+        values: '13631488x41'
+      - series: 'container_spec_memory_limit_bytes{name="minio"}'
+        values: '536870912x41'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: ContainerHighMemoryUsage
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: ContainerHighMemoryUsage
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              name: minio
+            exp_annotations:
+              summary: "Container high memory usage (minio)"
+              description: "Container minio memory usage is 89.2578125%"
+
+  # cAdvisor reports a limit of 0 for a container without one. Dividing by it
+  # gives +Inf, which is above any threshold.
+  - interval: 1m
+    name: a container without a limit stays quiet
+    input_series:
+      - series: 'container_memory_working_set_bytes{name="unlimited"}'
+        values: '492830720x40'
+      - series: 'container_memory_total_active_file_bytes{name="unlimited"}'
+        values: '13631488x40'
+      - series: 'container_spec_memory_limit_bytes{name="unlimited"}'
+        values: '0x40'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: ContainerHighMemoryUsage
+        exp_alerts: []
+
+  # cAdvisor moves a container to a new series each time RestartCount goes up.
+  - interval: 1m
+    name: a crashing container fires, then clears once it is stable
+    input_series:
+      - series: 'container_start_time_seconds{name="app", id="a"}'
+        values: '1000x40 stale'
+      - series: 'container_start_time_seconds{name="app", id="a", restart_count="1"}'
+        values: '_x41 1000x4 stale'
+      # The scrapes missed restart 2.
+      - series: 'container_start_time_seconds{name="app", id="a", restart_count="3"}'
+        values: '_x46 1000x60'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: ContainerRestarting
+        exp_alerts: []
+      - eval_time: 50m
+        alertname: ContainerRestarting
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              name: app
+            exp_annotations:
+              summary: "Container restarting (app)"
+              description: "Container app has crashed or exited and been restarted at least 2 time(s) in the last 15 minutes"
+      - eval_time: 70m
+        alertname: ContainerRestarting
+        exp_alerts: []
+
+  # A container that crashed once long ago keeps its count until it is recreated.
+  - interval: 1m
+    name: an old restart count stays quiet
+    input_series:
+      - series: 'container_start_time_seconds{name="scrutiny", id="s", restart_count="1"}'
+        values: '1000x60'
+    alert_rule_test:
+      - eval_time: 45m
+        alertname: ContainerRestarting
+        exp_alerts: []
+
+  # A deploy replaces the container: new id, no restart count.
+  - interval: 1m
+    name: a recreated container stays quiet
+    input_series:
+      - series: 'container_start_time_seconds{name="app", id="old"}'
+        values: '1000x30 stale'
+      - series: 'container_start_time_seconds{name="app", id="new"}'
+        values: '_x31 2800x30'
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: ContainerRestarting
+        exp_alerts: []
+
   - interval: 1m
     name: all critical containers running stays quiet
     input_series:

@@ -187,7 +187,7 @@ echo "=== 3. Monitoring, syslog, UPS, alerts ==="
 run_test "node_exporter (:9100) and rsyslog forwarding active" remote t_monitoring
 run_test "upsmon talking to rack-ups and SOPS secrets present" remote t_ups_and_alerts
 run_test "docker-01 can scrape http://${GAMES_IP}:9100/metrics" \
-  "${SSH_DOCKER[@]}" "curl -fsS --max-time 5 http://${GAMES_IP}:9100/metrics >/tmp/.games-metrics && grep -q '^node_systemd_unit_state{' /tmp/.games-metrics && rm -f /tmp/.games-metrics"
+  "${SSH_DOCKER[@]}" "curl -fsS --max-time 5 http://${GAMES_IP}:9100/metrics >/tmp/.games-metrics && grep -q '^node_uname_info{' /tmp/.games-metrics && rm -f /tmp/.games-metrics"
 
 echo "=== 4. End-to-end production integrations ==="
 run_test "HTTPS proxy reaches https://${AMP_DOMAIN}/ with valid TLS" \

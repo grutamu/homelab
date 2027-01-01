@@ -48,6 +48,12 @@ variable "cpu_type" {
   default     = "host"
 }
 
+variable "cpu_units" {
+  description = "CPU weight when the node is busy (null for the Proxmox default of 100)."
+  type        = number
+  default     = null
+}
+
 variable "memory_mb" {
   description = "Dedicated/maximum RAM in MiB."
   type        = number
@@ -84,6 +90,18 @@ variable "firewall" {
   description = "Enable Proxmox firewall on the NIC."
   type        = bool
   default     = true
+}
+
+variable "net_queues" {
+  description = "VirtIO-net multiqueue count (null uses Proxmox default of 1 queue)."
+  type        = number
+  default     = null
+}
+
+variable "tablet_device" {
+  description = "Enable the emulated USB tablet pointer (disable on headless Linux VMs to avoid constant UHCI host wakeups)."
+  type        = bool
+  default     = false
 }
 
 variable "mac_address" {

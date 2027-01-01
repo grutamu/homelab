@@ -20,3 +20,9 @@ regexTarget = "line"
 regexes = [
   '''DISCORD_OWNER_ID=\d{17,20}''',
 ]
+
+[[rules]]
+id = "unifi-protect-stream-link"
+description = "UniFi Protect stream link: anyone who has it can watch the camera"
+regex = '''rtsp[sx]?://[^/\s"']+:744[17]/([A-Za-z0-9]{8,})'''
+keywords = ["rtsp"]
