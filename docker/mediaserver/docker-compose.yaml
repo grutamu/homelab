@@ -141,7 +141,7 @@ services:
       - proxy
 
   recyclarr:
-    image: ghcr.io/recyclarr/recyclarr:9.3.0
+    image: ghcr.io/recyclarr/recyclarr:9.4.0
     container_name: recyclarr
     restart: unless-stopped
     mem_limit: 512m
