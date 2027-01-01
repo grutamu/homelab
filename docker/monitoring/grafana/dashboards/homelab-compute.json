@@ -1886,7 +1886,7 @@
       "id": 14,
       "type": "stat",
       "title": "Not backed up",
-      "description": "VMs that no Proxmox backup job covers.",
+      "description": "VMs that no Proxmox backup job covers. Leaves out nas, because the backups are stored on it.",
       "datasource": {
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
@@ -1898,7 +1898,7 @@
             "type": "prometheus",
             "uid": "PBFA97CFB590B2093"
           },
-          "expr": "sum(pve_not_backed_up_total)",
+          "expr": "sum(pve_not_backed_up_total) - (sum(pve_not_backed_up_info * on (id) group_left() pve_guest_info{name=\"nas\"}) or vector(0))",
           "legendFormat": "__auto",
           "instant": true,
           "range": false
