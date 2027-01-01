@@ -1,6 +1,7 @@
 import re
 import os
 import logging
+import threading
 import requests
 import docker
 
@@ -14,6 +15,12 @@ CNAME_TARGET  = os.environ.get("CNAME_TARGET", "docker-01.calzone.zone")
 # Hosts that must resolve to their public address at home too. They never get a
 # rewrite, and one left over from before they were listed is removed at startup.
 SKIP_HOSTS    = {h.strip() for h in os.environ.get("SKIP_HOSTS", "").split(",") if h.strip()}
+
+# How long a host must be gone before its record is removed. A deploy destroys a
+# container and starts its replacement seconds later. Removing the record in
+# between makes everyone who asks in that gap remember "no such name" for up to
+# half an hour, long after the app is back (Sonarr and Maintainerr, 2026-12-31).
+REMOVE_AFTER  = int(os.environ.get("REMOVE_AFTER_SECONDS", "600"))
 
 HOST_RE = re.compile(r'Host\(`([^`]+)`\)')
 
@@ -59,6 +66,27 @@ def hosts_from_labels(labels):
     ]
 
 
+def remove_if_unused(host):
+    """Remove a record, unless a container has claimed the host again."""
+    try:
+        client = docker.from_env()
+        try:
+            if any(host in hosts_from_labels(c.labels) for c in client.containers.list()):
+                return
+        finally:
+            client.close()
+        # A session of its own: this runs on a timer thread.
+        remove_rewrite(session(), host)
+    except Exception as e:
+        log.error(f"Failed to remove {host}: {e}")
+
+
+def schedule_removal(host):
+    timer = threading.Timer(REMOVE_AFTER, remove_if_unused, [host])
+    timer.daemon = True
+    timer.start()
+
+
 def remove_skipped(s):
     existing = list_rewrites(s)
     for host in sorted(SKIP_HOSTS):
@@ -95,7 +123,7 @@ def main():
                 if action == "start":
                     add_rewrite(s, host)
                 elif action == "destroy":
-                    remove_rewrite(s, host)
+                    schedule_removal(host)
             except Exception as e:
                 log.error(f"Failed to handle {action} for {host}: {e}")
 

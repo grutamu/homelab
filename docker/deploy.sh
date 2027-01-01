@@ -33,11 +33,12 @@ REPO="$(cd "$(dirname "$0")" && pwd)"
 #              attach to as external, so it has to exist before they start.
 #   infra      before mcp-servers. It owns the `mcp-servers` network, which
 #              mcp-servers attaches to as external.
-#   backup     last. It attaches to other stacks' networks as external.
+#   backup     near the end. It attaches to other stacks' networks as external.
+#   canary     last, for the same reason (Immich's network).
 STACKS=(1password traefik infra monitoring
         mediaserver torrent immich paperless frigate netbox
         audiobookshelf mealie grimmory shelfmark
-        minio syncthing mcp-servers cliproxyapi ai-ops backup adguard-sync)
+        minio syncthing mcp-servers cliproxyapi ai-ops backup adguard-sync canary)
 
 if [ "${1:-}" = "--list" ]; then
     printf '%s\n' "${STACKS[@]}"
@@ -50,8 +51,8 @@ container_started_at() {
         "$1" 2>/dev/null || true
 }
 
-# Prometheus and Alertmanager read their configs (and rules) from bind mounts,
-# so editing them changes no part of the container spec: `compose up -d` finds
+# Prometheus, Alertmanager and Blackbox read their configs (and rules) from bind
+# mounts, so editing them changes no part of the container spec: `compose up -d` finds
 # an up-to-date container and leaves it running untouched, and nothing watches
 # the files. A config or rule change therefore deploys "successfully" and then
 # sits on disk inert until some unrelated restart picks it up — which is how a
@@ -231,10 +232,11 @@ deploy() {
 
     echo "==> $stack"
 
-    local prom_before="" am_before=""
+    local prom_before="" am_before="" bb_before=""
     if [ "$stack" = "monitoring" ]; then
         prom_before=$(container_started_at prometheus)
         am_before=$(container_started_at alertmanager)
+        bb_before=$(container_started_at blackbox_exporter)
     fi
 
     # Stacks that build their own image (paperless, backup, adguard-sync) need
@@ -285,6 +287,8 @@ deploy() {
     refresh_changed_nfs_volumes "$compose" "${up[@]}"
 
     if [ "$stack" = "monitoring" ]; then
+        # Before Prometheus, whose config names the modules defined in this one.
+        reload_http_config blackbox_exporter http://localhost:9115/-/reload "$bb_before"
         reload_http_config prometheus http://localhost:9090/-/reload "$prom_before"
         reload_http_config alertmanager http://localhost:9093/-/reload "$am_before"
     fi
@@ -350,8 +354,8 @@ if [ $# -ge 1 ]; then
 else
     # Respect inter-stack dependencies while parallelizing independent stacks:
     #   1. 1password, traefik, infra run first (sequentially).
-    #   2. All other stacks except backup run in parallel (up to 4 at a time).
-    #   3. backup runs last once all DB stack networks exist.
+    #   2. All other stacks except backup and canary run in parallel (up to 4 at a time).
+    #   3. backup and canary run last once all DB stack networks exist.
     deploy 1password
     deploy traefik
     deploy infra
@@ -359,13 +363,14 @@ else
     MIDDLE_STACKS=()
     for stack in "${STACKS[@]}"; do
         case "$stack" in
-            1password|traefik|infra|backup) continue ;;
+            1password|traefik|infra|backup|canary) continue ;;
             *) MIDDLE_STACKS+=("$stack") ;;
         esac
     done
     deploy_parallel "${MIDDLE_STACKS[@]}"
 
     deploy backup
+    deploy canary
 fi
 
 echo ""

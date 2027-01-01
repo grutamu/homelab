@@ -178,7 +178,17 @@ scrape_configs:
         labels:
           host: edge-01
 
-  # Blackbox: services with unauthenticated 200 endpoints
+  # canary: uses each app the way a person would (docker/canary/readme.md).
+  - job_name: 'canary'
+    scrape_interval: 30s
+    static_configs:
+      - targets: ['canary:9096']
+
+  # Blackbox tests the way *to* an app: DNS, certificate, Traefik route, login.
+  # Whether the app behind it works is the canary's half. A test in docker/canary
+  # fails when a Traefik host is missing here.
+  #
+  # Reachable without a login, so these do get an answer from the app.
   - job_name: 'blackbox_http'
     scrape_interval: 60s
     metrics_path: /probe
@@ -191,7 +201,14 @@ scrape_configs:
           - https://audiobookshelf.calzone.zone/healthcheck
           - https://grafana.calzone.zone/api/health
           - https://requests.calzone.zone/api/v1/status
+          - https://invite.calzone.zone/
           - https://books.calzone.zone/api/v1/healthcheck
+          - https://paperless.calzone.zone/accounts/login/
+          - https://netbox.calzone.zone/login/
+          - https://auth.calzone.zone/.well-known/openid-configuration
+          - https://tautulli.calzone.zone/status
+          - https://s3.calzone.zone/minio/health/live
+          - https://cliproxy.calzone.zone/healthz
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
@@ -200,31 +217,44 @@ scrape_configs:
       - target_label: __address__
         replacement: blackbox_exporter:9115
 
-  # Blackbox: services that return 302 (login redirect or pocket-id-auth)
-  - job_name: 'blackbox_http_redirect_ok'
+  # Behind the login: passes when Traefik sends us to auth.calzone.zone.
+  - job_name: 'blackbox_sso'
     scrape_interval: 60s
     metrics_path: /probe
     params:
-      module: [http_2xx_or_redirect]
+      module: [sso_redirect]
     static_configs:
       - targets:
-          - https://paperless.calzone.zone/accounts/login/
-          - https://netbox.calzone.zone/login/
-          - https://auth.calzone.zone/
-          - https://sonarr.calzone.zone/ping
-          - https://radarr.calzone.zone/ping
-          - https://radarr-4k.calzone.zone/ping
-          - https://prowlarr.calzone.zone/ping
-          - https://bazarr.calzone.zone/ping
+          - https://sonarr.calzone.zone/
+          - https://radarr.calzone.zone/
+          - https://radarr-4k.calzone.zone/
+          - https://prowlarr.calzone.zone/
+          - https://bazarr.calzone.zone/
           - https://sabnzbd.calzone.zone/
+          - https://qbittorrent.calzone.zone/
           - https://bookrequests.calzone.zone/
-          - https://frigate.calzone.zone/api/version
-          - https://tautulli.calzone.zone/
+          - https://frigate.calzone.zone/
           - https://alertmanager.calzone.zone/
           - https://backrest.calzone.zone/
           - https://maintainerr.calzone.zone/
+          - https://minio.calzone.zone/
           - https://traefik-dashboard.calzone.zone/
           - https://syncthing.calzone.zone/
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox_exporter:9115
+
+  - job_name: 'blackbox_dns'
+    scrape_interval: 60s
+    metrics_path: /probe
+    params:
+      module: [dns_internal]
+    static_configs:
+      - targets: ['192.168.99.5']
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target

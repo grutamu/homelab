@@ -123,7 +123,9 @@ services:
     command:
       - --config.file=/etc/blackbox_exporter/blackbox.yml
     volumes:
-      - ./blackbox/blackbox.yml:/etc/blackbox_exporter/blackbox.yml:ro
+      # The directory, not the file: git replaces files, and a single-file mount
+      # would keep showing the old one. deploy.sh reloads it.
+      - ./blackbox:/etc/blackbox_exporter:ro
     networks:
       - proxy
 

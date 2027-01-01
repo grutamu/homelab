@@ -27,7 +27,8 @@ Docker Compose configurations for the self-hosted homelab (`grutamu/homelab`). E
 | [AlertManager](https://prometheus.io/docs/alerting/latest/alertmanager/) | Alerting |
 | [cAdvisor](https://github.com/google/cadvisor) | Container resource metrics |
 | [Node Exporter](https://github.com/prometheus/node_exporter) | Host system metrics (native NixOS service on `:9100`, scraped via `host-gateway`) |
-| [Blackbox Exporter](https://github.com/prometheus/blackbox_exporter) | HTTP/TCP/ICMP probes for service reachability and TLS cert expiry |
+| [Blackbox Exporter](https://github.com/prometheus/blackbox_exporter) | Probes the way to each app: DNS, certificate, route and login. Whether the app works is the canary's job |
+| [canary](./canary/) | Uses every app for real (reads its database, storage, download clients, cameras) and checks after each deploy that nothing broke |
 | [Loki](https://grafana.com/oss/loki/) | Log aggregation — 30-day retention, queryable from Grafana |
 | [Alloy](https://grafana.com/oss/alloy-opentelemetry-collector/) | Ships container logs, host journald, and network syslog (port 1514) to Loki — see [docs/runbooks/logging.md](../docs/runbooks/logging.md) |
 | [ai-ops](./ai-ops/) | gpu-host LLM helpers: AI triage follow-ups for Alertmanager alerts, plus daily Loki error and AdGuard/UniFi network digests to Discord (advisory only) |
@@ -116,7 +117,7 @@ ssh root@docker-01 'bash -l -c "/root/homelab/docker/deploy.sh"'
 
 ### DNS
 
-All services are accessed at `[service].calzone.zone` over HTTPS. DNS rewrites are managed automatically by the `adguard-sync` container — when a container with Traefik labels starts, a CNAME rewrite (`service.calzone.zone → docker-01.calzone.zone`) is created in AdGuard Home automatically. No manual DNS configuration needed when adding new services. Hosts listed in `SKIP_HOSTS` (`requests`, `invite`, `auth`) are left out on purpose: they use their public Cloudflare address at home too.
+All services are accessed at `[service].calzone.zone` over HTTPS. DNS rewrites are managed automatically by the `adguard-sync` container — when a container with Traefik labels starts, a CNAME rewrite (`service.calzone.zone → docker-01.calzone.zone`) is created in AdGuard Home automatically. A record is removed only once its host has been gone for 10 minutes, so a deploy never makes a name disappear. No manual DNS configuration needed when adding new services. Hosts listed in `SKIP_HOSTS` (`requests`, `invite`, `auth`) are left out on purpose: they use their public Cloudflare address at home too.
 
 ### Viewing logs
 
