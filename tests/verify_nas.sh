@@ -10,14 +10,13 @@ set -euo pipefail
 # Usage: make test-nas
 
 NAS_HOST="${NAS_HOST:-192.168.99.10}"
-PVE_HOST="${PVE_HOST:-192.168.10.10}"
+DOCKER_HOST_IP="${DOCKER_HOST_IP:-192.168.99.41}"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/truenas}"
-PVE_KEY="${PVE_KEY:-$HOME/.ssh/pve01}"
 
 SSH_NAS=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none -o IdentitiesOnly=yes
   -o StrictHostKeyChecking=accept-new -i "$SSH_KEY" "root@${NAS_HOST}")
-SSH_PVE=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none -o IdentitiesOnly=yes
-  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i "$PVE_KEY" "root@${PVE_HOST}")
+SSH_DOCKER=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none -o IdentitiesOnly=yes
+  -o StrictHostKeyChecking=accept-new -i "$SSH_KEY" "root@${DOCKER_HOST_IP}")
 
 PASS_COUNT=0
 FAIL_COUNT=0
@@ -46,8 +45,8 @@ on_nas() {
   "${SSH_NAS[@]}" "set -euo pipefail"$'\n'"$1"
 }
 
-on_pve() {
-  "${SSH_PVE[@]}" "set -euo pipefail"$'\n'"$1"
+on_docker() {
+  "${SSH_DOCKER[@]}" "set -euo pipefail"$'\n'"$1"
 }
 
 echo "=== nas verification (host ${NAS_HOST}) ==="
@@ -231,7 +230,8 @@ run_test "Storage metrics collector publishes pool membership, media disk and me
   if grep -q "^node_textfile_scrape_error 1$" <<< "$m"; then echo "node_exporter failed to parse a textfile" >&2; exit 1; fi
 '
 
-run_test "Prometheus node (9100), ZFS (9134), and smartctl (9633) exporters serve metrics on VLAN 99" on_pve "
+# From docker-01, where Prometheus runs: the exporters only accept VLAN 99.
+run_test "docker-01 can scrape the node (9100), ZFS (9134), and smartctl (9633) exporters" on_docker "
   m9100=\$(curl -sf -m 10 http://${NAS_HOST}:9100/metrics)
   grep -q '^node_uname_info' <<< \"\$m9100\"
   m9134=\$(curl -sf -m 10 http://${NAS_HOST}:9134/metrics)

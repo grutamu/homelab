@@ -11,8 +11,7 @@ set -euo pipefail
 
 DOCKER_HOST_IP="${DOCKER_HOST_IP:-192.168.99.41}"
 SSH_KEY="${SSH_KEY:-$HOME/.ssh/truenas}"
-PVE_HOST="${PVE_HOST:-192.168.10.10}"
-PVE_KEY="${PVE_KEY:-$HOME/.ssh/pve01}"
+NAS_HOST="${NAS_HOST:-192.168.99.10}"
 TAILSCALE_IP="${TAILSCALE_IP:-100.79.25.97}"
 TEST_IMAGE="${TEST_IMAGE:-alpine:3.21}"
 EXPECTED_HOSTKEY_FP="${EXPECTED_HOSTKEY_FP:-SHA256:PncHwUfU6KVzrJQY/o4k9S8PBk2ygvTqQ4lOsdmUhEA}"
@@ -21,8 +20,8 @@ EXPECTED_SYNCTHING_ID="${EXPECTED_SYNCTHING_ID:-VRBCD3V-CMVEJG5-I2DTPVG-ECMBTU3-
 
 SSH_D=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none -o IdentitiesOnly=yes
   -o StrictHostKeyChecking=accept-new -i "$SSH_KEY" "root@${DOCKER_HOST_IP}")
-SSH_PVE=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none -o IdentitiesOnly=yes
-  -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i "$PVE_KEY" "root@${PVE_HOST}")
+SSH_NAS=(ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none -o IdentitiesOnly=yes
+  -o StrictHostKeyChecking=accept-new -i "$SSH_KEY" "root@${NAS_HOST}")
 
 PASS_COUNT=0
 FAIL_COUNT=0
@@ -52,6 +51,8 @@ run_test() {
 read -r -d '' LIB <<'EOF' || true
 set -euo pipefail
 
+# Hosts served by Traefik on docker-01 (each is resolved to its address below).
+# auth.calzone.zone runs on Cloudflare; its Blackbox probe is covered by t_prometheus.
 ENDPOINTS="
 https://photos.calzone.zone/api/server/ping
 https://mealie.calzone.zone/api/app/about
@@ -60,7 +61,6 @@ https://grafana.calzone.zone/api/health
 https://books.calzone.zone/api/v1/healthcheck
 https://paperless.calzone.zone/accounts/login/
 https://netbox.calzone.zone/login/
-https://auth.calzone.zone/
 https://sonarr.calzone.zone/ping
 https://radarr.calzone.zone/ping
 https://radarr-4k.calzone.zone/ping
@@ -316,7 +316,9 @@ t_identities() {
 
 t_runner() {
   docker ps -q --filter name=^github_runner$ --filter status=running | grep -q .
-  docker logs --tail 300 github_runner 2>&1 | grep -q 'Listening for Jobs'
+  # Not a pipe: grep -q stops at the first match, which fails docker logs under pipefail.
+  logs=$(docker logs --tail 300 github_runner 2>&1)
+  grep -q 'Listening for Jobs' <<< "$logs"
   docker exec github_runner git -C /root/homelab fetch --dry-run origin
 }
 EOF
@@ -328,8 +330,8 @@ remote() {
   "${SSH_D[@]}" "${prelude}"$'\n'"${LIB}"$'\n'"$1"
 }
 
-on_pve() {
-  "${SSH_PVE[@]}" "$(printf 'set -euo pipefail\nTARGET=%q\n' "$DOCKER_HOST_IP")"$'\n'"$1"
+on_nas() {
+  "${SSH_NAS[@]}" "$(printf 'set -euo pipefail\nTARGET=%q\n' "$DOCKER_HOST_IP")"$'\n'"$1"
 }
 
 host_key_matches() {
@@ -354,8 +356,16 @@ run_test "HTTPS fetch works inside a container without SSH keys (github-runner's
 echo "=== 3. Docker Engine, networking and firewall ==="
 run_test "Docker: overlay2 (no containerd snapshotter), json-file logs, systemd cgroups, live-restore, compose + buildx, weekly prune" remote t_docker_engine
 run_test "networkd leaves veths unmanaged; bridge container reaches node_exporter via host-gateway:9100" remote t_bridges
-run_test "node_exporter :9100 reachable from VLAN 99 (pve-01)" on_pve 'curl -sf -m 5 "http://$TARGET:9100/metrics" | grep -q ^node_uname_info'
-run_test "1Password Connect :7070 is firewalled from the LAN" on_pve '! curl -s -m 3 -o /dev/null "http://$TARGET:7070/heartbeat"'
+run_test "node_exporter :9100 reachable from VLAN 99 (nas)" on_nas '
+  m=$(curl -sf -m 5 "http://$TARGET:9100/metrics")
+  grep -q ^node_uname_info <<< "$m"
+'
+# Same source host as above, so a timeout here (curl exit 28) is the firewall dropping :7070.
+run_test "1Password Connect :7070 is firewalled from the LAN" on_nas '
+  rc=0
+  curl -s -m 3 -o /dev/null "http://$TARGET:7070/heartbeat" || rc=$?
+  [[ "$rc" == 28 ]] || { echo "expected a timeout (28), curl exited $rc" >&2; exit 1; }
+'
 
 echo "=== 4. NFSv4.2 Docker volumes ==="
 run_test "local-driver NFS volume from nas mounts with vers=4.2,nconnect=4 and node_exporter can statfs it" remote t_nfs_volume

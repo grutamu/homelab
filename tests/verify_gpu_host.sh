@@ -123,8 +123,11 @@ t_tailscale() {
 t_exporters() {
   systemctl is-active --quiet prometheus-node-exporter.service
   systemctl is-active --quiet prometheus-nvidia-gpu-exporter.service
-  curl -fsS --max-time 5 http://127.0.0.1:9100/metrics | grep -q '^node_uname_info{'
-  curl -fsS --max-time 10 http://127.0.0.1:9835/metrics | grep -q '^nvidia_smi_memory_used_bytes{'
+  # Not pipes: grep -q stops at the first match, which fails curl under pipefail.
+  m9100=$(curl -fsS --max-time 5 http://127.0.0.1:9100/metrics)
+  grep -q '^node_uname_info{' <<< "$m9100"
+  m9835=$(curl -fsS --max-time 10 http://127.0.0.1:9835/metrics)
+  grep -q '^nvidia_smi_memory_used_bytes{' <<< "$m9835"
   systemctl is-active --quiet syslog.service
   logger -t gpu-host-verify "verify_gpu_host"
 }
