@@ -1,7 +1,7 @@
 {
   "uid": "homelab-overview",
   "title": "Homelab · Overview",
-  "description": "The whole homelab on one page: what is wrong now, then compute, storage, network and services. Each section links to its own dashboard. Proxmox itself and the UniFi devices send no metrics, so they only show up through the machines and networks that depend on them.",
+  "description": "The whole homelab on one page: what is wrong now, then compute, storage, network and services. Each section links to its own dashboard.",
   "tags": [
     "homelab"
   ],
@@ -1248,6 +1248,256 @@
     },
     {
       "id": 10,
+      "type": "stat",
+      "title": "PVE CPU",
+      "description": "Share of the Proxmox host's cores in use, by all VMs and the host itself.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(pve_cpu_usage_ratio{id=~\"node/.+\"})",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#6e7079",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "orange",
+                "value": 0.85
+              },
+              {
+                "color": "red",
+                "value": 0.95
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "No data",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "links": [
+        {
+          "title": "Compute",
+          "url": "/d/homelab-compute?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 15,
+        "y": 9
+      }
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "PVE RAM",
+      "description": "Share of the Proxmox host's memory in use, by all VMs and the host itself.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "max(pve_memory_usage_bytes{id=~\"node/.+\"} / pve_memory_size_bytes{id=~\"node/.+\"})",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#6e7079",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "orange",
+                "value": 0.85
+              },
+              {
+                "color": "red",
+                "value": 0.95
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "No data",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "links": [
+        {
+          "title": "Compute",
+          "url": "/d/homelab-compute?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 18,
+        "y": 9
+      }
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "VMs down",
+      "description": "VMs set to start with the host that are not running now.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "count((pve_up{id=~\"(qemu|lxc)/.+\"} == 0) and on (id) (pve_onboot_status == 1) and on (id) pve_guest_info{template=\"0\"}) or 0 * count(pve_up{id=~\"(qemu|lxc)/.+\"})",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#6e7079",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "links": [
+        {
+          "title": "Compute",
+          "url": "/d/homelab-compute?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 21,
+        "y": 9
+      }
+    },
+    {
+      "id": 13,
       "type": "timeseries",
       "title": "CPU by host",
       "description": "Share of all cores in use.",
@@ -1436,14 +1686,14 @@
         }
       ],
       "gridPos": {
-        "h": 10,
+        "h": 6,
         "w": 9,
         "x": 15,
-        "y": 9
+        "y": 13
       }
     },
     {
-      "id": 11,
+      "id": 14,
       "type": "row",
       "title": "Storage",
       "collapsed": false,
@@ -1456,7 +1706,7 @@
       }
     },
     {
-      "id": 12,
+      "id": 15,
       "type": "bargauge",
       "title": "Pool space used",
       "description": "How full each storage pool is. The alerts start at 85 %.",
@@ -1555,7 +1805,7 @@
       }
     },
     {
-      "id": 13,
+      "id": 16,
       "type": "stat",
       "title": "Pools",
       "description": "State of each storage pool. hdd-pool and ssd-pool are ZFS. media is SnapRAID + mergerfs: FAULTED means not mounted, DEGRADED means a disk cannot be read or is missing.",
@@ -1683,7 +1933,7 @@
       }
     },
     {
-      "id": 14,
+      "id": 17,
       "type": "stat",
       "title": "Drives",
       "description": "Drives passing their own SMART self-assessment, and drives failing it.",
@@ -1799,7 +2049,7 @@
       }
     },
     {
-      "id": 15,
+      "id": 18,
       "type": "stat",
       "title": "Hottest drive",
       "description": "The SMART temperature alert starts at 55 °C.",
@@ -1884,7 +2134,7 @@
       }
     },
     {
-      "id": 16,
+      "id": 19,
       "type": "stat",
       "title": "Last good backup",
       "description": "When each backup last finished without an error. Red means overdue: none in 36 h for the app backups (Backrest, nightly), 30 h for media parity (SnapRAID) and nas-01 (daily), or 8 days for Backblaze B2 (weekly).",
@@ -2103,7 +2353,7 @@
       }
     },
     {
-      "id": 17,
+      "id": 20,
       "type": "row",
       "title": "Network",
       "collapsed": false,
@@ -2116,7 +2366,7 @@
       }
     },
     {
-      "id": 18,
+      "id": 21,
       "type": "state-timeline",
       "title": "Can each part of the network be reached?",
       "description": "Seen from docker-01. A network counts as reachable when at least one machine on it answers the metrics scrape, so a single host being down does not turn it red. Internet is whether the login page, which runs on Cloudflare, answers at all.",
@@ -2261,13 +2511,165 @@
       "maxDataPoints": 300,
       "gridPos": {
         "h": 8,
-        "w": 12,
+        "w": 11,
         "x": 0,
         "y": 28
       }
     },
     {
-      "id": 19,
+      "id": 22,
+      "type": "stat",
+      "title": "UniFi offline",
+      "description": "Switches, access points and gateways that UniFi knows but cannot reach.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "sum(unpoller_site_disconnected)",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#6e7079",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 0
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "links": [
+        {
+          "title": "Network",
+          "url": "/d/homelab-network?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 11,
+        "y": 28
+      }
+    },
+    {
+      "id": 23,
+      "type": "stat",
+      "title": "Clients",
+      "description": "Devices connected now, on cable and Wi-Fi.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "PBFA97CFB590B2093"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "PBFA97CFB590B2093"
+          },
+          "expr": "sum(unpoller_site_users{subsystem=~\"lan|wlan\"}) + sum(unpoller_site_guests{subsystem=~\"lan|wlan\"})",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": [],
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "links": [
+        {
+          "title": "Network",
+          "url": "/d/homelab-network?${__url_time_range}",
+          "targetBlank": false
+        }
+      ],
+      "gridPos": {
+        "h": 4,
+        "w": 3,
+        "x": 11,
+        "y": 32
+      }
+    },
+    {
+      "id": 24,
       "type": "timeseries",
       "title": "Received by host",
       "description": "Traffic arriving at each machine's network card. Tailscale traffic is included, because it arrives through the card.",
@@ -2456,13 +2858,13 @@
       ],
       "gridPos": {
         "h": 8,
-        "w": 12,
-        "x": 12,
+        "w": 10,
+        "x": 14,
         "y": 28
       }
     },
     {
-      "id": 20,
+      "id": 25,
       "type": "row",
       "title": "Services",
       "collapsed": false,
@@ -2475,7 +2877,7 @@
       }
     },
     {
-      "id": 21,
+      "id": 26,
       "type": "stat",
       "title": "Does each app work?",
       "description": "One tile per app, from the canary, which uses each app for real. Red when any check of that app fails.",
@@ -2571,7 +2973,7 @@
       }
     },
     {
-      "id": 22,
+      "id": 27,
       "type": "stat",
       "title": "Containers",
       "description": "Containers running on docker-01. edge-01 runs its own, which are not counted.",
@@ -2643,7 +3045,7 @@
       }
     },
     {
-      "id": 23,
+      "id": 28,
       "type": "stat",
       "title": "Restarts",
       "description": "Containers that crashed and were restarted by Docker in the last hour. Deploys and reboots do not count.",
@@ -2723,7 +3125,7 @@
       }
     },
     {
-      "id": 24,
+      "id": 29,
       "type": "stat",
       "title": "Near limit",
       "description": "Containers using more than 85 % of their memory limit, where the alert starts.",
@@ -2803,7 +3205,7 @@
       }
     },
     {
-      "id": 25,
+      "id": 30,
       "type": "timeseries",
       "title": "Web requests by result",
       "description": "Requests passing through Traefik on docker-01. 5xx means an app failed to answer; 4xx is usually a bad address or a missing login.",
