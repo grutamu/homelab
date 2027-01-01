@@ -291,9 +291,11 @@ services:
       - RADARR_API_KEY=${RADARR_API_KEY}
       - RADARR_4K_URL=http://radarr-4k:7878
       - RADARR_4K_API_KEY=${RADARR_4K_API_KEY}
-      # llama.cpp ignores the model name and serves whatever is loaded. When
-      # gpu-host is booted into Windows the rules still run and LLM cases wait.
-      - LLM_URL=http://gpu-host.calzone.zone:8090/v1
+      # llama.cpp/QEngine ignores the model name and serves whatever is loaded.
+      # Use gpu-host's Tailscale IP (matching ai-ops): AdGuard does not resolve
+      # gpu-host.calzone.zone from VLAN 99. When gpu-host is booted into Windows
+      # the rules still run and LLM cases wait.
+      - LLM_URL=http://100.123.167.70:8090/v1
       # The bot posts flagged items here, and only DISCORD_OWNER_ID's clicks count.
       - DISCORD_BOT_TOKEN=${DISCORD_BOT_TOKEN}
       - DISCORD_CHANNEL_ID=1579518359962386584

@@ -25,7 +25,7 @@ in
       description = ''
         Host TCP ports that containers on Docker bridge networks may reach
         (e.g. Prometheus scraping the native node_exporter via `host-gateway`,
-        or same-bridge hairpin to published ports like 80/443/32400, where
+        or same-bridge hairpin to published ports like 80/443, where
         Docker's PREROUTING DNAT skips traffic arriving on the container's own
         bridge and delivers it to `docker-proxy` via the host INPUT chain).
       '';

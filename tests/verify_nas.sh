@@ -153,10 +153,14 @@ run_test "Timers active (sanoid, zfs-scrub, zfs-trim, snapraid, storage-metrics,
   done
 '
 
-run_test "Sanoid snapshots present on protected datasets, absent on frigate, and hdd-pool/media ZFS dataset removed" on_nas '
+run_test "Sanoid snapshots present on protected datasets, capped on proxmox/veeam, absent on frigate, and hdd-pool/media ZFS dataset removed" on_nas '
   snaps=$(zfs list -H -t snapshot -o name)
-  for inc in ssd-pool/nas-data ssd-pool/photos ssd-pool/apps/paperless hdd-pool/backups/proxmox hdd-pool/backups/veeam; do
+  for inc in ssd-pool/nas-data ssd-pool/photos ssd-pool/apps/paperless hdd-pool/backups/docker01 hdd-pool/backups/homeassistant hdd-pool/backups/proxmox hdd-pool/backups/veeam; do
     grep -q "^${inc}@autosnap_" <<< "$snaps" || { echo "missing snapshot on $inc" >&2; exit 1; }
+  done
+  for short in hdd-pool/backups/proxmox hdd-pool/backups/veeam; do
+    count=$(grep -c "^${short}@autosnap_.*_daily$" <<< "$snaps" || true)
+    (( count <= 4 )) || { echo "too many daily snapshots on $short ($count > 4; expected <= 3 steady-state)" >&2; exit 1; }
   done
   if grep -q "^ssd-pool/frigate@autosnap_" <<< "$snaps"; then
     echo "unexpected snapshot on excluded dataset ssd-pool/frigate" >&2
