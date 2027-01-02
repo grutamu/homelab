@@ -13,6 +13,7 @@ in
     ./hardware.nix
     ./onepassword.nix
     ./pikiosk-update.nix
+    ./qwen-agent
   ];
 
   # ── Network ───────────────────────────────────────────────────────────────
@@ -159,6 +160,10 @@ in
 
   users.users.admin.extraGroups = [ "docker" ];
 
+  # No /share/doc: building Python's docs is broken in nixpkgs (3.14.11, missing
+  # tools/static/search_scorer.js) and failed the whole system. Man pages stay.
+  documentation.doc.enable = false;
+
   environment.systemPackages = with pkgs; [
     btop
     chromium
@@ -217,6 +222,20 @@ in
       ANTHROPIC_BASE_URL = "https://cliproxy.calzone.zone";
       DISABLE_AUTOUPDATER = "1";
     };
+  };
+
+  # The local model as a coding agent, without this user's access to the lab.
+  homelab.qwenAgent = {
+    enable = true;
+    user = "zbardwell";
+    repository = "/home/zbardwell/homelab";
+    sshHosts = [
+      "192.168.99.5" # adguard
+      "192.168.99.10" # nas
+      "192.168.99.20" # tailscale-home
+      "192.168.99.30" # games
+      "192.168.99.41" # docker-01
+    ];
   };
 
   homelab.alerts = {

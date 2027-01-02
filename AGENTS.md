@@ -8,7 +8,7 @@ Operating manual for **local and cloud AI agents** managing `grutamu/homelab` â€
 
 ## 1. Hard Red Lines (Never Violate)
 
-Software deny rules and the `PreToolUse` safety/anti-loop hook (`scripts/ops/claude_guard.py`) in [`.claude/settings.json`](.claude/settings.json) reinforce these in Claude Code; obey them in **every** harness:
+Claude Code's deny rules in [`.claude/settings.json`](.claude/settings.json) enforce a few of these, and the local model runs in a sandbox that enforces most of them ([`docs/runbooks/local-llm-ops.md`](docs/runbooks/local-llm-ops.md)). Obey them in **every** harness, enforced or not:
 
 1. **Branch + PR only.** Never push to `main`, never force-push `main`, never run `gh pr merge`. Merges to `main` touching `docker/**` immediately auto-deploy to `docker-01`. Only push or open a PR when the user asks (or hand back ready-to-review changes on a feature branch).
 2. **No unsolicited live mutations.** Never run `docker/deploy.sh`, `make deploy-*`, `tofu apply`, `nixos-rebuild switch`, or any container/DB/firewall/filesystem write on a remote host unless the user explicitly asks you to execute it in this turn.

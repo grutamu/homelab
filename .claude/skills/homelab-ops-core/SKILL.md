@@ -44,7 +44,7 @@ Always pick the safest, narrowest tool that answers the question:
 - **Tier 0 Diagnosis = ZERO WRITES.** When asked to inspect or diagnose, NEVER create, touch, edit, or delete files on any live host — not even test/probe files in `/docker-data/`, `/tmp/`, or inside a container!
 - **Never loop on failing commands.** If any command fails twice or returns `COULD NOT CHECK` / `Permission denied` / timeout twice, STOP calling it and report `COULD NOT CHECK` immediately. Never claim "all clear" if any check could not run.
 - **Never restart yourself mid-session.** On `gpu-host`, NEVER run `~/qengine-up.sh`, `switch.sh`, `docker restart qengine-*`, `make deploy-gpu-host`, or `reboot` — hand those commands to the user.
-- **Software deny rules & guard hook:** `.claude/settings.json` + `scripts/ops/claude_guard.py` (`PreToolUse` hook) block dangerous commands, forbidden secret file writes, SSH writes in read-only mode, and 3rd identical retry loops in Claude Code. Never attempt to work around deny rules or hooks.
+- **Software limits:** `.claude/settings.json` denies a few commands for every model. The local model also runs in the `claude-qwen` sandbox: no push, no `sudo`, no Docker, read-only SSH checks only. Never attempt to work around a refusal; hand the command to the user instead.
 - **Stay decisive — avoid analysis paralysis:** Once `diagnose`, `add-stack`, `retire-stack`, or `preflight` gives exact facts, act or hand back immediately (budget ≤ 6 exploratory reads).
 - **Two secret systems, never mixed:**
   - Host & IaC secrets → SOPS + age in `secrets/*.yaml` (`.sops.yaml`).

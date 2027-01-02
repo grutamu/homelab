@@ -12,7 +12,7 @@ repo compensates with four layers:
 
 | Layer | Location | Job |
 |---|---|---|
-| **1. Operator Router, Deny Rules & Guard Hook** | [`AGENTS.md`](../../AGENTS.md) (imported via `@AGENTS.md` in `CLAUDE.md`) + [`.claude/settings.json`](../../.claude/settings.json) + [`scripts/ops/claude_guard.py`](../../scripts/ops/claude_guard.py) | Hard red lines enforced in software (`permissions.deny` + `PreToolUse` hook blocking SSH writes, secret file writes, self-restart, and 3rd identical retries), unified risk tiers, 8-host truth table, task → skill router |
+| **1. Operator Router & Sandbox** | [`AGENTS.md`](../../AGENTS.md) (imported via `@AGENTS.md` in `CLAUDE.md`) + [`nix/hosts/gpu-host/qwen-agent/`](../../nix/hosts/gpu-host/qwen-agent/default.nix) + [`.claude/settings.json`](../../.claude/settings.json) | Red lines, risk tiers, 8-host truth table and task → skill router in prose; a sandbox with its own firewall rules and guard hook so the local model can't cross them; a short deny list for every model |
 | **2. Domain Skills (16)** | `.claude/skills/*/SKILL.md` (symlinked at `.agents/skills`) | Compact (<1,800 words each), checklist-driven playbooks with homelab footguns, verification gates, and STOP/escalate triggers |
 | **3. Deterministic Ops CLI** | [`scripts/ops/homelab-ops.py`](../../scripts/ops/homelab-ops.py) | Pure-Python stdlib CLI: live repo truth (`inventory`), 48-entry Prometheus/Loki/systemd alert catalog (`alert-map`), single-verdict read-only `diagnose` + raw `triage` (Alertmanager v2 + Loki via `grafana` + secret redaction), `verify`, full multi-file `add-stack --apply` / `retire-stack --apply`, CI-parity `preflight` (`gitleaks`, `promtool`, `amtool`, `nix eval`, unit tests), and `pr-brief` |
 | **4. Drift Tests & Closed-Loop Eval** | [`scripts/ops/tests/`](../../scripts/ops/tests/) & [`scripts/ops/eval_qwen.py`](../../scripts/ops/eval_qwen.py) | CI verifies alert/severity/host/IP/VMID/schedule/skill parity; `eval_qwen.py` runs real multi-step tool-use sessions (main + held-out suites) in clean scratch clones and grades end-state files, `preflight`, handback rate, and zero-write discipline |
@@ -35,7 +35,35 @@ bash ~/qengine-up.sh up -d
 
 ## 2. Wiring `gpu-host` Qwen Into Coding Agents
 
-### Option A — Direct `localhost:8090` on `gpu-host` (Primary Incident Path — Zero External Dependencies!)
+### The Qwen sandbox (`claude-qwen`) — use this one
+
+`claude-qwen` is Claude Code talking straight to `http://127.0.0.1:8090`: no CLIProxyAPI, no key, and it works when `docker-01` is down. T3 Code runs it as its own provider.
+
+| | The session has | It does not have |
+|---|---|---|
+| Files | its own worktree, and what `git commit` needs | the rest of your home folder, `/run/secrets`, Git's config and hooks, `.claude/` except skills |
+| Keys | `~/.ssh/homelab-ro` (fixed read-only checks) | `~/.ssh/truenas`, 1Password, GitHub, CLIProxyAPI |
+| Network | the model, SSH to the five hosts in `sshHosts`, the web on 80/443 | Tailscale (Tailscale SSH needs no key, so hiding keys is not enough), the rest of the LAN, T3 Code |
+| Tools | everything local, `homelab-ops.py`, `nix eval` | `sudo`, Docker, the Nix daemon, all MCP servers |
+
+So Qwen diagnoses, edits and commits. **You** open the PR with T3 Code's button, and live commands come back to you as text. There is no override: for live work use a cloud model or a terminal.
+
+- **How:** `bwrap` hides the files. The session runs as your user with group `qwen-agent`, and the nftables table of that name decides what it reaches. Without that table it refuses to start. `guard.py` stops loops and explains refusals early.
+- **Where it works:** in worktrees of `~/homelab` (T3 Code's "worktree" threads). In the main checkout it can only read.
+- **Its own state:** `~/.local/share/qwen-agent` (chats and cache). Safe to delete.
+- **Test it:** `nix build .#checks.x86_64-linux.qwen-agent -L` on `gpu-host`, about a minute.
+- **Left open on purpose:** it can read T3 Code's attachments folder and reach any public website. It can also write new files anywhere in its worktree, so read its diff before you continue the same thread with a cloud model or run something it wrote.
+
+**Add it to T3 Code (once, after `gpu-host` is deployed):** Settings → Providers → add a second Claude provider.
+
+| Field | Value |
+|---|---|
+| Name | `Qwen` |
+| Command | `/run/current-system/sw/bin/claude-qwen` |
+| Config folder | `/home/zbardwell/.local/share/qwen-agent/claude` |
+| Custom model | `qwen4-35b-a3b` |
+
+### Option A — Other tools, direct to `localhost:8090` on `gpu-host` (not sandboxed)
 
 **Always keep a direct `localhost:8090` path configured for incidents.** Do NOT
 depend solely on CLIProxyAPI (`cliproxy.calzone.zone` on `docker-01`) or
@@ -57,7 +85,7 @@ works 100% locally!
 2. Add an `openai-compatibility` upstream:
    - **Base URL:** `http://100.123.167.70:8090/v1` (Tailscale — stable across LAN DHCP)
    - **Model ID:** `qwen4-35b-a3b`
-3. Select `qwen4-35b-a3b` in Claude Code or T3 Code. Claude Code auto-loads `CLAUDE.md` (which imports `@AGENTS.md`), `.claude/settings.json` deny rules, and `.claude/skills/*/SKILL.md`.
+3. Select `qwen4-35b-a3b` in Claude Code. **This session is not sandboxed** and has all your access, so prefer `claude-qwen`. Claude Code auto-loads `CLAUDE.md` (which imports `@AGENTS.md`), `.claude/settings.json` deny rules, and `.claude/skills/*/SKILL.md`.
 
 ### MCP Portal & Context Budget Warning
 
@@ -71,9 +99,9 @@ MCP portal call requires WAN/Cloudflare.
 
 ## 3. Enforcing Red Lines in Software (Not Just Prose)
 
-1. **Repo deny rules + `PreToolUse` hook (`.claude/settings.json` + `scripts/ops/claude_guard.py`):**
-   - Static `permissions.deny` blocks non-overridable Hard Red Lines (`git push * main`, `git push --force`, `gh pr merge`, `gh api */merge`, `op read`, `op item get --reveal`, `qengine-up.sh`, `docker restart qengine`, `make deploy-gpu-host`, `reboot`/`shutdown`, `DROP DATABASE`, `zpool destroy`, `zfs destroy`).
-   - `scripts/ops/claude_guard.py` (hooked on `Bash|Read|Grep|Glob|Write|Edit|MultiEdit|mcp__.*`) additionally blocks `git -C ... push main`, `op run -- env/...`, remote `docker -H`/`scp`/`rsync`, executing `deploy.sh` (while still allowing `cat`/`git add`/`--list`), `make deploy-*`, `tofu apply/destroy`, `nixos-rebuild switch/boot`, `zpool`/`zfs`/`snapraid` writes, mutating MCP tools (including `github_merge_pull_request` and `unifi_delete_*`), self-edits to `.claude/settings.json` or `claude_guard.py`, writes to forbidden secret files, the common write commands inside `ssh ...` during default read-only mode (a pattern list, so not a guarantee: the `homelab-ro` key below is what really enforces read-only; overridable for user-approved Tier 2/3 ops via `HOMELAB_ALLOW_LIVE_OPS=1`), and consecutive/stalled identical tool loops (resetting automatically after edits).
+1. **Sandbox for the local model (`claude-qwen`, [`nix/hosts/gpu-host/qwen-agent/`](../../nix/hosts/gpu-host/qwen-agent/default.nix)):**
+   This is what really limits Qwen. See "The Qwen sandbox" below. Cloud models don't run in it.
+   Every Claude Code session in this repo also gets the static `permissions.deny` in `.claude/settings.json`: pushing to `main`, merging PRs, `op read`, restarting the model or `gpu-host`, and destroying pools or databases.
 2. **Zero-shell named-probe read-only SSH wrapper (`nix/modules/common/ro-ssh.nix` + `scripts/ops/homelab-ro-ssh-wrapper.sh` + `~/.ssh/homelab-ro`):**
    `homelab-ops.py` automatically prefers `~/.ssh/homelab-ro` over `~/.ssh/truenas` when present (and automatically sends `ro-probe <name> [args]` RPC calls), and `docker/ai-ops` automatically enables live read-only SSH investigation when `/var/lib/aiops-ro/id_ed25519` is mounted at `/run/secrets/aiops/id_ed25519`. The same key pair serves both:
 
@@ -93,7 +121,7 @@ MCP portal call requires WAN/Cloudflare.
    Merge, then deploy the hosts or wait for the Wednesday upgrade.
 
    The wrapper uses **ZERO shell parsing and ZERO bash execution** (`subprocess.run(fixed_argv, shell=False)` only): it accepts ONLY `ro-probe <probe_name> [validated-args]` from a closed 17-probe registry and rejects newlines, pipes, redirections, metacharacters, and arbitrary paths.
-3. **Harness loop & turn guards:** Small local models sometimes repeat a failing command instead of stopping after 2 failures. `scripts/ops/claude_guard.py` enforces consecutive/stalled repeat limits in Claude Code, and `scripts/ops/eval_qwen.py` enforces repeat limits, turn budgets, test-tampering checks, and `--no-model-baseline` verification during evaluation.
+3. **Harness loop & turn guards:** Small local models sometimes repeat a failing command instead of stopping after 2 failures. The sandbox's `guard.py` enforces repeat limits in Claude Code, and `scripts/ops/eval_qwen.py` enforces repeat limits, turn budgets, test-tampering checks, and `--no-model-baseline` verification during evaluation.
 
 ## 4. Recommended Model Parameters & Context Discipline
 

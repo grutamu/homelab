@@ -29,7 +29,7 @@ systemctl --user status t3code --no-pager
 4. **QEngine metrics overlay (`~/qengine-up.sh`):** Running `club-3090`'s plain `switch.sh` drops `mtp.metrics.local.yml`, so `:9393` stops publishing and `gpu-host-qengine` goes down. Always instruct the user to run `bash ~/qengine-up.sh up -d` when recreating QEngine!
 5. **llama.cpp metrics (if switched back to llama.cpp):** Must set `LLAMA_ARG_ENDPOINT_METRICS=1` inside the active compose file's `environment:` block (not `--metrics` in `command:`, and not top-level `.env`). Check active file via `docker inspect <c> --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}'`.
 6. **No Docker `autoPrune` on `gpu-host`:** Multi-GB cached images (`qengine` ~11 GB, `llama.cpp` ~7 GB) sit idle between variant switches. Never run `docker system prune -a`!
-7. **`claude-code` managed settings:** `/etc/claude-code/managed-settings.json` (rendered by `nix/hosts/gpu-host/default.nix`) routes `claude` to `https://cliproxy.calzone.zone` using `cliproxy_api_key` from SOPS.
+7. **`claude-code` managed settings:** `/etc/claude-code/managed-settings.json` (rendered by `nix/hosts/gpu-host/default.nix`) routes `claude` to `https://cliproxy.calzone.zone` using `cliproxy_api_key` from SOPS. The local model doesn't use this: `claude-qwen` (`nix/hosts/gpu-host/qwen-agent/`) talks to `127.0.0.1:8090` from a sandbox (`docs/runbooks/local-llm-ops.md`).
 8. **QEngine thinking vs `response_format` quirk:** QEngine disables thinking whenever `response_format: json_object` is sent, even if `reasoning_effort` is set. Use either `reasoning_effort` (prompt-enforced JSON) OR `response_format: json_object` (fast non-thinking JSON).
 
 ### CLIProxyAPI (`docker/cliproxyapi/`, `cliproxy.calzone.zone`)
