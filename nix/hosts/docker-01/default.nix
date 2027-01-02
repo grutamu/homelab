@@ -60,6 +60,14 @@ in
       onepassword_credentials_json = {
         mode = "0444";
       };
+
+      # Private half of the read-only key in nix/modules/common/ro-ssh.nix. In its
+      # own file so it can be replaced with only the public keys in .sops.yaml
+      # (docs/runbooks/local-llm-ops.md).
+      aiops_ro_ssh_key = {
+        sopsFile = ../../../secrets/docker-01-aiops.yaml;
+        restartUnits = [ "homelab-aiops-ro-key.service" ];
+      };
     };
 
     templates."op-connect.env" = {
@@ -70,6 +78,9 @@ in
       '';
     };
   };
+
+  # Lets the ai-ops container run the fixed list of read-only checks on the LAN hosts.
+  homelab.readOnlySsh.aiopsPrivateKeyFile = config.sops.secrets.aiops_ro_ssh_key.path;
 
   homelab.alerts = {
     enable = true;

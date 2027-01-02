@@ -18,6 +18,8 @@ Unified homelab monorepo for `pve-01.calzone.zone` using **OpenTofu** (Proxmox V
 
 ```text
 .
+├── AGENTS.md                   # Local & cloud AI operator manual + task-to-skill router
+├── .claude/skills/             # 16 domain ops skills (symlinked at .agents/skills)
 ├── flake.nix                   # NixOS hosts: nas, docker-01, tailscale-home, adguard, games, edge-01, gpu-host, pikiosk
 ├── flake.lock                  # Pinned nixpkgs (nixos-26.11), disko, sops-nix, nixos-raspberrypi
 ├── Makefile                    # Daily OpenTofu, NixOS deploy, eval, SOPS, and verify commands
@@ -34,7 +36,8 @@ Unified homelab monorepo for `pve-01.calzone.zone` using **OpenTofu** (Proxmox V
 │   └── pikiosk.yaml            # Encrypted pikiosk secrets (wifi, Immich, MQTT)
 ├── scripts/
 │   ├── bootstrap-installer-ssh.sh  # QMP + serial helper to bootstrap SSH on a NixOS installer ISO
-│   └── flash-pikiosk.sh        # Writes the pikiosk image, host key and saved state to an SD card
+│   ├── flash-pikiosk.sh        # Writes the pikiosk image, host key and saved state to an SD card
+│   └── ops/                    # Deterministic homelab-ops CLI, alert catalog, drift tests, and Qwen eval harness
 ├── tofu/
 │   ├── versions.tf             # OpenTofu >= 1.8, AES-GCM state encryption, R2 S3 backend
 │   ├── modules/proxmox-vm/     # Reusable Proxmox VM module (OVMF, q35, serial0, PCI mappings)
@@ -61,7 +64,7 @@ Unified homelab monorepo for `pve-01.calzone.zone` using **OpenTofu** (Proxmox V
 │       └── pikiosk/            # Raspberry Pi Zero 2 W, 100.86.212.93
 ├── docker/                     # Docker Compose stacks & deploy.sh (see docker/README.md)
 ├── docs/
-│   └── runbooks/               # Restore, logging, and GPU inference runbooks
+│   └── runbooks/               # Restore, logging, GPU inference, and local-LLM ops runbooks
 └── tests/
     ├── verify_nas.sh           # Read-only production healthcheck for nas
     ├── verify_docker.sh        # Production healthcheck for docker-01 + stacks
@@ -112,6 +115,10 @@ make test-edge-01           # Run production verification suite on edge-01
 make test-gpu-host          # Run production verification suite on gpu-host
 make test-pikiosk           # Run production verification suite on pikiosk
 make sops-edit-nas          # Edit encrypted secrets in secrets/nas.yaml
+make ops-doctor             # Check operator environment & local gpu-host LLM health
+make ops-preflight          # Run all offline PR validation & convention checks
+make ops-test               # Run offline ops toolkit & skill consistency unit tests
+make ops-eval               # Benchmark local gpu-host Qwen on the 10 main closed-loop scenarios (--suite all runs 25)
 ```
 
 ## Reinstalling a VM (Disaster Recovery)

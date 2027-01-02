@@ -2,12 +2,14 @@
 	deploy-nas deploy-docker-01 deploy-tailscale-home deploy-adguard deploy-games deploy-edge-01 deploy-gpu-host deploy-pikiosk deploy-guides \
 	eval eval-nas eval-docker-01 eval-tailscale-home eval-adguard eval-games eval-edge-01 eval-gpu-host eval-pikiosk \
 	test-nas test-docker-01 test-tailscale-home test-adguard test-games test-edge-01 test-gpu-host test-pikiosk \
-	sops-edit-nas sops-edit-docker-01 sops-edit-tailscale-home sops-edit-adguard sops-edit-games sops-edit-edge-01 sops-edit-gpu-host sops-edit-pikiosk sops-edit-tofu
+	sops-edit-nas sops-edit-docker-01 sops-edit-tailscale-home sops-edit-adguard sops-edit-games sops-edit-edge-01 sops-edit-gpu-host sops-edit-pikiosk sops-edit-tofu \
+	ops-doctor ops-preflight ops-test ops-eval
 
 SOPS_AGE_KEY_FILE ?= $(HOME)/.config/sops/age/keys.txt
 SSH_FLAGS ?=
 SOPS_RUN = SOPS_AGE_KEY_FILE="$(SOPS_AGE_KEY_FILE)" sops exec-env secrets/tofu.yaml
-RSYNC_FLAKE = rsync -avz --delete --delete-excluded --include='/flake.nix' --include='/flake.lock' --include='/nix' --include='/nix/**' --include='/secrets' --include='/secrets/**' --exclude='*' -e "ssh $(SSH_FLAGS)" ./
+# The one script under scripts/ is read by nix/modules/common/ro-ssh.nix.
+RSYNC_FLAKE = rsync -avz --delete --delete-excluded --include='/flake.nix' --include='/flake.lock' --include='/nix' --include='/nix/**' --include='/secrets' --include='/secrets/**' --include='/scripts' --include='/scripts/ops' --include='/scripts/ops/homelab-ro-ssh-wrapper.sh' --exclude='*' -e "ssh $(SSH_FLAGS)" ./
 
 NAS_IP ?= 192.168.99.10
 DOCKER_01_IP ?= 192.168.99.41
@@ -56,6 +58,10 @@ help:
 	@echo "  make sops-edit-gpu-host      Edit encrypted secrets for gpu-host"
 	@echo "  make sops-edit-pikiosk       Edit encrypted secrets for pikiosk"
 	@echo "  make sops-edit-tofu          Edit encrypted OpenTofu / Proxmox API secrets"
+	@echo "  make ops-doctor              Check operator environment & local gpu-host LLM health"
+	@echo "  make ops-preflight           Run all offline PR validation & convention checks"
+	@echo "  make ops-test                Run offline ops toolkit & skill consistency unit tests"
+	@echo "  make ops-eval                Run live Qwen homelab-ops confidence benchmark (gpu-host :8090)"
 
 tofu-init:
 	$(SOPS_RUN) 'tofu -chdir=tofu init'
@@ -178,3 +184,15 @@ sops-edit-pikiosk:
 
 sops-edit-tofu:
 	SOPS_AGE_KEY_FILE="$(SOPS_AGE_KEY_FILE)" sops secrets/tofu.yaml
+
+ops-doctor:
+	python3 scripts/ops/homelab-ops.py doctor
+
+ops-preflight:
+	python3 scripts/ops/homelab-ops.py preflight
+
+ops-test:
+	python3 -m unittest discover -s scripts/ops/tests -v
+
+ops-eval:
+	python3 scripts/ops/eval_qwen.py

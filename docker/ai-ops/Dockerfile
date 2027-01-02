@@ -1,7 +1,11 @@
 # Standard library only — no pip install, so the base tag is the whole supply
 # chain. Same base as adguard-sync, so Renovate bumps them together.
+# openssh-client-default enables strictly read-only forced-command SSH probes
+# when /run/secrets/aiops/id_ed25519 is mounted.
 FROM python:3.15-alpine
-RUN adduser -D -H -u 10001 aiops && install -d -o 10001 -g 10001 /state
+RUN apk add --no-cache openssh-client-default \
+  && adduser -D -H -u 10001 aiops \
+  && install -d -o 10001 -g 10001 /state
 WORKDIR /app
 COPY aiops/ /app/aiops/
 COPY digest-ignore.txt dns-allowlist.json /app/

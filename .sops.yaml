@@ -21,7 +21,7 @@ creation_rules:
       - age:
           - *admin_workstation
           - *nas
-  - path_regex: secrets/docker-01\.yaml$
+  - path_regex: secrets/docker-01(-aiops)?\.yaml$
     key_groups:
       - age:
           - *admin_workstation

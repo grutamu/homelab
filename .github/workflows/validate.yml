@@ -52,28 +52,16 @@ jobs:
             exit 0
           fi
           python3 - "${SECRET_FILES[@]}" <<'PY'
-          import re, sys
+          import pathlib, sys
+          sys.path.insert(0, ".")
+          from scripts.ops.core import check_sops_file
 
           rc = 0
           for path in sys.argv[1:]:
-              with open(path, encoding="utf-8") as fh:
-                  lines = fh.read().splitlines()
-              has_sops = any(l.startswith("sops:") for l in lines)
-              if not has_sops:
-                  print(f"::error file={path}::Missing sops: metadata block — file appears unencrypted!")
+              errs = check_sops_file(pathlib.Path(path))
+              for err in errs:
+                  print(f"::error file={path}::{err}")
                   rc = 1
-                  continue
-              in_sops = False
-              for lineno, line in enumerate(lines, 1):
-                  if line.startswith("sops:"):
-                      in_sops = True
-                      continue
-                  if in_sops or not line.strip() or line.lstrip().startswith("#"):
-                      continue
-                  m = re.match(r"^([A-Za-z0-9_.-]+):\s*(.*)$", line)
-                  if m and m.group(2).strip() and not m.group(2).strip().startswith("ENC["):
-                      print(f"::error file={path},line={lineno}::Unencrypted value for key '{m.group(1)}' in {path}")
-                      rc = 1
           sys.exit(rc)
           PY
 
@@ -425,7 +413,10 @@ jobs:
       - name: Test ai-ops
         run: |
           BASE="origin/${{ github.base_ref }}"
-          if git diff --quiet "$BASE"...HEAD -- docker/ai-ops/; then
+          # Alert rules and the catalog count too: the tests check that every
+          # alert has a live probe and guidance.
+          if git diff --quiet "$BASE"...HEAD -- docker/ai-ops/ docker/monitoring/prometheus/rules/ \
+               docker/monitoring/loki/rules/ scripts/ops/alert_catalog.py; then
             echo "No ai-ops changes."
             exit 0
           fi
@@ -438,6 +429,11 @@ jobs:
 
       - name: Test adguard-sync
         run: cd docker/adguard-sync && python3 -m unittest discover -s tests -v
+
+      # Always runs: verifies every Prometheus/Loki alert has a catalog entry
+      # and every skill in .claude/skills/ stays routed and valid.
+      - name: Test ops toolkit and skill consistency
+        run: python3 -m unittest discover -s scripts/ops/tests -v
 
       - name: Check if NixOS flake files changed
         id: nix-changes

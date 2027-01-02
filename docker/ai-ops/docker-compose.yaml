@@ -1,11 +1,13 @@
 # AI ops helpers backed by the gpu-host inference server (see readme.md):
-#   - Alertmanager triage follow-ups (webhook on :9095, internal only)
-#   - 07:00 Loki error digest, 07:10 AdGuard/UniFi network digest → Discord
+#   - Alertmanager triage follow-ups (webhook on :9095, internal only), grounded
+#     in .claude/skills + scripts/ops/alert_catalog.py + read-only live probes
+#     via local MCP servers (proxmox-ro, unifi, adguard, netbox) and optional
+#     forced-command read-only SSH (/run/secrets/aiops/id_ed25519).
+#   - 07:00 Loki error digest, 07:10 AdGuard/UniFi network digest → Discord.
 #
-# Advisory only: reads Loki, Prometheus, AdGuard and UniFi; writes nothing but
-# Discord messages and its own /state. If gpu-host is off, alerts still reach
-# Discord through alertmanager-discord unchanged, and the digests fall back to
-# an unranked list after a few retries.
+# Advisory only: writes nothing but Discord messages and its own /state. If
+# gpu-host is off, alerts still reach Discord through alertmanager-discord
+# unchanged, and the digests fall back to an unranked list after a few retries.
 services:
   ai-ops:
     build: .
@@ -14,17 +16,28 @@ services:
     # Standalone webhook/digest helper with no depends_on; stops 60s wget execs.
     healthcheck:
       disable: true
-    mem_limit: 256m
+    mem_limit: 384m
     # No Traefik labels and no published port: only Alertmanager, on the same
-    # `proxy` network, needs to reach the webhook.
+    # `proxy` network, needs to reach the webhook. Joining `mcp-servers` lets
+    # ai-ops call local read-only MCP servers directly without WAN/Cloudflare.
     volumes:
       # Named volume, not a /docker-data bind: Docker seeds it from the image's
       # /state, which is owned by the non-root user, so no manual chown on
-      # first deploy. It holds the rolling 7-day baselines and the message
-      # history; losing it costs a couple of days of "baseline warming up" and
-      # the past messages.
+      # first deploy. It holds the rolling 7-day baselines, known_hosts, and
+      # message history.
       - ai-ops-state:/state
       - /etc/localtime:/etc/localtime:ro
+      # Read-only directory mounts (never single files, so `git pull` refreshes
+      # without stale inodes) for homelab skills and alert_catalog.py.
+      - /root/homelab/.claude/skills:/app/repo-skills:ro
+      - /root/homelab/scripts/ops:/app/repo-ops:ro
+      # Optional forced-command read-only SSH key directory (stable persistent
+      # path — NOT /run/secrets, which sops-nix rotates across generations and
+      # would leave a bind mount pointing at a pruned directory!). Populated
+      # atomically on docker-01 at /var/lib/aiops-ro/id_ed25519 (owner 10001,
+      # mode 0400). If absent, SSH probes degrade cleanly while skills + local
+      # MCP probes continue working.
+      - /var/lib/aiops-ro:/run/secrets/aiops:ro
     environment:
       # Tailscale address, same as the Renovate reviewer and Prometheus use.
       LLM_BASE_URL: http://100.123.167.70:8090
@@ -39,11 +52,18 @@ services:
       UNIFI_HOST: ${UNIFI_HOST}
       UNIFI_USERNAME: ${UNIFI_USERNAME}
       UNIFI_PASSWORD: ${UNIFI_PASSWORD}
+      # Read-only local MCP server bearer tokens (never pocket-id or ha-mcp).
+      PROXMOX_RO_MCP_API_KEY: ${PROXMOX_RO_MCP_API_KEY}
+      NETBOX_MCP_AUTH_TOKEN: ${NETBOX_MCP_AUTH_TOKEN}
+      GRAFANA_MCP_AUTH_TOKEN: ${GRAFANA_MCP_AUTH_TOKEN}
     networks:
       - proxy
+      - mcp-servers
 
 networks:
   proxy:
+    external: true
+  mcp-servers:
     external: true
 
 volumes:

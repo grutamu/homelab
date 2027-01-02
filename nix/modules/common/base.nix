@@ -9,7 +9,10 @@ let
   isPi = config.homelab.platform == "raspberry-pi";
 in
 {
-  imports = [ ./platform.nix ];
+  imports = [
+    ./platform.nix
+    ./ro-ssh.nix
+  ];
 
   # UEFI boot (Proxmox OVMF or physical firmware); VMs also get a serial
   # console for `qm terminal <vmid>` recovery. The Pi's firmware boots Linux itself.

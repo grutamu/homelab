@@ -1,0 +1,44 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git push origin main)",
+      "Bash(git push main)",
+      "Bash(git push *:main)",
+      "Bash(git * push origin main)",
+      "Bash(git * push *:main)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git * push --force*)",
+      "Bash(git * push -f*)",
+      "Bash(gh pr merge*)",
+      "Bash(gh * pr merge*)",
+      "Bash(gh api*/merge*)",
+      "Bash(op read*)",
+      "Bash(*op item get*--reveal*)",
+      "Bash(*docker restart qengine*)",
+      "Bash(*qengine-up.sh*)",
+      "Bash(make deploy-gpu-host*)",
+      "Bash(reboot*)",
+      "Bash(sudo reboot*)",
+      "Bash(systemctl reboot*)",
+      "Bash(shutdown*)",
+      "Bash(sudo shutdown*)",
+      "Bash(*DROP DATABASE*)",
+      "Bash(*zpool destroy*)",
+      "Bash(*zfs destroy*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Read|Grep|Glob|Write|Edit|MultiEdit|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR:-.}/scripts/ops/claude_guard.py\""
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -14,3 +14,9 @@ ADGUARD_PASSWORD=op://docker/mcp-servers/ADGUARD_PASSWORD
 UNIFI_HOST=op://docker/mcp-servers/UNIFI_HOST
 UNIFI_USERNAME=op://docker/mcp-servers/UNIFI_USERNAME
 UNIFI_PASSWORD=op://docker/mcp-servers/UNIFI_PASSWORD
+
+# Read-only local MCP bearer tokens on the internal `mcp-servers` network.
+# Deliberately excludes write-capable servers (pocket-id-mcp, ha-mcp).
+PROXMOX_RO_MCP_API_KEY=op://docker/mcp-servers/PROXMOX_RO_MCP_API_KEY
+NETBOX_MCP_AUTH_TOKEN=op://docker/mcp-servers/NETBOX_MCP_AUTH_TOKEN
+GRAFANA_MCP_AUTH_TOKEN=op://docker/mcp-servers/GRAFANA_MCP_AUTH_TOKEN

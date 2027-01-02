@@ -5,6 +5,7 @@
   python -m aiops dns-digest [--dry-run]
   python -m aiops enrich FILE [--dry-run]   replay an Alertmanager payload
   python -m aiops history [--days N] [--kind K] [--json]   past Discord messages
+  python -m aiops mcp [--list | SERVER TOOL [JSON_ARGS]]   read-only local MCP call
 
 --dry-run prints the Discord payload instead of posting and leaves /state alone.
 """
@@ -17,7 +18,7 @@ import signal
 import sys
 import time
 
-from . import dns_digest, enricher, history, log_digest
+from . import dns_digest, enricher, history, log_digest, mcp_client
 from .common import LLMUnavailable, env, env_int, log
 
 JOBS = {
@@ -107,6 +108,11 @@ def main(argv=None):
     h.add_argument("--kind", choices=[*JOBS, "triage"])
     h.add_argument("--json", action="store_true",
                    help="one record per line, with the evidence behind each message")
+    m = sub.add_parser("mcp", help="call one allowlisted read-only tool on local docker/mcp-servers")
+    m.add_argument("--list", action="store_true", help="list allowed servers and read-only tools")
+    m.add_argument("server", nargs="?", choices=sorted(mcp_client.ALLOWED_TOOLS))
+    m.add_argument("tool", nargs="?")
+    m.add_argument("arguments", nargs="?", default="{}", help="JSON object of tool arguments")
     args = p.parse_args(argv)
 
     if args.cmd == "serve":
@@ -126,6 +132,24 @@ def main(argv=None):
     elif args.cmd == "history":
         for entry in history.read(args.days, args.kind):
             print(json.dumps(entry, ensure_ascii=False) if args.json else history.to_text(entry))
+    elif args.cmd == "mcp":
+        if args.list or not (args.server and args.tool):
+            for srv, tools in sorted(mcp_client.ALLOWED_TOOLS.items()):
+                print(f"{srv}: {', '.join(sorted(tools))}")
+            return 0 if args.list else 1
+        try:
+            tool_args = json.loads(args.arguments) if args.arguments else {}
+            if not isinstance(tool_args, dict):
+                raise ValueError("arguments must be a JSON object")
+            res = mcp_client.call_tool(args.server, args.tool, tool_args, max_chars=8000)
+        except Exception as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
+        if not res["ok"]:
+            print(f"ERROR ({args.server}/{args.tool}): {res['error']}", file=sys.stderr)
+            return 1
+        print(res["output"])
+        return 0
     return 0
 
 

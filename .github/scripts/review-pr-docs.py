@@ -138,10 +138,15 @@ def write_step_summary(markdown):
 # ── Doc selection ───────────────────────────────────────────────────────────
 
 def repo_docs(repo_root):
-    """Tracked markdown docs on main, excluding templates."""
+    """Tracked markdown docs on main, excluding templates and agent skills.
+
+    Agent skills under .claude/skills/ have their own deterministic drift tests
+    in scripts/ops/tests/ and must not crowd CLAUDE.md / docs/runbooks/ out of
+    MAX_DOCS.
+    """
     out = subprocess.run(["git", "ls-files", "*.md"], cwd=repo_root, capture_output=True, text=True)
     return [p for p in out.stdout.splitlines()
-            if p and not p.startswith(".github/") and "/site/" not in p]
+            if p and not p.startswith((".github/", ".claude/skills/")) and "/site/" not in p]
 
 
 def mention_terms(changed):
