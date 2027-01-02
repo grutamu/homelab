@@ -392,7 +392,7 @@ run_test "Every app does its job when used (canary)" remote t_canary
 run_test "Loki receiving docker-01 journal + container logs and nas syslog" remote t_loki
 run_test "GitHub runner listening and able to fetch the repo" remote t_runner
 run_test "Tailscale SSH reaches docker-01 at $TAILSCALE_IP" \
-  ssh -o BatchMode=yes -o ConnectTimeout=10 -o IdentityAgent=none "root@$TAILSCALE_IP" '[ "$(hostname)" = docker-01 ]'
+  ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o IdentityAgent=none "root@$TAILSCALE_IP" '[ "$(hostname)" = docker-01 ]'
 
 echo ""
 echo "========================================"

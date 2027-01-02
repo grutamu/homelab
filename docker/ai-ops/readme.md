@@ -5,7 +5,7 @@ data that docker-01 already collects. One container, three jobs:
 
 | Job | When | Reads | Posts |
 |-----|------|-------|-------|
-| **Alert triage** | every firing `critical`/`warning` alert (Alertmanager webhook) | the alert, its value over the last 2h, related metrics, Loki lines from the matching container/host | a follow-up Discord embed: verdict, likely cause, verified log or metric evidence, next steps |
+| **Alert triage** | every firing `critical`/`warning` alert (Alertmanager webhook) | the alert, 2h trend, related metrics, Loki lines, matching homelab skill + `alert_catalog.py`, AND live read-only checks via local MCP (`proxmox-ro`, `unifi`, `adguard`, `netbox`) + optional forced-command read-only SSH (`homelab-ro`) | a follow-up Discord embed: verdict, likely cause, **Live checks** (real probe output lines, plus a GAP for each check that failed), verbatim evidence, and only remaining remedial next steps |
 | **Log digest** | daily 07:00 | 24h of error-ish lines from every Loki stream | ranked list of *new* and *spiked* error signatures |
 | **Network digest** | daily 07:10 | 24h AdGuard query log, UniFi client list | new devices, query/NXDOMAIN/blocked spikes, new domains per client |
 
@@ -50,8 +50,9 @@ summarising, weaker at finding a needle in 50k raw lines. So:
   raised by a Loki rule, triage also reads the exact lines the rule counted.
   Other log lines are only fetched if they contain an error-like word, except
   that a container with fewer than 20 of those also gets its last 30 lines.
+- **Alert triage live read-only investigation (`knowledge.py`, `mcp_client.py`, `probes.py`).** Every firing alert looks up its matching entry in `scripts/ops/alert_catalog.py` and `.claude/skills/<skill>/SKILL.md` (bind-mounted read-only from `/root/homelab/`), then Python — never the LLM — runs alert-specific read-only probes over local MCP (`172.30.100.0/24`, zero WAN dependency, hard-coded read-only tool allowlist; excludes `pocket-id-mcp` and `ha-mcp`) and optional forced-command read-only SSH (`/run/secrets/aiops/id_ed25519` authorized via `homelab-ro-ssh-wrapper` on target NixOS hosts; never SSHes directly into `edge-01`). All probe outputs are secret-redacted, wrapped as `<untrusted_probe_output>`, and verified by `check_evidence()`.
 - **Alert triage guardrails.** Every "evidence" quote the model returns is
-  checked against the log and metric lines it was given; quotes that aren't
+  checked against the log, metric, and live probe lines it was given; quotes that aren't
   there are removed and counted in a "Guardrails" field, and if none survive,
   confidence is forced to low.
 - **Thinking.** Alert triage lets the model think (`xhigh`), which takes about
@@ -124,6 +125,10 @@ ssh root@docker-01 'docker exec ai-ops python -m aiops dns-digest --dry-run'
 
 # Replay an Alertmanager payload (JSON file inside the container).
 ssh root@docker-01 'docker exec ai-ops python -m aiops enrich /tmp/alert.json --dry-run'
+
+# Call one allowlisted read-only MCP tool locally (zero Cloudflare/WAN needed).
+ssh root@docker-01 'docker exec ai-ops python -m aiops mcp --list'
+ssh root@docker-01 'docker exec ai-ops python -m aiops mcp proxmox-ro get_vms'
 ```
 
 Offline tests (no Loki, no model): `cd docker/ai-ops && python3 -m unittest discover -s tests`.

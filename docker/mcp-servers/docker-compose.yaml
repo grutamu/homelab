@@ -3,10 +3,13 @@
 # mcp-portal.calzone.zone. Replaces MCPJungle — see readme.md.
 #
 # Nothing here has Traefik labels or published ports, on purpose. The only
-# path in is cf-tunnel on the `mcp-servers` network (owned by infra), which the
-# portal reaches through a private CIDR route. unifi and adguard have no auth
-# of their own, so that isolation is what protects them; every server that
-# supports a bearer token gets one as well, and the portal presents it.
+# containers on the `mcp-servers` network (owned by infra) are `cf-tunnel`
+# (for the Cloudflare MCP portal via private CIDR route) and internal-only
+# `ai-ops` (strictly read-only tool allowlist over grafana/netbox/proxmox-ro/
+# unifi/adguard — never pocket-id-mcp or ha-mcp). unifi and adguard have no
+# auth of their own, so network isolation plus ai-ops's read-only allowlist
+# is what protects them; every server that supports a bearer token gets one
+# as well.
 #
 # Addresses are static because they *are* the portal's server URLs. Changing
 # one means updating the server in the portal too (`cf mcp servers update`).

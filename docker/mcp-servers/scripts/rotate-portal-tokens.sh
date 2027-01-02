@@ -93,7 +93,7 @@ probe() {
 
 main() {
   kind=$1 field=$2 container=$3 var=$4 url=$5
-  local want=$6 new='' old code i
+  local want=$6 new='' old have code i
 
   for i in $(seq 1 30); do
     new=$(op read "op://docker/mcp-servers/$field")
@@ -125,6 +125,18 @@ main() {
       401 | 404) echo "  docker-01: previous value refused ($code)" ;;
       *) echo "  $container answers $code to the PREVIOUS value" >&2; return 1 ;;
     esac
+  fi
+
+  # ai-ops logs in to some of these servers with the same value. A failure here
+  # is not fatal: the portal still has to get the new one.
+  have=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' ai-ops 2>/dev/null \
+    | sed -n "s/^$field=//p" || true)
+  if [ -n "$have" ] && [ "$have" != "$new" ]; then
+    if /root/homelab/docker/deploy.sh --no-pull ai-ops >/dev/null; then
+      echo "  docker-01: ai-ops restarted with the new value"
+    else
+      echo "  ai-ops still has the old value, redeploy it on docker-01" >&2
+    fi
   fi
 }
 

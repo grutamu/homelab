@@ -28,11 +28,15 @@ scripts/rotate-authflair-key.sh      rotate the Authflair API key pocket-id-mcp 
 
 ## Why it looks like this
 
-- **No Traefik route, no published ports.** The only way in is `cf-tunnel` on
-  the `mcp-servers` network, which `infra` owns (it deploys first, and
-  cf-tunnel has to join it). unifi and adguard have no auth of their own, so
-  this isolation is what protects them. Don't add a Traefik label "for local
-  access" — that would put two unauthenticated control APIs on the LAN.
+- **No Traefik route, no published ports.** The only containers attached to the
+  `mcp-servers` network (owned by `infra`) are `cf-tunnel` (for the Cloudflare
+  MCP portal) and internal-only `ai-ops` (which holds only the read-only tokens
+  for `grafana`, `netbox`, and `proxmox-ro` plus a hard-coded read-only tool
+  allowlist for `unifi` and `adguard`; `ai-ops` never connects to
+  `pocket-id-mcp` or `ha-mcp`). `unifi` and `adguard` have no auth of their
+  own, so this network isolation is what protects them. Don't add a Traefik
+  label, host port, or `proxy` network attachment to them — that would expose
+  unauthenticated control APIs.
 - **Static IPs, because they are the portal's server URLs.** The API can't
   change a server's URL, so changing one means deleting and re-creating the
   portal entry.

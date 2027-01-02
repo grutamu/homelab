@@ -161,7 +161,8 @@ Sync the flake to games from the workstation, the same way `make eval` does:
 
 ```bash
 rsync -avz --delete --include='/flake.nix' --include='/flake.lock' --include='/nix' --include='/nix/**' \
-  --include='/secrets' --include='/secrets/**' --exclude='*' ./ root@games:/root/gpu-migrate/flake/
+  --include='/secrets' --include='/secrets/**' --include='/scripts' --include='/scripts/ops' \
+  --include='/scripts/ops/homelab-ro-ssh-wrapper.sh' --exclude='*' ./ root@games:/root/gpu-migrate/flake/
 ```
 
 ```bash

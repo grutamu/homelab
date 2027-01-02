@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - 'docker/**'
+      # ai-ops reads these from the checkout on docker-01, so they need the pull
+      # below. They change no stack, so nothing is restarted.
+      - '.claude/skills/**'
+      - 'scripts/ops/alert_catalog.py'
   workflow_dispatch:
 
 permissions: {}

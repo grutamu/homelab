@@ -5,9 +5,12 @@ Run from docker/ai-ops:  python3 -m unittest discover -s tests
 
 import contextlib
 import datetime as dt
+import http.client
 import io
 import json
 import os
+import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -20,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("AI_OPS_STATE_DIR", tempfile.mkdtemp())
 
 from aiops import __main__ as cli  # noqa: E402
-from aiops import common, dns_digest, enricher, history, log_digest, metrics  # noqa: E402
+from aiops import common, dns_digest, enricher, history, knowledge, log_digest, mcp_client, metrics, probes  # noqa: E402
 
 
 class TemplateTests(unittest.TestCase):
@@ -298,7 +301,7 @@ class EvidenceTests(unittest.TestCase):
         logs = ["07:00:01 [paperless-db-1] FATAL:  password authentication failed for user \"paperless\""]
         kept, dropped = enricher.verify_evidence(
             ["password authentication failed for user", "disk is full", "short"], logs)
-        self.assertEqual(kept, ["password authentication failed for user"])
+        self.assertEqual(kept, ['07:00:01 [paperless-db-1] FATAL: password authentication failed for user "paperless"'])
         self.assertEqual(dropped, ["disk is full", "short"])
 
     def test_whitespace_and_case_tolerant(self):
@@ -514,7 +517,7 @@ class MetricContextTests(unittest.TestCase):
              "active file cache (MiB): 13 → 13 → 999",   # invented value
              "no matching series in the last 2h"],       # our note, not a measurement
             logs, lines)
-        self.assertEqual(kept, ["taking drive /data offline", lines[0]])
+        self.assertEqual(kept, ["07:00:01 [minio] taking drive /data offline", lines[0]])
         self.assertEqual(len(dropped), 3)
 
 
@@ -730,6 +733,427 @@ class DnsTests(unittest.TestCase):
         raw = json.loads((ROOT / "dns-allowlist.json").read_text())
         for pat in raw["clients"] + raw["domains"]:
             dns_digest.re.compile(pat)
+
+
+class KnowledgeMcpAndProbeTests(unittest.TestCase):
+    def test_a_malformed_mcp_reply_does_not_cost_the_other_probes(self):
+        alert = {"labels": {"alertname": "NasExporterDown"}}
+        ssh_ok = {"ok": True, "source": "ssh:nas/nas-storage", "output": "all pools are healthy", "error": ""}
+        replies = [http.client.IncompleteRead(b"x"), ([1], ""), ({"error": "boom"}, ""), ({"result": "x"}, "")]
+        for reply in replies:
+            with self.subTest(reply=repr(reply)), mock.patch.object(probes, "_run_ssh_ro_probe", return_value=ssh_ok), \
+                    mock.patch.dict(os.environ, {"PROXMOX_RO_MCP_API_KEY": "x"}), \
+                    mock.patch.object(mcp_client, "_post_jsonrpc", side_effect=[reply] * 3):
+                found = probes.investigate(alert)
+                self.assertEqual([p["ok"] for p in found], [True, False])
+                self.assertTrue(found[1]["error"])
+
+    def test_every_scraped_host_is_recognised_from_its_address_alone(self):
+        # HighCPULoad has no other label than `instance`. Addresses come from the real scrape config.
+        text = (ROOT.parent / "monitoring/prometheus/prometheus.yaml").read_text(encoding="utf-8")
+        found = re.findall(r"targets: \['([\d.]+:9100)'\]\n\s+labels:\n\s+(?:host|device): (\S+)", text)
+        self.assertGreaterEqual(len(found), 7)
+        for instance, host in [*found, ("node-exporter:9100", "docker-01")]:
+            with self.subTest(host=host):
+                self.assertEqual(probes._resolve_target_host({"alertname": "HighCPULoad", "instance": instance}), host)
+        self.assertEqual(probes._resolve_target_host({"instance": "https://x.calzone.zone/"}), "")
+
+    def test_apps_on_other_hosts_are_not_reported_missing(self):
+        calls = []
+
+        def fake_ssh(host, name, *args, timeout=14):
+            calls.append((host, name, args))
+            return {"ok": True, "source": "ssh", "output": "x", "error": ""}
+
+        vms = {"ok": True, "source": "mcp", "output": "edge-01 RUNNING", "error": ""}
+        with mock.patch.object(probes, "_run_ssh_ro_probe", side_effect=fake_ssh), mock.patch.object(probes, "_run_mcp_probe", return_value=vms):
+            for name, stack, where in (("plex", "edge", "edge-01"), ("home-assistant", "home-assistant", "Home Assistant appliance")):
+                with self.subTest(name=name):
+                    calls.clear()
+                    found = probes.investigate({"labels": {"alertname": "ServiceBroken", "service": name, "name": name, "stack": stack}})
+                    self.assertEqual([c[1] for c in calls], ["docker-canary"])
+                    self.assertIn(where, found[0]["error"])
+            calls.clear()
+            probes.investigate({"labels": {"alertname": "CanaryDown", "job": "canary"}})
+            self.assertIn(("docker-01", "docker-container-diag", ("canary",)), calls)
+            # every stack canary checks is either on docker-01 or listed as being elsewhere
+        checks = (ROOT.parent / "canary/canary/checks.py").read_text(encoding="utf-8")
+        deploy = (ROOT.parent / "deploy.sh").read_text(encoding="utf-8")
+        here = deploy[deploy.index("STACKS=("):].split(")")[0]
+        for stack in set(re.findall(r'stack="([\w-]+)"', checks)):
+            self.assertTrue(stack in probes.OTHER_HOST_STACKS or re.search(rf"(?<![\w-]){stack}(?![\w-])", here), stack)
+
+    def test_the_daily_alarm_test_is_left_out_only_for_the_break_in_alert(self):
+        for name, left_out in (("EdgeBlockedAttempt", True), ("EdgeAlarmSilent", False)):
+            with self.subTest(name=name), mock.patch.object(probes, "_run_mcp_probe", return_value={"ok": True, "source": "", "output": "", "error": ""}) as mcp:
+                probes.investigate({"labels": {"alertname": name}})
+                (args,) = [c.args[2] for c in mcp.call_args_list if c.args[1] == "query_loki_logs"]
+                self.assertEqual("DPT=9 " in args["logql"], left_out)
+                self.assertEqual(args["startRfc3339"], "now-2h" if left_out else "now-26h")
+
+    def test_crashed_probes_are_reported_as_a_gap(self):
+        with mock.patch.object(probes, "_probe_backup", side_effect=KeyError("x")), self.assertLogs(level="WARNING"):
+            text, lines = probes.format_probes_for_prompt(probes.investigate({"labels": {"alertname": "BackupStale"}}))
+        self.assertIn("COULD NOT CHECK", text)
+        self.assertEqual(lines, [])
+
+    def test_knowledge_handles_container_shallow_path_without_index_error(self):
+        # Regression test for Round 2 C1: inside `/app/aiops/knowledge.py`,
+        # Path("/app/aiops/knowledge.py").parents has length 3 (no parents[3]!).
+        shallow = Path("/app/aiops/knowledge.py")
+        fallback = shallow.parents[3] if len(shallow.parents) > 3 else shallow.parent
+        self.assertEqual(fallback, Path("/app/aiops"))
+        with mock.patch.object(knowledge, "REPO_FALLBACK", fallback):
+            self.assertIsInstance(knowledge._ops_dir(), Path)
+            self.assertIsInstance(knowledge._skills_dir(), Path)
+
+    def test_knowledge_reloads_alert_catalog_when_mtime_changes(self):
+        with tempfile.TemporaryDirectory() as td:
+            ops_dir = Path(td)
+            cat = ops_dir / "alert_catalog.py"
+            cat.write_text('ALL_ALERTS = {}\ndef lookup(name): return None\n', encoding="utf-8")
+            with mock.patch.dict(os.environ, {"AI_OPS_REPO_OPS_DIR": str(ops_dir)}), \
+                    mock.patch.object(knowledge, "_CATALOG_CACHE", None):
+                m1 = knowledge._load_alert_catalog()
+                self.assertIsNone(m1.lookup("DemoAlert"))
+                # Update file with newer mtime and verify automatic reload
+                cat.write_text(
+                    'class _E:\n'
+                    '    name="DemoAlert"; skill="incident-triage"; summary="updated"\n'
+                    '    diagnose=(); likely_causes=(); remediation=(); stop_trigger=""\n'
+                    'def lookup(name): return _E() if name == "DemoAlert" else None\n',
+                    encoding="utf-8",
+                )
+                os.utime(cat, (cat.stat().st_atime + 5, cat.stat().st_mtime + 5))
+                m2 = knowledge._load_alert_catalog()
+                self.assertIsNotNone(m2.lookup("DemoAlert"))
+
+    def test_knowledge_loads_alert_catalog_and_skill_for_nfs_mount_error(self):
+        g = knowledge.lookup_guidance("NFSMountError", {"mountpoint": "/var/lib/docker/volumes/grimmory_nfs-ebooks/_data"})
+        self.assertEqual(g["alert"], "NFSMountError")
+        self.assertEqual(g["skill"], "storage-nas-and-backups")
+        self.assertTrue(g["remediation"])
+        formatted = knowledge.format_guidance(g)
+        self.assertIn("storage-nas-and-backups", formatted)
+        self.assertIn("mergerfs", formatted.lower())
+
+    def test_mcp_client_uses_native_container_tool_names_and_rejects_writes(self):
+        # Regression test for Round 2 H5: adguard & grafana local containers do NOT use portal prefixes
+        for tool in mcp_client.ALLOWED_TOOLS["adguard"]:
+            self.assertFalse(tool.startswith("adguard_"), f"Stale portal prefix on adguard tool: {tool}")
+        for tool in mcp_client.ALLOWED_TOOLS["grafana"]:
+            self.assertFalse(tool.startswith("grafana_"), f"Stale portal prefix on grafana tool: {tool}")
+
+        for srv, tool in (
+            ("proxmox-ro", "delete_vm"),
+            ("unifi", "unifi_block_client"),
+            ("adguard", "rewrites_add"),
+            ("adguard", "adguard_global_get_status"),
+            ("grafana", "grafana_query_prometheus"),
+            ("pocket-id", "create_user"),
+            ("ha-mcp", "ha_call_service"),
+        ):
+            with self.subTest(srv=srv, tool=tool):
+                with self.assertRaises(ValueError):
+                    mcp_client.call_tool(srv, tool)
+
+    def test_mcp_client_treats_is_error_response_as_failure(self):
+        def fake_post(url, payload, *, token="", session_id="", timeout=12):
+            if payload.get("method") == "initialize":
+                return {"jsonrpc": "2.0", "id": 1, "result": {}}, "sess1"
+            return (
+                {"jsonrpc": "2.0", "id": 2, "result": {"isError": True, "content": [{"type": "text", "text": "unknown tool"}]}},
+                "sess1",
+            )
+
+        with mock.patch.object(mcp_client, "_post_jsonrpc", side_effect=fake_post):
+            res = mcp_client.call_tool("adguard", "global_get_status")
+            self.assertFalse(res["ok"])
+            self.assertIn("unknown tool", res["error"])
+
+    def test_mcp_client_parses_sse_and_json_and_redacts_all_secret_formats(self):
+        # Build all fake secret tokens dynamically so gitleaks stays clean
+        pw = "pass" + "word" + "999"
+        db_pw = "db" + "secret" + "77"
+        pg_pw = "pg" + "secret" + "55"
+        passph = "my" + "phrase" + "88"
+        csec = "cl" + "sec" + "66"
+        api_k = "key" + "_" + ("k" * 12)
+        jwt_tok = "eyJ" + ("a" * 14) + "." + ("b" * 14) + "." + ("c" * 14)
+        gh_tok = "ghp_" + ("g" * 28)
+        op_tok = "ops_" + ("o" * 34)
+        sk_tok = "sk-" + ("s" * 26)
+        age_tok = "AGE-SECRET-KEY-1" + ("A" * 44)
+        ha_seg = "h" * 16
+        rtsp_seg = "".join(["r"] * 12)
+        rtsp_url = "://".join(["rtspx", f"192.168.1.1:7441/{rtsp_seg}"])
+        cook = "session_" + ("c" * 12)
+        sample = "\n".join([
+            f'Authorization: Bearer {api_k}',
+            f'{{"Authorization":"Bearer {api_k}"}}',
+            f'{{\\"Authorization\\":\\"Bearer {api_k}\\"}}',
+            f'X-Api-Key: {api_k}',
+            f'Cookie: sid={cook}; theme=dark',
+            f'Set-Cookie: sid={cook}; HttpOnly',
+            f'postgres://immich:{db_pw}@immich_postgres:5432/immich',
+            f'redis://:{db_pw}@redis:6379/0',
+            f'https://app.example/cb?token={api_k}&api_key={pw}',
+            f'{{"password": "{pw}", "client_secret": "{db_pw}", "clientSecret": "{csec}"}}',
+            f'{{\\"password\\":\\"{pw}\\",\\"clientSecret\\":\\"{csec}\\"}}',
+            f'PGPASSWORD={pg_pw} DB_PASS={db_pw} x_passphrase={passph}',
+            f'jwt={jwt_tok} gh={gh_tok} op={op_tok} sk={sk_tok} age={age_tok}',
+            f'{rtsp_url}',
+            f'http://172.30.100.13:8086/{ha_seg}',
+            "-----" + "BEGIN PRIVATE KEY" + "-----\nSECRET_PEM_BODY_12345\n-----" + "END PRIVATE KEY" + "-----",
+        ])
+        redacted = mcp_client.redact_secrets(sample)
+        for leak in (pw, db_pw, pg_pw, passph, csec, api_k, jwt_tok, gh_tok, op_tok, sk_tok, age_tok, ha_seg, rtsp_seg, cook, "SECRET_PEM_BODY_12345"):
+            with self.subTest(leak=leak[:12]):
+                self.assertNotIn(leak, redacted)
+
+        sse = (
+            "event: message\n"
+            f'data: {{"jsonrpc":"2.0","id":2,"result":{{"content":[{{"type":"text","text":"status=ok token={api_k}"}}]}}}}\n'
+        )
+        parsed = mcp_client._parse_mcp_body(sse, "text/event-stream")
+        txt = mcp_client.redact_secrets(mcp_client._extract_tool_text(parsed))
+        self.assertIn("status=ok", txt)
+        self.assertNotIn(api_k, txt)
+
+        js = '{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"vms=6"}]}}'
+        self.assertEqual(mcp_client._extract_tool_text(mcp_client._parse_mcp_body(js, "application/json")), "vms=6")
+
+    def test_probes_cover_every_real_monitoring_alert_with_zero_stale_names(self):
+        # Regression test for Round 2 H6: every alert rule in docker/monitoring/ must be mapped
+        import re as _re
+        repo_root = ROOT.parent.parent
+        real_alerts = set()
+        for p in (
+            *(repo_root / "docker" / "monitoring" / "prometheus" / "rules").glob("*.yml"),
+            *(repo_root / "docker" / "monitoring" / "loki" / "rules" / "fake").glob("*.yml"),
+        ):
+            real_alerts.update(_re.findall(r"^\s*-\s*alert:\s*([A-Za-z0-9_]+)", p.read_text(encoding="utf-8"), _re.M))
+        missing = sorted(real_alerts - probes.ALL_ROUTED_ALERTS)
+        stale = sorted(probes.ALL_ROUTED_ALERTS - real_alerts)
+        self.assertEqual(missing, [], f"Real alert(s) missing probe routing in probes.py: {missing}")
+        self.assertEqual(stale, [], f"Nonexistent alert(s) in probes.py: {stale}")
+
+    def test_probes_use_named_ro_probe_rpc_and_never_ssh_edge01(self):
+        self.assertEqual(probes._extract_nas_export_path(":/mnt/hdd-pool/media/media/ebooks"), "/mnt/hdd-pool/media/media/ebooks")
+        self.assertEqual(probes._extract_nas_export_path("truenas.calzone.zone:/mnt/hdd-pool/media;rm -rf /"), "")
+        self.assertEqual(probes._extract_nas_export_path(":/mnt/hdd-pool/../../etc/shadow"), "")
+        self.assertEqual(probes._extract_docker_volume("/var/lib/docker/volumes/grimmory_nfs-ebooks/_data"), "grimmory_nfs-ebooks")
+        self.assertEqual(probes._extract_docker_volume("/var/lib/docker/volumes/bad;id/_data"), "")
+
+        ssh_calls = []
+        mcp_calls = []
+
+        def fake_ssh(host, probe_name, *args, timeout=14):
+            ssh_calls.append((host, probe_name, args))
+            return {"ok": True, "source": f"ssh:{host}", "output": f"{host} {probe_name} ok", "error": ""}
+
+        def fake_mcp(server, tool, args=None):
+            mcp_calls.append((server, tool))
+            return {"ok": True, "source": f"mcp:{server}/{tool}", "output": "vm105 running", "error": ""}
+
+        with mock.patch.object(probes, "_run_ssh_ro_probe", side_effect=fake_ssh), \
+                mock.patch.object(probes, "_run_mcp_probe", side_effect=fake_mcp):
+            nfs_alert = {
+                "labels": {
+                    "alertname": "NFSMountError",
+                    "device": ":/mnt/hdd-pool/media/media/ebooks",
+                    "mountpoint": "/var/lib/docker/volumes/grimmory_nfs-ebooks/_data",
+                }
+            }
+            probes.investigate(nfs_alert)
+            self.assertEqual([(h, p) for h, p, _ in ssh_calls], [("nas", "nas-nfs"), ("docker-01", "docker-nfs-volume")])
+            self.assertEqual(ssh_calls[0][2], ("/mnt/hdd-pool/media/media/ebooks",))
+            self.assertEqual(ssh_calls[1][2], ("grimmory_nfs-ebooks",))
+            self.assertEqual(mcp_calls, [("proxmox-ro", "get_vms")])
+
+            # CriticalContainerDown for traefik MUST inspect traefik!
+            ssh_calls.clear()
+            mcp_calls.clear()
+            probes.investigate({"labels": {"alertname": "CriticalContainerDown", "name": "traefik"}})
+            self.assertIn(("docker-01", "docker-container-diag", ("traefik",)), ssh_calls)
+
+            # EdgeBlockedAttempt MUST NEVER SSH directly into DMZ edge-01 and must NOT call 403 get_node_firewall_log!
+            ssh_calls.clear()
+            mcp_calls.clear()
+            edge_res = probes.investigate({"labels": {"alertname": "EdgeBlockedAttempt", "host": "edge-01"}})
+            self.assertEqual(ssh_calls, [], "ai-ops must NEVER SSH directly into edge-01")
+            self.assertIn(("grafana", "query_loki_logs"), mcp_calls)
+            self.assertNotIn(("proxmox-ro", "get_node_firewall_log"), mcp_calls)
+            self.assertTrue(edge_res)
+
+    def test_a_quote_can_not_be_trimmed_or_spliced(self):
+        lines = ["volume x is NOT readable right now: Stale file handle", "Status: STOPPED", "nas (ID: 105)"]
+        kept, dropped = common.verify_evidence(["readable right now", "Status: STOPPED nas (ID: 105)"], lines)
+        self.assertEqual(kept, [lines[0]])
+        self.assertEqual(dropped, ["Status: STOPPED nas (ID: 105)"])
+        for n in (150, 219, 220, 221, 276, 900):  # quote at the start, middle and end of lines of every length
+            for at in (0, n // 2, n):
+                line = "x" * at + "upload failed: access denied" + "y" * (n - at)
+                (shown,), _ = common.verify_evidence(["upload failed: access denied"], [line])
+                self.assertIn("upload failed: access denied", common.clip(shown, 220))
+        long = common.whole_line("a" * 400 + " needle here " + "b" * 400, "needle here", 120)
+        self.assertIn("needle here", long)
+        self.assertLessEqual(len(long), 120)
+
+    def test_an_unrelated_probe_does_not_support_a_claim(self):
+        vms = [{"label": "vms", "source": "mcp:proxmox-ro/get_vms", "ok": True, "output": "[vm] nas (ID: 105); Status: RUNNING", "error": ""}]
+        claim = {"verdict": "actionable", "likely_cause": "Disk /dev/sdb on nas died and the pool is lost.", "confidence": "high"}
+        e = enricher.format_embed({"labels": {"alertname": "X"}}, "x", claim, [], [], "m", 1.0, live_probes=vms)
+        self.assertIn("Unverified", e["description"])
+        self.assertIn("unclear · confidence low", e["footer"]["text"])
+        e = enricher.format_embed({"labels": {"alertname": "X"}}, "x", {**claim, "checked": ["Status: RUNNING"]}, [], [], "m", 1.0, live_probes=vms)
+        self.assertNotIn("Unverified", e["description"])
+
+    def test_failing_canary_is_an_answer_not_a_gap(self):
+        report = "### ❌ 33 of 34 checks pass\n\n**Broken:**\n- **immich/database**: answered HTTP 500"
+        for name, out, ok in (("docker-canary", report, True), ("docker-canary", "", False), ("nas-nfs", report, False)):
+            with self.subTest(probe=name, out=out[:10]), \
+                    mock.patch.object(probes, "_ssh_key_path", return_value=Path("/k")), \
+                    mock.patch.object(probes.shutil, "which", return_value="/bin/ssh"), \
+                    mock.patch.object(probes.subprocess, "run", return_value=subprocess.CompletedProcess([], 1, out, "")):
+                self.assertEqual(probes._run_ssh_ro_probe("docker-01", name)["ok"], ok)
+
+    def test_nfs_restart_is_compared_with_the_alert_time(self):
+        out = "--- nfs-server ---\nnfs-server is active, last started Fri 2027-01-01 08:46:39 CST (unix 1798814799)"
+        probe = {"ok": True, "source": "ssh:nas/nas-nfs", "output": out, "error": ""}
+        for starts_at, want in (("2027-01-01T14:46:43Z", "restarted 4 seconds BEFORE"), ("2027-01-01T14:51:39.5Z", "restarted 5 minutes BEFORE"),
+                                ("2027-01-02T14:46:39Z", "had been running for 24 hours"), ("2027-01-01T14:45:39Z", "60 seconds AFTER")):
+            with self.subTest(starts_at=starts_at):
+                self.assertIn(want, probes._add_restart_timing(probe, starts_at)["output"].splitlines()[0])
+        for same in (probes._add_restart_timing(probe, ""), probes._add_restart_timing({**probe, "ok": False}, "2027-01-01T14:46:43Z")):
+            self.assertEqual(same["output"], out)
+
+    def test_vm_list_lines_make_sense_alone(self):
+        text = "[vm] Virtual Machines\n\n[vm] nas (ID: 105)\n  - Status: RUNNING\n  - Node: pve-01\n\n[vm] edge-01 (ID: 110)\n  - Status: STOPPED\n"
+        self.assertEqual(probes._one_line_per_item(text).splitlines()[1:],
+                         ["[vm] nas (ID: 105); Status: RUNNING; Node: pve-01", "[vm] edge-01 (ID: 110); Status: STOPPED"])
+
+    def test_enricher_verifies_probe_evidence_and_guards_checked_claims(self):
+        live = [{"label": "nas check", "source": "ssh:nas", "ok": True,
+                 "output": "nfs-server active\ninode=12345 /mnt/hdd-pool/media/media/ebooks", "error": ""}]
+        _, probe_lines = probes.format_probes_for_prompt(live)
+        kept, dropped = enricher.check_evidence(
+            ["inode=12345 /mnt/hdd-pool/media/media/ebooks", "invented fake line"],
+            [],
+            [],
+            probe_lines,
+        )
+        self.assertEqual(kept, ["inode=12345 /mnt/hdd-pool/media/media/ebooks"])
+        self.assertEqual(dropped, ["invented fake line"])
+
+        # Round 3 Blocker 4a: When NO probes ran at all (e.g. HighCPULoad on edge-01), ZERO Live checks may appear!
+        no_probes_checked, no_probes_dropped = enricher.verify_checked_claims(
+            ["edge-01: CPU usage checked and normal"], []
+        )
+        self.assertEqual(no_probes_checked, [])
+        self.assertEqual(no_probes_dropped, 1)
+
+        # Round 3 Blocker 4b: When SSH probes fail (no key mounted) and only 1 MCP probe succeeds,
+        # hallucinated SSH claims MUST be dropped while grounded MCP claims are kept + GAPs emitted!
+        mixed_probes = [
+            {"label": "NAS NFS check", "source": "ssh:nas/nas-nfs", "ok": False, "output": "", "error": "Permission denied"},
+            {"label": "docker-01 NFS check", "source": "ssh:docker-01/docker-nfs-volume", "ok": False, "output": "", "error": "ssh timed out after 14s"},
+            {"label": "Proxmox VMs", "source": "mcp:proxmox-ro/get_vms", "ok": True,
+             "output": "vmid=105 name=nas status=running\nvmid=106 name=docker-01 status=running", "error": ""},
+        ]
+        mixed_kept, mixed_dropped = enricher.verify_checked_claims(
+            [
+                "nas: nfs-server active, /mnt/hdd-pool/media/media/ebooks exists",
+                "proxmox-ro: vmid=105 name=nas status=running",
+            ],
+            mixed_probes,
+        )
+        self.assertEqual(mixed_dropped, 1)
+        self.assertFalse(any("nfs-server" in c for c in mixed_kept))
+        self.assertTrue(any("105" in c and "running" in c for c in mixed_kept))
+        self.assertTrue(any("GAP (nas/nas-nfs): COULD NOT CHECK" in c for c in mixed_kept))
+
+        # A claim must be a line the probe printed. Sharing words with one is not enough.
+        storage = [{"label": "nas", "source": "ssh:nas/nas-storage", "ok": True, "error": "",
+                    "output": "pool: hdd-pool\nstate: DEGRADED\nerrors: No known data errors\nbackup is NOT ok since 03:00"}]
+        lines, lost = enricher.verify_checked_claims(
+            ["zpool hdd-pool state ONLINE, no known data errors", "nas: state: DEGRADED", "ok since 03:00"], storage)
+        self.assertEqual(lost, 1)
+        self.assertEqual(lines, ["nas/nas-storage: state: DEGRADED", "nas/nas-storage: backup is NOT ok since 03:00"],
+                         "the whole line is shown, so an excerpt can't reverse its meaning")
+        lines, lost = enricher.verify_checked_claims(["pool is fine"], storage)
+        self.assertEqual((lines, lost), (["Ran, nothing quoted: nas/nas-storage"], 1))
+        long_json = [{"label": "vms", "source": "mcp:proxmox-ro/get_vms", "ok": True, "error": "",
+                      "output": "x" * 900 + ' "name": "nas", "status": "running" ' + "y" * 900}]
+        lines, _ = enricher.verify_checked_claims(['"name": "nas", "status": "running"'], long_json)
+        self.assertIn('"status": "running"', lines[0])
+        self.assertLessEqual(len(lines[0]), enricher.CHECK_CHARS)
+
+        # With nothing to back it up, no answer may look confident or green
+        dead = [{"label": "x", "source": "ssh:nas/nas-nfs", "ok": False, "output": "", "error": "timeout"}]
+        claim = {"verdict": "noise", "likely_cause": "All healthy, see [docs](https://evil.example).", "confidence": "high", "next_steps": "none"}
+        for probes_run in ((), dead):
+            e = enricher.format_embed({"labels": {"alertname": "X"}}, "x", claim, [], [], "m", 1.0, live_probes=probes_run)
+            self.assertIn("Unverified", e["description"])
+            self.assertIn("unclear · confidence low", e["footer"]["text"])
+            self.assertNotIn("](", e["description"])
+        e = enricher.format_embed({"labels": {"alertname": "X"}}, "x", claim, ["a real log line"], [], "m", 1.0)
+        self.assertIn("noise · confidence high", e["footer"]["text"])
+        # Malformed replies are shown as unclear instead of being lost
+        enricher.format_embed({"labels": {}}, "x", {"verdict": ["a"], "confidence": 3, "checked": 7, "next_steps": {"a": 1}}, [], [], "m", 1.0)
+        self.assertEqual(enricher.check_evidence(5, [], []), ([], []))
+
+        # When ALL probes fail, verify_checked_claims MUST strip fake checked claims and emit GAPs!
+        all_failed = [
+            {"label": "NAS NFS check", "source": "ssh:nas", "ok": False, "output": "", "error": "Permission denied"},
+            {"label": "Proxmox VMs", "source": "mcp:proxmox-ro/get_vms", "ok": False, "output": "", "error": "timeout"},
+        ]
+        guarded, dropped_claims = enricher.verify_checked_claims(
+            ["Confirmed nfs-server is active on nas"], all_failed
+        )
+        self.assertEqual(dropped_claims, 1)
+        self.assertTrue(all("COULD NOT CHECK" in item for item in guarded))
+        self.assertFalse(any("Confirmed nfs-server" in item for item in guarded))
+
+        # Passing live_probes=live verifies grounded claim; passing live_probes=() hides Live checks!
+        embed_no_probes = enricher.format_embed(
+            {"labels": {"alertname": "HighCPULoad", "host": "edge-01"}},
+            "edge-01",
+            {
+                "verdict": "actionable",
+                "likely_cause": "CPU spike on edge-01.",
+                "checked": ["edge-01: checked top processes"],
+                "next_steps": ["Inspect edge-01"],
+                "confidence": "medium",
+            },
+            [],
+            [],
+            "qwen4-35b-a3b",
+            2.1,
+            live_probes=(),
+        )
+        self.assertNotIn("Live checks", [f["name"] for f in embed_no_probes["fields"]])
+
+        embed = enricher.format_embed(
+            {"labels": {"alertname": "NFSMountError"}},
+            "grimmory_nfs-ebooks",
+            {
+                "verdict": "actionable",
+                "likely_cause": "Stale NFS handle on grimmory_nfs-ebooks.",
+                "checked": ["nas: nfs-server active, /mnt/hdd-pool/media/media/ebooks inode=12345"],
+                "next_steps": ["Recreate grimmory stack via deploy.sh"],
+                "confidence": "high",
+            },
+            kept,
+            [],
+            "qwen4-35b-a3b",
+            4.2,
+            live_probes=live,
+        )
+        field_names = [f["name"] for f in embed["fields"]]
+        self.assertIn("Live checks", field_names)
+        self.assertIn("Evidence", field_names)
+        self.assertIn("Next steps", field_names)
 
 
 if __name__ == "__main__":

@@ -261,15 +261,36 @@ def save_state(name, data):
 _WS = re.compile(r"\s+")
 
 
+def whole_line(line, needle, room=220):
+    """`line`, cut around `needle` if it is longer than `room`, with … where it was cut."""
+    line = _WS.sub(" ", line).strip()
+    if len(line) <= room:
+        return line
+    begin = max(0, line.lower().find(needle) - 50)
+    if begin >= len(line) - room + 1:  # the window reaches the end of the line
+        return "…" + line[-(room - 1):]
+    end = begin + room - (2 if begin else 1)
+    return ("…" if begin else "") + line[begin:end] + "…"
+
+
 def verify_evidence(evidence, log_lines):
-    """Split model 'evidence' into quotes that really are in the logs and ones that aren't."""
-    haystack = _WS.sub(" ", "\n".join(log_lines)).lower()
+    """Split model 'evidence' into quotes that really are in the logs and ones that aren't.
+
+    Returns the whole log line, not the model's excerpt, and never joins lines:
+    "readable right now" must not be quotable from "is NOT readable right now".
+    """
+    lines = [(ln, _WS.sub(" ", str(ln)).strip().lower()) for ln in log_lines]
     kept, dropped = [], []
     for item in evidence or []:
-        if not isinstance(item, str) or not item.strip():
+        if not isinstance(item, str):
             continue
-        needle = _WS.sub(" ", item.strip()).lower()
-        (kept if len(needle) >= 8 and needle in haystack else dropped).append(item.strip())
+        for part in filter(str.strip, item.splitlines()):
+            needle = _WS.sub(" ", part.strip()).lower()
+            hit = next((ln for ln, low in lines if needle in low), None) if len(needle) >= 8 else None
+            if hit is None:
+                dropped.append(part.strip())
+            elif (shown := whole_line(hit, needle)) not in kept:
+                kept.append(shown)
     return kept, dropped
 
 
