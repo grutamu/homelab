@@ -469,7 +469,9 @@ class WrapperExecutionTests(unittest.TestCase):
         templates = (
             "Cookie: session={}", "Set-Cookie: a={}; Path=/; HttpOnly", 'Cookie: a="1"; b={}', "session_id={}", "authorization={}", "Authorization: Bearer {}",
             "cmd --token {}", "cmd --password={} -x", 'password: "{}"', "password={}", "DB_PASS={}", "password=[{}]", 'curl -u "admin:{}" http://x',
-            "https://u:{}@host/x", "GET /x?token={}", "http://h/?X-Amz-Signature={}", "PVEAPIToken=u@p!t={}", "X-Api-Key: {}", '{{"password": "{}"}}', '{{"Cookie": ["{}"]}}')
+            "https://u:{}@host/x", "GET /x?token={}", "http://h/?X-Amz-Signature={}", "PVEAPIToken=u@p!t={}", "X-Api-Key: {}", '{{"password": "{}"}}', '{{"Cookie": ["{}"]}}',
+            '{{"X-Api-Key": ["{}"]}}', '{{"Authorization": ["Basic {}"]}}', '{{"session_id": ["{}"]}}', '{{"Cookie": ["a=1", "b={}"]}}', 'Cookie: a="1", b={}',
+            '{{"X-Api-Key": null, "Authorization": null, "session_id": true, "token": "{}"}}', "map[X-Api-Key:[{}]]", "Authorization:[Basic {}]")
         shapes = (lambda m: {"msg": m}, lambda m: {"msg": m, "next": "kept"}, lambda m: [m, "kept"], lambda m: {"session_id": 12, "l": [m]})
         for template, shape, value, tail, depth in itertools.product(templates, shapes, (secret, ""), ("", " tail"), (1, 2, 3)):
             obj = shape(template.format(value) + tail)
@@ -485,6 +487,16 @@ class WrapperExecutionTests(unittest.TestCase):
                     self.assertEqual(back["next"], "kept")
                     back = json.loads(back["log"])
                 self.assertEqual((type(back), len(back)), (type(obj), len(obj)))
+        # The same as real JSON keys, not as text inside a message
+        for key, value in itertools.product(("X-Api-Key", "Authorization", "session_id", "Set-Cookie", "password"),
+                                            (None, True, 12, [], [secret], ["a=1", secret], "Basic " + secret, {"a": 1})):
+            with self.subTest(key=key, value=value):
+                out = core.redact_logs(json.dumps({key: value, "next": ["kept"]}))
+                self.assertNotIn(secret, out)
+                back = json.loads(out)
+                self.assertEqual(back["next"], ["kept"])
+                if secret not in str(value):
+                    self.assertEqual(back[key], value)
 
     def test_the_three_redaction_lists_are_the_same(self):
         def patterns(rel, name):

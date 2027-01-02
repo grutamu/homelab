@@ -132,9 +132,11 @@ SENSITIVE_ENV_KEY_RE = re.compile(
 # service tokens, RTSP & ha-mcp paths.
 LOG_REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"), "[REDACTED_PRIVATE_KEY]"),
+    # JSON list under a sensitive key, as Go prints HTTP headers: "X-Api-Key": ["a", "b"]
+    (re.compile(r"""(\\*["'][^"'\\]*(?:password|passwd|passphrase|secret|token|api[_-]?key|private[_-]?key|access[_-]?key|credential|cookie|authorization|session_?id)\\*["']\s*:\s*\[\s*)(\\*["'])(?:(?!\2\s*\])[^\r\n])*\2\s*\]""", re.I), r"\1\2[REDACTED]\2]"),
     (re.compile(r"""((?:\\?["'])?(?:Proxy-)?Authorization(?:\\?["'])?\s*:\s*(?:\\?["'])?(?:Bearer|Basic|Token|Digest)\s+)[^\s"',;\\]+""", re.I), r"\1[REDACTED]"),
-    (re.compile(r"""((?:\\?["'])?(?:X-Api-Key|X-Auth-Token|X-Plex-Token|CF-Access-Client-Secret|Api-Key)(?:\\*["'])?\s*:\s*(?:\\*["'])?)(?!\[REDACTED)[^\s"',;}\]\\]+""", re.I), r"\1[REDACTED]"),
-    (re.compile(r"((?:Set-)?Cookie\s*:\s*)(?:(?!\\*[\"']\s*(?:[,}\]]|$))[^\r\n])+", re.I), r"\1[REDACTED_COOKIE]"),
+    (re.compile(r"""((?:\\?["'])?(?:X-Api-Key|X-Auth-Token|X-Plex-Token|CF-Access-Client-Secret|Api-Key)(?:\\*["'])?\s*:\s*(?:\\*["'])?\[?)(?![\[{]|REDACTED|(?:null|true|false|-?\d+)\s*(?:[,}\]]|$))[^\s"',;}\]\\]+""", re.I), r"\1[REDACTED]"),
+    (re.compile(r"((?:Set-)?Cookie\s*:\s*)(?:(?!\\*[\"']\s*(?:,\s*(?:\\*[\"']|[\[{\d-]|null|true|false)|[}\]]|$))[^\r\n])+", re.I), r"\1[REDACTED_COOKIE]"),
     # URL embedded credentials (postgres://user:pass@host, redis://:pass@host, https://user:pass@host)
     (re.compile(r"([a-z][a-z0-9+.-]*://[^/\s:@\"']*:)([^/\s@\"']+)(@)", re.I), r"\1[REDACTED]\3"),
     # A token alone in the userinfo part (https://token@host); short names like root@ and git@ stay readable
@@ -143,18 +145,18 @@ LOG_REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(--?(?:password|passwd|pass|token|secret|api-?key|access-?key)(?:\s+|=)(?:\\*[\"'])?)(?![,}\]]|\[REDACTED)([^\s\"'\\]+)", re.I), r"\1[REDACTED]"),
     (re.compile(r"\b(bearer\s+)(?!\[REDACTED|token\b|auth)[A-Za-z0-9._~+/=-]{12,}", re.I), r"\1[REDACTED]"),
     (re.compile(r"(<(password|passwd|token|secret|api_?key)>)[^<]+(</\2>)", re.I), r"\1[REDACTED]\3"),
-    (re.compile(r"(\bsession_?id(?:\\*[\"'])?\s*[=:]\s*(?:\\*[\"'])?)(?!\[REDACTED|\d+\s*[,}\]])[^\s\"';&,}\]\\]+", re.I), r"\1[REDACTED]"),
+    (re.compile(r"(\bsession_?id(?:\\*[\"'])?\s*[=:]\s*(?:\\*[\"'])?\[?)(?![\[{]|REDACTED|(?:null|true|false|-?\d+)\s*(?:[,}\]]|$))[^\s\"';&,}\]\\]+", re.I), r"\1[REDACTED]"),
     # Any other Authorization value (raw token, or `authorization=Bearer x` in logfmt)
-    (re.compile(r"""(\bauthorization(?:\\*["'])?\s*[:=]\s*(?:\\*["'])?(?:(?:Bearer|Basic|Token|Digest)\s+)?)(?!\[REDACTED|Bearer\b|Basic\b|Token\b|Digest\b)[^\s"',;}\]\\]+""", re.I), r"\1[REDACTED]"),
+    (re.compile(r"""(\bauthorization(?:\\*["'])?\s*[:=]\s*(?:\\*["'])?\[?(?:(?:Bearer|Basic|Token|Digest)\s+)?)(?![\[{]|REDACTED|(?:null|true|false|-?\d+)\s*(?:[,}\]]|$)|Bearer\b|Basic\b|Token\b|Digest\b)[^\s"',;}\]\\]+""", re.I), r"\1[REDACTED]"),
     # curl -u user:password, and AWS presigned URLs
     (re.compile(r"(\s(?:-u|--user)[\s=]+(?:\\*[\"'])?[^\s:\"'\\]+:)[^\s\"'\\]+"), r"\1[REDACTED]"),
     (re.compile(r"([?&]X-Amz-(?:Signature|Credential|Security-Token)=)[^&\s\"'<>\\]+", re.I), r"\1[REDACTED]"),
     # Query string secrets (?token=..., &api_key=..., &password=...)
     (re.compile(r"([?&](?:api_?key|apikey|token|access_token|password|passwd|passphrase|secret|auth|key)=)[^&\s\"'<>\\]+", re.I), r"\1[REDACTED]"),
     # Escaped JSON quoted key/value pairs: \"password\":\"val\", \"clientSecret\":\"val\"
-    (re.compile(r"""(\\+"(?:[^"\\]*(?:password|passwd|passphrase|secret|token|api_?key|apikey|private_?key|access_?key|credential|cookie)|[^"\\]*[_-](?:pass|pwd))\\+"\s*:\s*(?:\[\s*)?\\+")([^"\\]+)(\\+")""", re.I), r"\1[REDACTED]\3"),
+    (re.compile(r"""(\\+"(?:[^"\\]*(?:password|passwd|passphrase|secret|token|api[_-]?key|private[_-]?key|access[_-]?key|credential|cookie|session_?id)|[^"\\]*[_-](?:pass|pwd))\\+"\s*:\s*(?:\[\s*)?\\+")([^"\\]+)(\\+")""", re.I), r"\1[REDACTED]\3"),
     # JSON quoted key/value pairs: "password": "val", "api_key": "val", "clientSecret": "val", "DB_PASS": "val"
-    (re.compile(r"""(["'](?:[^"']*(?:password|passwd|passphrase|secret|token|api_?key|apikey|private_?key|access_?key|credential|cookie)|[^"']*[_-](?:pass|pwd))["']\s*:\s*(?:\[\s*)?["'])([^"']+)(["'])""", re.I), r"\1[REDACTED]\3"),
+    (re.compile(r"""(["'](?:[^"']*(?:password|passwd|passphrase|secret|token|api[_-]?key|private[_-]?key|access[_-]?key|credential|cookie|session_?id)|[^"']*[_-](?:pass|pwd))["']\s*:\s*(?:\[\s*)?["'])([^"']+)(["'])""", re.I), r"\1[REDACTED]\3"),
     # Unquoted/logfmt/env/YAML key=value or key: value (PGPASSWORD=, DB_PASS=, x_passphrase=, clientSecret=)
     (
         re.compile(
