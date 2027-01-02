@@ -170,6 +170,8 @@ LOG_REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # UniFi Protect RTSP stream links, ha-mcp secret URL paths, Discord webhooks
     (re.compile(r"(rtsp[sx]?://[^/\s\"']+:744[17]/)([A-Za-z0-9_-]{8,})"), r"\1[REDACTED]"),
     (re.compile(r"(https?://[^/\s\"']*:8086/)(?!health|metrics|ready)([A-Za-z0-9_-]{12,})"), r"\1[REDACTED_HA_SECRET_PATH]"),
+    (re.compile(r"/private_[A-Za-z0-9_-]{12,}"), "/[REDACTED_HA_SECRET_PATH]"),
+    (re.compile(r"(PVEAPIToken=[^\s=\"']+=)[^\s\"',;]+"), r"\1[REDACTED]"),
     (re.compile(r"https://(?:canary\.|ptb\.)?discord(?:app)?\.com/api/webhooks/\d+/[A-Za-z0-9_-]+"), "[REDACTED_DISCORD_WEBHOOK]"),
 )
 
@@ -1483,6 +1485,17 @@ def _run_amtool_check(repo: Path) -> tuple[bool, str]:
     return True, f"amtool check-config passed ({img})"
 
 
+RO_WRAPPER = "scripts/ops/homelab-ro-ssh-wrapper.sh"  # built into every host by nix/modules/common/ro-ssh.nix
+
+
+def nix_hosts_to_check(nix_files: list[str], all_hosts: list[str]) -> list[str]:
+    """Only the changed hosts, or all of them as soon as anything shared changed."""
+    own = [re.match(r"nix/hosts/([^/]+)/", f) for f in nix_files]
+    if all(m and m.group(1) in all_hosts for m in own):
+        return sorted({m.group(1) for m in own if m})
+    return all_hosts
+
+
 def run_preflight(
     repo: Path = REPO_ROOT,
     *,
@@ -1680,13 +1693,9 @@ def run_preflight(
         else:
             warnings.append("Alertmanager files changed — run `amtool check-config` via the pinned Alertmanager image.")
 
-    if any(f.startswith(("flake.nix", "flake.lock", "nix/")) for f in changed_with_deleted):
-        touched_hosts = sorted({
-            f.split("/")[2] for f in changed_with_deleted
-            if f.startswith("nix/hosts/") and len(f.split("/")) >= 4
-        })
-        if not touched_hosts:
-            touched_hosts = [h["host"] for h in parse_hosts(repo)]
+    nix_files = [f for f in changed_with_deleted if f.startswith(("flake.nix", "flake.lock", "nix/", RO_WRAPPER))]
+    if nix_files:
+        touched_hosts = nix_hosts_to_check(nix_files, [h["host"] for h in parse_hosts(repo)])
         if not skip_ci_containers and shutil.which("nix"):
             untracked_nix = [
                 f for f in (run_cmd(["git", "ls-files", "--others", "--exclude-standard"], cwd=repo).stdout.splitlines())
@@ -2302,6 +2311,8 @@ def build_scaffold_stack(
     canary_snippet = (
         f"Add to `docker/canary/canary/checks.py` (VERIFY the app's real health endpoint & response format — do not guess JSON keys!):\n"
         + canary_code.strip()
+        if not is_internal
+        else f"Add `{name}` to `NO_CHECK` in `docker/canary/tests/test_canary.py`: canary can't reach a private network."
     )
 
     title = " ".join(w.capitalize() for w in name.split("-"))
@@ -2327,7 +2338,7 @@ def build_scaffold_stack(
         "fqdn": fqdn if not is_internal else None,
         "bb_job": bb_job if not is_internal else None,
         "bb_url": bb_url if not is_internal else None,
-        "canary_code": canary_code,
+        "canary_code": canary_code if not is_internal else None,
         "readme_row": f"| {title} | {desc} |",
         "docker_compose_yaml": "\n".join(compose_lines) + "\n",
         "env_tpl": ("\n".join(env_tpl_lines) + "\n") if env_tpl_lines else None,
@@ -2375,7 +2386,7 @@ def apply_add_stack(
     # 2. Register in docker/deploy.sh STACKS=(...) right before `backup`
     deploy_p = repo / "docker" / "deploy.sh"
     deploy_txt = deploy_p.read_text(encoding="utf-8")
-    if not re.search(rf"\b{re.escape(name)}\b", deploy_txt[deploy_txt.index("STACKS=(") : deploy_txt.index(")", deploy_txt.index("STACKS=("))]):
+    if not re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", deploy_txt[deploy_txt.index("STACKS=(") : deploy_txt.index(")", deploy_txt.index("STACKS=("))]):
         m_stacks = re.search(r"(STACKS=\([^)]*?)(\bbackup\b)", deploy_txt, re.S)
         if not m_stacks:
             raise ValueError("Could not locate `backup` inside STACKS=(...) in docker/deploy.sh")
@@ -2403,7 +2414,17 @@ def apply_add_stack(
     # 4. Add canary check to docker/canary/canary/checks.py
     checks_p = repo / "docker" / "canary" / "canary" / "checks.py"
     checks_txt = checks_p.read_text(encoding="utf-8")
-    if f'stack="{name}"' not in checks_txt:
+    if bp["canary_code"] is None:
+        # Canary isn't on the stack's private network, so a check could only ever fail.
+        nc_p = repo / "docker" / "canary" / "tests" / "test_canary.py"
+        nc_txt = nc_p.read_text(encoding="utf-8")
+        m_nc = re.search(r"^NO_CHECK = \{\n(?:    .*\n)*", nc_txt, re.M)
+        if not m_nc:
+            raise ValueError("Could not locate `NO_CHECK` in docker/canary/tests/test_canary.py")
+        entry = f'    "{name}": "on a private network, so canary can\'t reach it",\n'
+        nc_p.write_text(nc_txt[: m_nc.end()] + entry + nc_txt[m_nc.end() :], encoding="utf-8")
+        modified.append("docker/canary/tests/test_canary.py")
+    elif f'stack="{name}"' not in checks_txt:
         checks_p.write_text(checks_txt.rstrip() + bp["canary_code"], encoding="utf-8")
         modified.append("docker/canary/canary/checks.py")
 
@@ -2421,7 +2442,7 @@ def apply_add_stack(
     readme_p = repo / "docker" / "README.md"
     if readme_p.exists():
         rm_txt = readme_p.read_text(encoding="utf-8")
-        if name.lower() not in rm_txt.lower():
+        if not re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", rm_txt, re.I):
             marker = "\n### Backup"
             if marker in rm_txt:
                 rm_txt = rm_txt.replace(marker, f"\n{bp['readme_row']}\n{marker}", 1)
@@ -2448,7 +2469,9 @@ def apply_add_stack(
             f"BEFORE merging: create 1Password item `docker/{name}` with field(s) {', '.join(clean_secrets)} in the `docker` vault — otherwise `op run` will fail on deploy!"
         )
     follow_ups.extend([
-        f"Verify `{bp['fqdn'] or name}`'s real health endpoint response format (HTTP status / JSON body) once deployed — the canary check currently asserts HTTP 2xx on `{health_path}` without guessing JSON keys.",
+        f"`{name}` has no canary check, because canary can't reach a private network. Give the container a `healthcheck:` so a failure is visible."
+        if bp["canary_code"] is None
+        else f"Verify `{bp['fqdn'] or name}`'s real health endpoint response format (HTTP status / JSON body) once deployed — the canary check currently asserts HTTP 2xx on `{health_path}` without guessing JSON keys.",
         "If this stack has multiple containers (e.g. app + DB), add a group rule in `renovate.json`.",
         "Run `python3 scripts/ops/homelab-ops.py preflight` to verify all checks pass.",
     ])
@@ -2564,6 +2587,12 @@ def apply_retire_stack(
     if removed_checks:
         planned_or_done.append(f"docker/canary/canary/checks.py (remove {len(removed_checks)} canary check(s))")
 
+    nc_p = repo / "docker" / "canary" / "tests" / "test_canary.py"
+    nc_txt = nc_p.read_text(encoding="utf-8") if nc_p.exists() else ""
+    nc_new = re.sub(rf'^    "{re.escape(name)}": .*\n', "", nc_txt, flags=re.M)
+    if nc_new != nc_txt:
+        planned_or_done.append("docker/canary/tests/test_canary.py (remove from NO_CHECK)")
+
     dmake_p = repo / "docker" / "Makefile"
     dm_txt = dmake_p.read_text(encoding="utf-8") if dmake_p.exists() else ""
     dm_new = re.sub(
@@ -2651,6 +2680,8 @@ def apply_retire_stack(
             deploy_p.write_text(deploy_new, encoding="utf-8")
         if prom_new != prom_txt:
             prom_p.write_text(prom_new, encoding="utf-8")
+        if nc_new != nc_txt:
+            nc_p.write_text(nc_new, encoding="utf-8")
         if removed_checks:
             checks_p.write_text(checks_new, encoding="utf-8")
         if dm_new != dm_txt:

@@ -5,9 +5,11 @@ Run from docker/ai-ops:  python3 -m unittest discover -s tests
 
 import contextlib
 import datetime as dt
+import http.client
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -734,6 +736,59 @@ class DnsTests(unittest.TestCase):
 
 
 class KnowledgeMcpAndProbeTests(unittest.TestCase):
+    def test_a_malformed_mcp_reply_does_not_cost_the_other_probes(self):
+        alert = {"labels": {"alertname": "NasExporterDown"}}
+        ssh_ok = {"ok": True, "source": "ssh:nas/nas-storage", "output": "all pools are healthy", "error": ""}
+        replies = [http.client.IncompleteRead(b"x"), ([1], ""), ({"error": "boom"}, ""), ({"result": "x"}, "")]
+        for reply in replies:
+            with self.subTest(reply=repr(reply)), mock.patch.object(probes, "_run_ssh_ro_probe", return_value=ssh_ok), \
+                    mock.patch.dict(os.environ, {"PROXMOX_RO_MCP_API_KEY": "x"}), \
+                    mock.patch.object(mcp_client, "_post_jsonrpc", side_effect=[reply] * 3):
+                found = probes.investigate(alert)
+                self.assertEqual([p["ok"] for p in found], [True, False])
+                self.assertTrue(found[1]["error"])
+
+    def test_every_scraped_host_is_recognised_from_its_address_alone(self):
+        # HighCPULoad has no other label than `instance`. Addresses come from the real scrape config.
+        text = (ROOT.parent / "monitoring/prometheus/prometheus.yaml").read_text(encoding="utf-8")
+        found = re.findall(r"targets: \['([\d.]+:9100)'\]\n\s+labels:\n\s+(?:host|device): (\S+)", text)
+        self.assertGreaterEqual(len(found), 7)
+        for instance, host in [*found, ("node-exporter:9100", "docker-01")]:
+            with self.subTest(host=host):
+                self.assertEqual(probes._resolve_target_host({"alertname": "HighCPULoad", "instance": instance}), host)
+        self.assertEqual(probes._resolve_target_host({"instance": "https://x.calzone.zone/"}), "")
+
+    def test_apps_on_other_hosts_are_not_reported_missing(self):
+        calls = []
+
+        def fake_ssh(host, name, *args, timeout=14):
+            calls.append((host, name, args))
+            return {"ok": True, "source": "ssh", "output": "x", "error": ""}
+
+        vms = {"ok": True, "source": "mcp", "output": "edge-01 RUNNING", "error": ""}
+        with mock.patch.object(probes, "_run_ssh_ro_probe", side_effect=fake_ssh), mock.patch.object(probes, "_run_mcp_probe", return_value=vms):
+            for name, stack, where in (("plex", "edge", "edge-01"), ("home-assistant", "home-assistant", "Home Assistant appliance")):
+                with self.subTest(name=name):
+                    calls.clear()
+                    found = probes.investigate({"labels": {"alertname": "ServiceBroken", "service": name, "name": name, "stack": stack}})
+                    self.assertEqual([c[1] for c in calls], ["docker-canary"])
+                    self.assertIn(where, found[0]["error"])
+            calls.clear()
+            probes.investigate({"labels": {"alertname": "CanaryDown", "job": "canary"}})
+            self.assertIn(("docker-01", "docker-container-diag", ("canary",)), calls)
+            # every stack canary checks is either on docker-01 or listed as being elsewhere
+        checks = (ROOT.parent / "canary/canary/checks.py").read_text(encoding="utf-8")
+        deploy = (ROOT.parent / "deploy.sh").read_text(encoding="utf-8")
+        here = deploy[deploy.index("STACKS=("):].split(")")[0]
+        for stack in set(re.findall(r'stack="([\w-]+)"', checks)):
+            self.assertTrue(stack in probes.OTHER_HOST_STACKS or re.search(rf"(?<![\w-]){stack}(?![\w-])", here), stack)
+
+    def test_crashed_probes_are_reported_as_a_gap(self):
+        with mock.patch.object(probes, "_probe_backup", side_effect=KeyError("x")), self.assertLogs(level="WARNING"):
+            text, lines = probes.format_probes_for_prompt(probes.investigate({"labels": {"alertname": "BackupStale"}}))
+        self.assertIn("COULD NOT CHECK", text)
+        self.assertEqual(lines, [])
+
     def test_knowledge_handles_container_shallow_path_without_index_error(self):
         # Regression test for Round 2 C1: inside `/app/aiops/knowledge.py`,
         # Path("/app/aiops/knowledge.py").parents has length 3 (no parents[3]!).
@@ -905,7 +960,7 @@ class KnowledgeMcpAndProbeTests(unittest.TestCase):
             probes.investigate(nfs_alert)
             self.assertEqual([(h, p) for h, p, _ in ssh_calls], [("nas", "nas-nfs"), ("docker-01", "docker-nfs-volume")])
             self.assertEqual(ssh_calls[0][2], ("/mnt/hdd-pool/media/media/ebooks",))
-            self.assertEqual(ssh_calls[1][2], ("grimmory_nfs-ebooks", "grimmory"))
+            self.assertEqual(ssh_calls[1][2], ("grimmory_nfs-ebooks",))
             self.assertEqual(mcp_calls, [("proxmox-ro", "get_vms")])
 
             # CriticalContainerDown for traefik MUST inspect traefik!

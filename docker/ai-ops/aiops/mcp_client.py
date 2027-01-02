@@ -17,7 +17,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import urllib.error
 import urllib.request
 
 from .common import USER_AGENT, clip, log
@@ -154,6 +153,8 @@ _REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # UniFi Protect RTSP stream links, ha-mcp secret URL paths, Discord webhooks
     (re.compile(r"(rtsp[sx]?://[^/\s\"']+:744[17]/)([A-Za-z0-9_-]{8,})"), r"\1[REDACTED]"),
     (re.compile(r"(https?://[^/\s\"']*:8086/)(?!health|metrics|ready)([A-Za-z0-9_-]{12,})"), r"\1[REDACTED_HA_SECRET_PATH]"),
+    (re.compile(r"/private_[A-Za-z0-9_-]{12,}"), "/[REDACTED_HA_SECRET_PATH]"),
+    (re.compile(r"(PVEAPIToken=[^\s=\"']+=)[^\s\"',;]+"), r"\1[REDACTED]"),
     (re.compile(r"https://(?:canary\.|ptb\.)?discord(?:app)?\.com/api/webhooks/\d+/[A-Za-z0-9_-]+"), "[REDACTED_DISCORD_WEBHOOK]"),
 )
 
@@ -325,12 +326,12 @@ def call_tool(
             "output": clip(text, max_chars),
             "error": "",
         }
-    except (urllib.error.URLError, TimeoutError, ValueError, RuntimeError, OSError) as exc:
+    except Exception as exc:  # also cut-off or malformed replies: one bad server must not cost the other probes
         log.debug("mcp %s/%s failed: %s", server, tool, exc)
         return {
             "ok": False,
             "server": server,
             "tool": tool,
-            "error": redact_secrets(str(exc)),
+            "error": redact_secrets(f"{type(exc).__name__}: {exc}"),
             "output": "",
         }

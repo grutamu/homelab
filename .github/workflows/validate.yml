@@ -439,7 +439,8 @@ jobs:
         id: nix-changes
         run: |
           BASE="origin/${{ github.base_ref }}"
-          if git diff --quiet "$BASE"...HEAD -- flake.nix flake.lock nix/; then
+          if git diff --quiet "$BASE"...HEAD -- flake.nix flake.lock nix/ \
+               scripts/ops/homelab-ro-ssh-wrapper.sh; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"

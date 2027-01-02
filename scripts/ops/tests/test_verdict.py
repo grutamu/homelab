@@ -2,8 +2,11 @@
 lines as each container writes them, and the SSH wrapper run for real against
 fake binaries."""
 
+import ast
 import datetime as dt
+import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -334,6 +337,58 @@ class WrapperExecutionTests(unittest.TestCase):
             'case "$1" in inspect) echo "/app status=running health=none restarts=0 oom=false exit=0";; stats) ;; '
             'logs) echo "ERROR database corrupt"; for i in {1..60}; do echo "INFO  error count is 0"; echo "WARN error $i"; done;; esac'))
         self.assertIn("ERROR database corrupt", p.stdout)
+
+    def test_secrets_are_redacted_before_they_leave_the_host(self):
+        lines = ["INFO Starting at http://0.0.0.0:8086/private_" + "a1" * 16, "path /private_" + "b2" * 16,
+                 "Authorization: Bearer " + "c3" * 12, "using PVEAPIToken=user@pam!tok=" + "d4" * 12]
+        body = "\n".join(f'echo "{ln}"; echo "error {ln}" >&2' for ln in lines)
+        for probe in ("docker-logs app 50", "docker-container-diag app", "docker-traefik-tls", "host-resources app"):
+            with self.subTest(probe=probe):
+                p = self.run_probe(f"ro-probe {probe}", docker=body, journalctl=body, **{
+                    k: "echo" for k in ("hostname", "uptime", "free", "df", "ps", "systemctl", "stat")})
+                self.assertIn("REDACTED", p.stdout)
+                for secret in ("a1a1", "b2b2", "c3c3", "d4d4"):
+                    self.assertNotIn(secret, p.stdout + p.stderr)
+
+    def test_redacted_alert_json_still_parses(self):
+        alerts = [{"status": {"state": "active"}, "startsAt": "2027-01-01T00:00:00Z",
+                   "labels": {"alertname": "AuthflairKeyExpiringSoon", "token": "e5" * 8},
+                   "annotations": {"description": "password=" + "f6" * 8 + ' "quoted" /private_' + "a1" * 8}}]
+        p = self.run_probe("ro-probe alertmanager-alerts AuthflairKeyExpiringSoon", docker=f"printf '%s' {shlex.quote(json.dumps(alerts))}")
+        self.assertEqual(json.loads(p.stdout)[0]["labels"]["alertname"], "AuthflairKeyExpiringSoon", p.stderr)
+        self.assertNotIn("f6f6", p.stdout)
+
+    def test_the_three_redaction_lists_are_the_same(self):
+        def patterns(rel, name):
+            for node in ast.parse(rel).body:
+                if isinstance(node, ast.AnnAssign) and node.target.id == name:
+                    return ast.dump(node.value)
+        wrapper = (REPO_ROOT / "scripts/ops/homelab-ro-ssh-wrapper.sh").read_text()
+        want = patterns((REPO_ROOT / "scripts/ops/core.py").read_text(), "LOG_REDACT_PATTERNS")
+        self.assertIsNotNone(want)
+        self.assertEqual(patterns(wrapper.split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0], "LOG_REDACT_PATTERNS"), want)
+        self.assertEqual(patterns((REPO_ROOT / "docker/ai-ops/aiops/mcp_client.py").read_text(), "_REDACT_PATTERNS"), want)
+
+    def test_a_crashing_probe_says_so(self):
+        p = self.run_probe("ro-probe alertmanager-alerts", docker="echo not-json")
+        self.assertEqual(p.returncode, 1)
+        self.assertIn("crashed (JSONDecodeError)", p.stderr)
+
+    def test_container_overview_lists_only_containers(self):
+        p = self.run_probe("ro-probe docker-overview", docker="printf 'radarr\\tUp 2 days (healthy)\\nsonarr\\tExited (1)\\n'")
+        self.assertEqual(p.stdout.strip(), "sonarr\tExited (1)")
+        self.assertNotEqual(self.run_probe("ro-probe docker-overview", docker="exit 1").returncode, 0)
+
+    def test_nfs_volume_probe_reads_the_logs_of_the_real_users(self):
+        docker = ('case "$1" in volume) echo "local {}";; ps) printf "immich_server status=Up\\nimmich_ml status=Up\\n";; '
+                  'logs) echo "ERROR from ${@: -1}";; esac')
+        for request in ("immich_nfs", "immich_nfs immich"):  # "immich" is not a container
+            with self.subTest(request=request):
+                p = self.run_probe(f"ro-probe docker-nfs-volume {request}", docker=docker, mount="echo", dmesg="echo", stat="echo directory",
+                                   timeout='shift 3; "$@"')
+                self.assertIn("ERROR from immich_server", p.stdout, p.stderr)
+                self.assertIn("ERROR from immich_ml", p.stdout)
+                self.assertLess(p.stdout.index("dmesg nfs"), p.stdout.index("ERROR from"))
 
     NAS_BINS = {
         "systemctl": 'case "$1" in is-active) echo active;; show) echo "Fri 2027-01-01 08:46:39 CST";; esac',

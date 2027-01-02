@@ -33,9 +33,14 @@ HOSTS: dict[str, str] = {
     "adguard": "192.168.99.5",
     "games": "192.168.99.30",
 }
-# These two use Tailscale SSH, which ignores the forced-command key: opening it to
-# docker-01 would mean a full root shell. Their metrics and logs still reach ai-ops.
-NO_SSH_HOSTS = ("gpu-host", "pikiosk")
+# No login on purpose. gpu-host and pikiosk use Tailscale SSH, which ignores the
+# forced-command key, so access would mean a full root shell. edge-01 is the DMZ.
+# Their metrics and logs still reach ai-ops.
+NO_SSH_HOSTS: dict[str, str] = {
+    "gpu-host": "100.123.167.70",
+    "pikiosk": "100.86.212.93",
+    "edge-01": "192.168.30.10",
+}
 
 # Exact routing sets matching every real alert name in docker/monitoring/ rules!
 NFS_ALERTS = frozenset({"NFSMountError"})
@@ -83,6 +88,8 @@ EXPORTER_ALERTS = {
     "UnifiMetricsMissing": ("unpoller", ("unifi", "unifi_get_network_health")),
 }
 EDGE_ALERTS = frozenset({"EdgeBlockedAttempt", "EdgeAlarmSilent"})
+# canary's `stack` label -> where it runs, for apps that aren't on docker-01
+OTHER_HOST_STACKS = {"edge": "edge-01", "home-assistant": "the Home Assistant appliance"}
 HOST_RESOURCE_ALERTS = frozenset({
     "HighCPULoad",
     "HighMemoryLoad",
@@ -228,7 +235,11 @@ def _resolve_target_host(labels: dict) -> str:
     for name in (*HOSTS, *NO_SSH_HOSTS):
         if job.startswith(name):
             return name
-    return ""
+    # HighCPULoad averages over the CPUs, which leaves only `instance`
+    address = (labels.get("instance") or "").strip().rsplit(":", 1)[0]
+    if address in ("node-exporter", "cadvisor"):
+        return "docker-01"
+    return next((name for name, ip in {**HOSTS, **NO_SSH_HOSTS}.items() if ip == address), "")
 
 
 def _add_restart_timing(probe: dict, starts_at: str) -> dict:
@@ -254,15 +265,14 @@ def _add_restart_timing(probe: dict, starts_at: str) -> dict:
 def _probe_nfs_mount_error(labels: dict, starts_at: str = "") -> list[dict]:
     export_path = _extract_nas_export_path(labels.get("device", ""))
     vol_name = _extract_docker_volume(labels.get("mountpoint", ""))
-    guess_c = _safe_name(vol_name.split("_", 1)[0]) if vol_name else ""
     return [
         {
             "label": "nas: NFS server, target path, mergerfs & journal",
             **_add_restart_timing(_run_ssh_ro_probe("nas", "nas-nfs", export_path), starts_at),
         },
         {
-            "label": f"docker-01: volume `{vol_name or 'nfs'}`, consumer & dmesg",
-            **_run_ssh_ro_probe("docker-01", "docker-nfs-volume", vol_name or "nfs", guess_c),
+            "label": f"docker-01: volume `{vol_name or 'nfs'}`, the containers using it & dmesg",
+            **_run_ssh_ro_probe("docker-01", "docker-nfs-volume", vol_name or "nfs"),
         },
         {
             "label": "proxmox-ro: VM statuses (nas / docker-01)",
@@ -274,7 +284,17 @@ def _probe_nfs_mount_error(labels: dict, starts_at: str = "") -> list[dict]:
 def _probe_container_or_service(alertname: str, labels: dict) -> list[dict]:
     findings: list[dict] = []
     container = _safe_name(labels.get("name") or labels.get("container") or labels.get("service") or "")
-    if container:
+    elsewhere = OTHER_HOST_STACKS.get(labels.get("stack") or "")
+    if alertname in ("CanaryDown", "CanaryStale"):
+        container, elsewhere = "canary", None  # the checker itself is the problem
+    if elsewhere:
+        findings.append({
+            "label": f"container `{container}`", "ok": False, "source": "ai-ops", "output": "",
+            "error": f"it runs on {elsewhere}, not docker-01, and ai-ops has no login there on purpose",
+        })
+        if elsewhere == "edge-01":
+            findings.append({"label": "proxmox-ro: VM statuses (edge-01)", **_run_mcp_probe("proxmox-ro", "get_vms")})
+    elif container:
         findings.append({
             "label": f"docker-01: container `{container}` state, stats & error logs",
             **_run_ssh_ro_probe("docker-01", "docker-container-diag", container),
@@ -390,7 +410,7 @@ def _probe_host_generic(alertname: str, labels: dict) -> list[dict]:
             "label": f"{target_host}: host resources, top processes & failed units",
             **_run_ssh_ro_probe(target_host, "host-resources", unit),
         })
-    if alertname in ("HighDiskUsage", "HighMemoryLoad", "UnusualMemoryGrowth"):
+    if alertname in HOST_RESOURCE_ALERTS:
         findings.append({
             "label": "proxmox-ro MCP: cluster VM states",
             **_run_mcp_probe("proxmox-ro", "get_vms"),
@@ -423,7 +443,10 @@ def investigate(alert: dict) -> list[dict]:
         return _probe_host_generic(alertname, labels)
     except Exception as exc:
         log.warning("live probes for %s raised unexpected error: %s", alertname, exc)
-        return []
+        return [{
+            "label": "live checks", "ok": False, "source": "ai-ops", "output": "",
+            "error": f"the checks for this alert crashed ({type(exc).__name__})",
+        }]
 
 
 def format_probes_for_prompt(probes: list[dict]) -> tuple[str, list[str]]:

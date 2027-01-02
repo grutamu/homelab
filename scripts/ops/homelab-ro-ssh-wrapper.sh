@@ -9,6 +9,7 @@
 #   - Rejects newlines, control chars, shell pipelines, redirections, flags, and
 #     any command outside the closed probe registry.
 #   - Every probe executes fixed argv lists with `subprocess.run(..., shell=False)`.
+#   - Secrets in logs are redacted here, before anything leaves the host.
 #   - Set HOMELAB_RO_CHECK_ONLY=1 to validate SSH_ORIGINAL_COMMAND without running it.
 
 set -euo pipefail
@@ -21,6 +22,8 @@ fi
 
 exec python3 -I - "$CMD" <<'PY'
 import base64
+import contextlib
+import io
 import json
 import os
 import re
@@ -65,6 +68,60 @@ ERROR_FILTER_RE = re.compile(
     r"|refused|denied|\bi/o\b|no space|enospc|locked|malformed|read-only file|cannot|could not|unable to",
     re.I,
 )
+
+
+# Same list as in scripts/ops/core.py and docker/ai-ops/aiops/mcp_client.py (a test compares them).
+LOG_REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"), "[REDACTED_PRIVATE_KEY]"),
+    (re.compile(r"""((?:\\?["'])?(?:Proxy-)?Authorization(?:\\?["'])?\s*:\s*(?:\\?["'])?(?:Bearer|Basic|Token|Digest)\s+)[^\s"',;\\]+""", re.I), r"\1[REDACTED]"),
+    (re.compile(r"""((?:\\?["'])?(?:X-Api-Key|X-Auth-Token|X-Plex-Token|CF-Access-Client-Secret|Api-Key)(?:\\?["'])?\s*:\s*(?:\\?["'])?)[^\s"',;\\]+""", re.I), r"\1[REDACTED]"),
+    (re.compile(r"((?:Set-)?Cookie\s*:\s*)[^\r\n]+", re.I), r"\1[REDACTED_COOKIE]"),
+    # URL embedded credentials (postgres://user:pass@host, redis://:pass@host, https://user:pass@host)
+    (re.compile(r"([a-z][a-z0-9+.-]*://[^/\s:@\"']*:)([^/\s@\"']+)(@)", re.I), r"\1[REDACTED]\3"),
+    # A token alone in the userinfo part (https://token@host); short names like root@ and git@ stay readable
+    (re.compile(r"([a-z][a-z0-9+.-]*://)([^/\s:@\"']{12,})(@)", re.I), r"\1[REDACTED]\3"),
+    # Command-line flags (--password X, --token=X)
+    (re.compile(r"(--?(?:password|passwd|pass|token|secret|api-?key|access-?key)(?:\s+|=)[\"']?)([^\s\"']+)", re.I), r"\1[REDACTED]"),
+    (re.compile(r"\b(bearer\s+)(?!\[REDACTED|token\b|auth)[A-Za-z0-9._~+/=-]{12,}", re.I), r"\1[REDACTED]"),
+    (re.compile(r"(<(password|passwd|token|secret|api_?key)>)[^<]+(</\2>)", re.I), r"\1[REDACTED]\3"),
+    (re.compile(r"(\bsession_?id[\"']?\s*[=:]\s*[\"']?)[^\s\"';&,]+", re.I), r"\1[REDACTED]"),
+    # Any other Authorization value (raw token, or `authorization=Bearer x` in logfmt)
+    (re.compile(r"""(\bauthorization["']?\s*[:=]\s*["']?(?:(?:Bearer|Basic|Token|Digest)\s+)?)(?!\[REDACTED|Bearer\b|Basic\b|Token\b|Digest\b)[^\s"',;\\]+""", re.I), r"\1[REDACTED]"),
+    # curl -u user:password, and AWS presigned URLs
+    (re.compile(r"(\s(?:-u|--user)[\s=]+[\"']?[^\s:\"']+:)[^\s\"']+"), r"\1[REDACTED]"),
+    (re.compile(r"([?&]X-Amz-(?:Signature|Credential|Security-Token)=)[^&\s\"'<>]+", re.I), r"\1[REDACTED]"),
+    # Query string secrets (?token=..., &api_key=..., &password=...)
+    (re.compile(r"([?&](?:api_?key|apikey|token|access_token|password|passwd|passphrase|secret|auth|key)=)[^&\s\"'<>]+", re.I), r"\1[REDACTED]"),
+    # Escaped JSON quoted key/value pairs: \"password\":\"val\", \"clientSecret\":\"val\"
+    (re.compile(r"""(\\"(?:[^"\\]*(?:password|passwd|passphrase|secret|token|api_?key|apikey|private_?key|access_?key|credential|cookie)|[^"\\]*[_-](?:pass|pwd))\\"\s*:\s*\\")([^"\\]+)(\\")""", re.I), r"\1[REDACTED]\3"),
+    # JSON quoted key/value pairs: "password": "val", "api_key": "val", "clientSecret": "val", "DB_PASS": "val"
+    (re.compile(r"""(["'](?:[^"']*(?:password|passwd|passphrase|secret|token|api_?key|apikey|private_?key|access_?key|credential|cookie)|[^"']*[_-](?:pass|pwd))["']\s*:\s*["'])([^"']+)(["'])""", re.I), r"\1[REDACTED]\3"),
+    # Unquoted/logfmt/env/YAML key=value or key: value (PGPASSWORD=, DB_PASS=, x_passphrase=, clientSecret=)
+    (
+        re.compile(
+            r"""(?i)\b((?:[a-z0-9_-]+[_-])?(?:apikey|api_key|access_token|refresh_token|auth_token|token|password|passwd|passphrase|pass|pwd|secret|client_secret|private_key|access_key|secret_key|encryption_key|signing_key|webhook_url|x-plex-token|secret_path|settings_url_hint|mcp_path)|(?:pg|db|mysql|redis|smtp|ldap|oidc|auth|secret|client|app|user|admin|master|root|api|jwt|session|access|refresh|private|encryption|signing|bearer|basic|webhook)(?:password|passwd|passphrase|pass|pwd|secret|token|key|cookie|credential))(\s*[=:]\s*["']?)([^\s"'&;,}\\[]+)(["']?)"""
+        ),
+        r"\1\2[REDACTED]\4",
+    ),
+    # Known token prefixes & JWTs
+    (re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"), "[REDACTED_JWT]"),
+    (re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{30,}\b"), "[REDACTED_GITHUB_TOKEN]"),
+    (re.compile(r"\bops_[A-Za-z0-9_-]{30,}\b"), "[REDACTED_OP_TOKEN]"),
+    (re.compile(r"\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}\b"), "[REDACTED_API_KEY]"),
+    (re.compile(r"\bAGE-SECRET-KEY-1[0-9A-Z]{40,}\b"), "[REDACTED_AGE_KEY]"),
+    # UniFi Protect RTSP stream links, ha-mcp secret URL paths, Discord webhooks
+    (re.compile(r"(rtsp[sx]?://[^/\s\"']+:744[17]/)([A-Za-z0-9_-]{8,})"), r"\1[REDACTED]"),
+    (re.compile(r"(https?://[^/\s\"']*:8086/)(?!health|metrics|ready)([A-Za-z0-9_-]{12,})"), r"\1[REDACTED_HA_SECRET_PATH]"),
+    (re.compile(r"/private_[A-Za-z0-9_-]{12,}"), "/[REDACTED_HA_SECRET_PATH]"),
+    (re.compile(r"(PVEAPIToken=[^\s=\"']+=)[^\s\"',;]+"), r"\1[REDACTED]"),
+    (re.compile(r"https://(?:canary\.|ptb\.)?discord(?:app)?\.com/api/webhooks/\d+/[A-Za-z0-9_-]+"), "[REDACTED_DISCORD_WEBHOOK]"),
+)
+
+
+def redact(text: str) -> str:
+    for pat, repl in LOG_REDACT_PATTERNS:
+        text = pat.sub(repl, text)
+    return text
 
 
 def fail(msg: str, code: int = 126) -> None:
@@ -354,24 +411,13 @@ def execute_probe(name: str, parsed_args: tuple) -> int:
         return 0
 
     if name == "docker-overview":
-        rc = 0
-        print("=== alerts ===")
-        if execute_probe("alertmanager-alerts", ("",)) != 0:
-            rc = 1
-        print("=== containers ===")
         ps = run_argv(["docker", "ps", "-a", "--format", "{{.Names}}\t{{.Status}}"])
         if ps.returncode != 0:
-            rc = 1
+            sys.stderr.write(ps.stderr or "docker ps failed\n")
+            return ps.returncode
         bad = [ln for ln in ps.stdout.splitlines() if re.search(r"unhealthy|health: starting|exited|restarting|dead|created|paused", ln, re.I)]
         print("\n".join(bad) if bad else "(all containers up/healthy)")
-        print("=== disk ===")
-        df = run_argv(["df", "-h", "/", "/docker-data"])
-        sys.stdout.write(df.stdout)
-        if df.returncode != 0:
-            rc = 1
-        if _print_failed_units() != 0:
-            rc = 1
-        return rc
+        return 0
 
     if name == "docker-inspect":
         rc = 0
@@ -438,6 +484,7 @@ def execute_probe(name: str, parsed_args: tuple) -> int:
 
     if name == "docker-nfs-volume":
         vol, cont = parsed_args
+        show_logs = [cont] if cont else []
         if vol != "nfs":
             print(f"--- docker volume {vol} ---")
             vi = run_argv(["docker", "volume", "inspect", "--format", "{{.Driver}} {{json .Options}}", "--", vol])
@@ -445,6 +492,9 @@ def execute_probe(name: str, parsed_args: tuple) -> int:
             print(f"--- consumers of {vol} ---")
             cp = run_argv(["docker", "ps", "-a", "--filter", f"volume={vol}", "--format", "{{.Names}} status={{.Status}}"])
             print(cp.stdout.strip() or "(none)")
+            users = [ln.split()[0] for ln in cp.stdout.splitlines() if ln.strip()]
+            if cont not in users:
+                show_logs = users[:2]
             print(f"--- mount for {vol} ---")
             mt = run_argv(["mount"])
             matched_mt = [ln for ln in mt.stdout.splitlines() if vol in ln][:3]
@@ -456,9 +506,6 @@ def execute_probe(name: str, parsed_args: tuple) -> int:
             else:
                 why = "no answer within 6 s" if rd.returncode in (124, 137) else rd.stderr.strip().rsplit(": ", 1)[-1]
                 print(f"volume {vol} is NOT readable right now: {why}")
-        if cont:
-            print(f"--- container {cont} recent errors ---")
-            execute_probe("docker-log-summary", (cont, 500))
         print("--- dmesg nfs ---")
         dm = run_argv(["dmesg", "-T"])
         nfs_dm = [ln for ln in dm.stdout.splitlines() if re.search(r"nfs|stale|estale", ln, re.I)][-10:]
@@ -466,6 +513,9 @@ def execute_probe(name: str, parsed_args: tuple) -> int:
         mt_all = run_argv(["mount"])
         nfs_count = sum(1 for ln in mt_all.stdout.splitlines() if "type nfs" in ln)
         print(f"--- active nfs mounts count: {nfs_count} ---")
+        for c in show_logs:  # last, because ai-ops cuts long output at the end
+            print(f"--- container {c} recent errors ---")
+            execute_probe("docker-log-summary", (c, 500))
         return 0
 
     if name == "docker-backrest":
@@ -480,15 +530,14 @@ def execute_probe(name: str, parsed_args: tuple) -> int:
         return sn.returncode if sn.returncode != 0 else rc
 
     if name == "docker-traefik-tls":
-        st = run_argv(["stat", "-c", "%A %U:%G size=%s mtime=%y %n", "/docker-data/traefik/acme.json"])
-        print((st.stdout or st.stderr).strip())
+        rc = show(["stat", "-c", "%A %U:%G size=%s mtime=%y %n", "/docker-data/traefik/acme.json"])
         tl = run_argv(["docker", "logs", "--tail", "80", "traefik"])
         tl_lines = [ln for ln in (tl.stdout + "\n" + tl.stderr).splitlines() if re.search(r"acme|cert|error|tls", ln, re.I)][-15:]
         print("\n".join(tl_lines) or "(no recent traefik acme/cert/error lines)")
         ag = run_argv(["docker", "logs", "--tail", "25", "adguard-sync"])
         print("--- adguard-sync ---")
         print("\n".join((ag.stdout + "\n" + ag.stderr).splitlines()[-12:]))
-        return 0
+        return tl.returncode or ag.returncode or rc
 
     if name == "nas-nfs":
         (ep,) = parsed_args
@@ -595,5 +644,14 @@ if os.environ.get("HOMELAB_RO_CHECK_ONLY") == "1":
     print(f"ALLOWED {validated_name}")
     sys.exit(0)
 
-sys.exit(execute_probe(validated_name, validated_args))
+out, err = io.StringIO(), io.StringIO()
+with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+    try:
+        code = execute_probe(validated_name, validated_args)
+    except Exception as exc:
+        print(f"ERROR: probe {validated_name} crashed ({type(exc).__name__})", file=sys.stderr)
+        code = 1
+sys.stdout.write(redact(out.getvalue()))
+sys.stderr.write(redact(err.getvalue()))
+sys.exit(code)
 PY

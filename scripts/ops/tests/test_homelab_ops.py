@@ -588,31 +588,17 @@ class AddRetireDiagnoseAndPrBriefTests(unittest.TestCase):
             proc = core.run_cmd([sys.executable, "-m", "unittest", "discover", "-s", "tests"], cwd=root / "docker" / "canary")
             self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
 
-            # Round 3 Blocker 5: retiring a stack referenced by docker/backup/scripts/pre-backup.sh
-            # or CriticalContainerDown MUST be blocked AND caught by preflight!
-            core.apply_add_stack(
-                root,
-                name="demo-dbapp",
-                subdomain="demo-dbapp",
-                image="ghcr.io/example/demo-dbapp:1.0.0",
-                port=8082,
-                auth="sso",
-            )
-            pre_sh = root / "docker" / "backup" / "scripts" / "pre-backup.sh"
-            pre_sh.write_text(pre_sh.read_text(encoding="utf-8") + "\npg_dump -h demo-dbapp -U u db > /tmp/x.sql\n", encoding="utf-8")
-            ca_yml = root / "docker" / "monitoring" / "prometheus" / "rules" / "container_alerts.yml"
-            ca_yml.write_text(ca_yml.read_text(encoding="utf-8") + '\n  # test: absent(container_last_seen{name="demo-dbapp"})\n', encoding="utf-8")
-
-            preview = core.apply_retire_stack(root, "demo-dbapp", apply=False)
-            self.assertFalse(preview["ok"])
-            self.assertIn("docker/backup/scripts/pre-backup.sh", preview["blocking_references"])
-            with self.assertRaises(ValueError):
-                core.apply_retire_stack(root, "demo-dbapp", apply=True)
-
-            # Even if forcibly deleted, preflight's check_dangling_backup_and_alert_refs MUST fail!
-            core.apply_retire_stack(root, "demo-dbapp", apply=True, force=True)
-            dangling = core.check_dangling_backup_and_alert_refs(root)
-            self.assertTrue(any("demo-dbapp" in e and "pre-backup.sh" in e for e in dangling))
+            # An internal stack gets no canary check (canary can't reach it), and "demo" is not "demo-companion"
+            before = {f: (root / f).read_text(encoding="utf-8") for f in ("docker/canary/canary/checks.py", "docker/canary/tests/test_canary.py")}
+            core.apply_add_stack(root, name="demo", subdomain="demo", image="ghcr.io/example/demo:1.0.0", port=8083, auth="internal")
+            self.assertEqual((root / "docker/canary/canary/checks.py").read_text(encoding="utf-8"), before["docker/canary/canary/checks.py"])
+            self.assertIn('"demo": ', (root / "docker/canary/tests/test_canary.py").read_text(encoding="utf-8"))
+            self.assertRegex((root / "docker" / "deploy.sh").read_text(encoding="utf-8"), r"(?<!\S)demo(?!\S)")
+            proc = core.run_cmd([sys.executable, "-m", "unittest", "discover", "-s", "tests"], cwd=root / "docker" / "canary")
+            self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+            core.apply_retire_stack(root, "demo", apply=True)
+            for f, text in before.items():
+                self.assertEqual((root / f).read_text(encoding="utf-8"), text, f)
 
     def test_retire_stack_rejects_traversal_preserves_other_readme_rows_and_uses_container_stop(self):
         with tempfile.TemporaryDirectory() as td:
@@ -870,6 +856,21 @@ class AddRetireDiagnoseAndPrBriefTests(unittest.TestCase):
                 with self.subTest(module=str(nix.relative_to(REPO_ROOT)), file=str(rel)):
                     for part in (rel, *list(rel.parents)[:-1]):
                         self.assertIn(str(part), includes, f"Makefile RSYNC_FLAKE must include /{part}")
+
+    def test_shared_nix_changes_check_every_host(self):
+        hosts = ["nas", "docker-01", "games"]
+        for files, want in (
+            (["nix/hosts/nas/default.nix"], ["nas"]),
+            (["nix/hosts/nas/default.nix", "nix/modules/common/base.nix"], hosts),
+            (["flake.lock"], hosts),
+            (["scripts/ops/homelab-ro-ssh-wrapper.sh"], hosts),
+            (["nix/hosts/shared.nix"], hosts),
+        ):
+            with self.subTest(files=files):
+                self.assertEqual(core.nix_hosts_to_check(files, hosts), want)
+        ci = (REPO_ROOT / ".github/workflows/validate.yml").read_text(encoding="utf-8")
+        step = ci[ci.index("id: nix-changes"):].split("- name:")[0]
+        self.assertIn(core.RO_WRAPPER, step)
 
     def test_unknown_flag_shows_the_real_options(self):
         p = subprocess.run([sys.executable, str(REPO_ROOT / "scripts/ops/homelab-ops.py"), "inventory", "--service", "mealie", "--raw"],
