@@ -6,8 +6,8 @@ data that docker-01 already collects. One container, three jobs:
 | Job | When | Reads | Posts |
 |-----|------|-------|-------|
 | **Alert triage** | every firing `critical`/`warning` alert (Alertmanager webhook) | the alert, 2h trend, related metrics, Loki lines, matching homelab skill + `alert_catalog.py`, AND live read-only checks via local MCP (`proxmox-ro`, `unifi`, `adguard`, `netbox`) + optional forced-command read-only SSH (`homelab-ro`) | a follow-up Discord embed: verdict, likely cause, **Live checks** (real probe output lines, plus a GAP for each check that failed), verbatim evidence, and only remaining remedial next steps |
-| **Log digest** | daily 07:00 | 24h of error-ish lines from every Loki stream | ranked list of *new* and *spiked* error signatures |
-| **Network digest** | daily 07:10 | 24h AdGuard query log, UniFi client list | new devices, query/NXDOMAIN/blocked spikes, new domains per client |
+| **Log digest** | daily 07:00 | 24h of error-ish lines from every Loki stream, AND live read-only checks on the machines behind the top entries | ranked list of *new* and *spiked* error signatures, with what the live check showed (🔎) |
+| **Network digest** | daily 07:10 | 24h AdGuard query log, UniFi client list, reverse DNS | new devices, query/NXDOMAIN/blocked spikes, new domains per client, each with the device it is (🔎) |
 
 The PR doc-staleness check is separate: `.github/workflows/pr-doc-review.yml`
 on the self-hosted runner.
@@ -34,6 +34,19 @@ summarising, weaker at finding a needle in 50k raw lines. So:
   essentially signatures unchanged for ≥2 days is shown under 🟡 Watch with
   "unchanged for Nd". The digest reports what changed; long-standing problems
   stay visible in Watch, and Prometheus alerts stay the paging channel.
+- **Log digest live checks (`digest_checks.py`).** The first 5 entries (red
+  before yellow, `AI_OPS_DIGEST_MAX_CHECKS`) are looked at on the machine the
+  lines came from, with the same read-only probes as alert triage. Python picks
+  the probe from the stream's labels: container state and logs, pools and SMART,
+  host resources and the unit's journal, Proxmox or UniFi. A second model call
+  says whether it is still happening. A finding without a real quote from the
+  output is not shown, a host `ai-ops` can't log in to is listed as "not
+  checked", and something that also appeared on earlier days is never called
+  over. The checks don't change what is red. If they fail, the digest is posted
+  without them.
+- **Network digest identities.** Before the model rates a flagged client, Python
+  adds its UniFi name, switch port or access point, when it was online, or its
+  Tailscale name from reverse DNS.
 - **Network digest.** Every anomaly is a fixed statistical rule (see
   `aiops/dns_digest.py`). The model is told most items are benign CDN /
   telemetry / IoT noise and must cite the specific detail behind any
@@ -88,6 +101,7 @@ at 3 alerts per notification group and 20 per hour.
   (`HH:MM` local, or `off`), `LLM_MODEL` to pin a model instead of taking the
   first one in `/v1/models`, `AI_OPS_ENRICH_EFFORT` (thinking for alert triage:
   `low`, `high`, `xhigh` (default) or `off`), `AI_OPS_ENRICH_MAX_PER_HOUR`,
+  `AI_OPS_DIGEST_MAX_CHECKS` (live checks per log digest, default 5, `0` = off),
   `AI_OPS_DIGEST_SAMPLE_PER_STREAM`, `AI_OPS_DIGEST_TREND_CANDIDATES` (Loki
   trend lookups per run, default 50) and `AI_OPS_DIGEST_TREND_BUDGET_S`
   (time cap for them, default 180).

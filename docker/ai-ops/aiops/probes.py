@@ -123,6 +123,29 @@ def _ssh_key_path() -> Path | None:
     return p if p.is_file() else None
 
 
+_UTC_STAMP_RE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d+)?Z(?=\s|$)", re.M)
+
+
+def _local_times(text: str) -> str:
+    """Docker's UTC stamp at the start of a log line → local time and age.
+
+    The logs, alerts and digests are in local time. Given a bare UTC stamp, the
+    model took errors from six hours ago for current ones.
+    """
+    now = dt.datetime.now(dt.timezone.utc)
+
+    def local(m: re.Match[str]) -> str:
+        try:
+            when = dt.datetime.fromisoformat(m.group(1)).replace(tzinfo=dt.timezone.utc)
+        except ValueError:
+            return m.group(0)
+        minutes = max(0, (now - when).total_seconds() / 60)
+        age = f"{minutes:.0f} min" if minutes < 120 else f"{minutes / 60:.0f} h" if minutes < 2880 else f"{minutes / 1440:.0f} days"
+        return f"{when.astimezone():%Y-%m-%d %H:%M:%S} ({age} ago)"
+
+    return _UTC_STAMP_RE.sub(local, text)
+
+
 def build_ro_probe_command(probe_name: str, *args: str) -> str:
     """Build a shell-free `ro-probe <name> [args...]` RPC string for homelab-ro-ssh-wrapper."""
     tokens = ["ro-probe", probe_name, *[a for a in args if a]]
@@ -163,7 +186,7 @@ def _run_ssh_ro_probe(host: str, probe_name: str, *args: str, timeout: int = 14)
     ]
     try:
         proc = subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
-        stdout = mcp_client.redact_secrets((proc.stdout or "").strip())
+        stdout = _local_times(mcp_client.redact_secrets((proc.stdout or "").strip()))
         stderr = mcp_client.redact_secrets((proc.stderr or "").strip())
         # `canary verify` exits 1 when a check fails. That is the answer, not a failed probe.
         reported = probe_name == "docker-canary" and proc.returncode == 1 and re.search(r"\b\d+ of \d+ checks pass\b", stdout)
@@ -339,7 +362,7 @@ def _probe_network_or_tls(alertname: str) -> list[dict]:
         },
         {
             "label": "unifi MCP: recent IPS events",
-            **_run_mcp_probe("unifi", "unifi_get_ips_events"),
+            **_run_mcp_probe("unifi", "unifi_get_ips_events", {"limit": 20}),
         },
     ]
     if alertname in ("TLSCertExpiringSoon", "TLSCertExpired", "ServiceProbeDown", "ServiceProbeSlow"):
@@ -404,7 +427,7 @@ def _probe_edge_alarm(alertname: str) -> list[dict]:
         },
         {
             "label": "unifi MCP: IPS events",
-            **_run_mcp_probe("unifi", "unifi_get_ips_events"),
+            **_run_mcp_probe("unifi", "unifi_get_ips_events", {"limit": 20}),
         },
         {
             "label": "unifi MCP: active alarms",

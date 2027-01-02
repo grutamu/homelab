@@ -403,17 +403,17 @@ def check_evidence(evidence, log_lines, metric_lines, probe_lines=()):
     return kept, dropped
 
 
-def ask_model(prompt):
+def ask_model(prompt, system_prompt=SYSTEM_PROMPT):
     """(result, "model, effort", elapsed). Falls back to a plain JSON-mode
     reply if the thinking one can't be parsed."""
     if EFFORT not in ("", "off", "none"):
         try:
-            result, model, elapsed = chat_json(SYSTEM_PROMPT, prompt, max_tokens=16384,
+            result, model, elapsed = chat_json(system_prompt, prompt, max_tokens=16384,
                                                timeout=180, effort=EFFORT)
             return result, f"{model} ({EFFORT} thinking)", elapsed
         except ValueError as exc:
             log.warning("thinking reply unusable (%s); retrying without thinking", exc)
-    return chat_json(SYSTEM_PROMPT, prompt, max_tokens=2048, timeout=90)
+    return chat_json(system_prompt, prompt, max_tokens=2048, timeout=90)
 
 
 def alert_target(labels):

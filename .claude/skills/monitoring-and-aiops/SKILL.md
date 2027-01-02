@@ -129,6 +129,7 @@ These are all the files. Read the rules file and its test file, then start editi
 ## 6. Procedure D — Tuning `ai-ops` (`docker/ai-ops/`)
 
 - **Live read-only troubleshooting (`knowledge.py`, `mcp_client.py`, `probes.py`):** On every firing alert, `ai-ops` loads the matching skill + `alert_catalog.py` (mounted read-only from `/root/homelab/`), runs alert-specific read-only probes via local MCP (`proxmox-ro`, `unifi`, `adguard`, `netbox` on `172.30.100.0/24` — zero WAN dependency, hard-coded read-only allowlist, NEVER `pocket-id`/`ha-mcp`) and optional forced-command read-only SSH (`/run/secrets/aiops/id_ed25519` — NEVER SSHes to `edge-01`), and renders what it checked in Discord's **Live checks** field!
+- **Live checks in the daily digests (`digest_checks.py`):** the log digest looks at the machines behind its first 5 entries with the same probes and shows the result after 🔎; the network digest names each flagged device. To send a log source to a different probe, edit `probe_for()` there.
 - **Ignore noisy known-benign log patterns:** Add regex to `docker/ai-ops/digest-ignore.txt` (prefer pairing with a Prometheus metric alert first).
 - **Allowlist benign DNS/client noise:** Edit `docker/ai-ops/dns-allowlist.json`.
 - **Give alert triage extra metrics or read-only probes for a new alert type:** Add metric group to `RELATED` in `docker/ai-ops/aiops/metrics.py` and/or read-only probe in `docker/ai-ops/aiops/probes.py`.

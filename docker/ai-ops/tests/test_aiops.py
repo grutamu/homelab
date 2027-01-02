@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("AI_OPS_STATE_DIR", tempfile.mkdtemp())
 
 from aiops import __main__ as cli  # noqa: E402
-from aiops import common, dns_digest, enricher, history, knowledge, log_digest, mcp_client, metrics, probes  # noqa: E402
+from aiops import common, digest_checks, dns_digest, enricher, history, knowledge, log_digest, mcp_client, metrics, probes  # noqa: E402
 
 
 class TemplateTests(unittest.TestCase):
@@ -286,6 +286,14 @@ class TriageTests(unittest.TestCase):
                                      "impact_if_ignored": impact}]}
             attention, _, _ = log_digest.triage(result, picked)
             self.assertEqual(bool(attention), red, impact)
+
+    def test_an_entry_listed_twice_is_shown_once(self):
+        picked = [self._item(s, "new", sample="I/O error on sdk") for s in "abc"]
+        result = {"attention": [{"ids": ["a", "b"], "title": "x", "evidence": ["I/O error on sdk"], "impact_if_ignored": "the pool could lose redundancy"}],
+                  "watch": [{"ids": ["b", "a"]}, {"ids": ["b", "c"]}, {"ids": ["c"]}]}
+        attention, watch, _ = log_digest.triage(result, picked)
+        self.assertEqual(len(attention), 1)
+        self.assertEqual([[i["id"] for i in items] for _, items, _ in watch], [["b", "c"]])
 
     def test_new_disk_on_known_message_is_new(self):
         sigs = {"s": {"count": 5, "devices": ["sdb", "sdk"], "host": "h", "source": "x",
@@ -733,6 +741,206 @@ class DnsTests(unittest.TestCase):
         raw = json.loads((ROOT / "dns-allowlist.json").read_text())
         for pat in raw["clients"] + raw["domains"]:
             dns_digest.re.compile(pat)
+
+
+class DigestCheckTests(unittest.TestCase):
+    """Live checks behind the two daily digests."""
+
+    DIAG = ("/immich_server status=running health=none restarts=0 oom=false exit=0\n"
+            "immich_server cpu=0.73% mem=633.8MiB / 15.55GiB (3.98%)")
+
+    def _sig(self, sid="a", host="docker-01", selector='{container="immich_server",host="docker-01"}', **extra):
+        return {"id": sid, "status": "new", "count": 10, "steady_days": 0, "host": host, "source": "x",
+                "selector": selector, "template": "thumbnail failed", "samples": ["thumbnail failed"],
+                "estimated": False, "devices": [], "via": [], "last": None, "baseline_avg": 0, **extra}
+
+    def _ssh(self, output=DIAG, ok=True, error=""):
+        return mock.patch.object(probes, "_run_ssh_ro_probe", side_effect=lambda host, name, *a, **kw: {
+            "ok": ok, "source": f"ssh:{host}/{name}", "output": output, "error": error})
+
+    def _model(self, *items):
+        return mock.patch.object(enricher, "ask_model", return_value=({"items": list(items)}, "m", 1.0))
+
+    def test_probe_follows_the_log_stream(self):
+        for host, selector, devices, expected in (
+            ("docker-01", '{container="immich_server",host="docker-01"}', [], ("docker-01", "docker-container-diag", "immich_server")),
+            ("docker-01", '{app="dockerd",host="docker-01"}', [], ("docker-01", "host-resources", "docker")),
+            ("docker-01", '{host="docker-01",unit="session-12.scope"}', [], ("docker-01", "host-resources", "")),
+            ("nas", '{app="smartd",host="nas"}', ["sdb"], ("nas", "nas-storage", "/dev/sdb")),
+            ("nas", '{app="kernel",host="nas"}', ["vda"], ("nas", "nas-storage", "")),
+            ("nas", '{app="rpc.mountd",host="nas"}', [], ("nas", "nas-nfs", "")),
+            ("adguard", '{app="AdGuardHome",host="adguard"}', [], ("adguard", "host-resources", "adguardhome")),
+            ("games", '{app="x; id",host="games"}', [], ("games", "host-resources", "")),
+        ):
+            with self.subTest(selector=selector), self._ssh() as ssh:
+                digest_checks.run_probes([self._sig(host=host, selector=selector, devices=devices)], {})
+                self.assertEqual(ssh.call_args.args, expected)
+        for host, server in (("pve-01", "proxmox-ro"), ("udm-pro", "unifi")):
+            with mock.patch.object(probes, "_run_mcp_probe", return_value={"ok": True, "source": "", "output": "x", "error": ""}) as mcp:
+                digest_checks.run_probes([self._sig(host=host, selector=f'{{host="{host}"}}')], {})
+                self.assertEqual(mcp.call_args.args[0], server)
+                self.assertIn(mcp.call_args.args[1], mcp_client.ALLOWED_TOOLS[server])
+
+    def test_docker_timestamps_become_local_time_and_age(self):
+        # The model read 09:02Z as 09:02 local and called a six-hour-old error current
+        then = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=6)
+        line = f"{then:%Y-%m-%dT%H:%M:%S}.765051116Z [ERROR] Ffmpeg crashed at 2027-01-02T09:02:12Z"
+        proc = mock.Mock(returncode=0, stdout=f"status=running\n{line}\n9999-99-99T00:00:00Z x", stderr="")
+        with mock.patch.object(probes, "_ssh_key_path", return_value=Path("/k")), mock.patch.object(probes.shutil, "which", return_value="ssh"), \
+                mock.patch.object(probes.subprocess, "run", return_value=proc):
+            first, out, bad = probes._run_ssh_ro_probe("docker-01", "docker-container-diag", "frigate")["output"].splitlines()
+        self.assertEqual((first, bad), ("status=running", "9999-99-99T00:00:00Z x"))
+        self.assertEqual(out, f"{then.astimezone():%Y-%m-%d %H:%M:%S} (6 h ago) [ERROR] Ffmpeg crashed at 2027-01-02T09:02:12Z")
+
+    def test_only_quoted_findings_are_shown(self):
+        sigs = [self._sig("a"), self._sig("b")]
+        entries = [(log_digest.entry_key([s]), "text", [s]) for s in sigs]
+        with self._ssh() as ssh, self._model(
+                {"entry": 0, "state": "recovered", "finding": "It never restarted.", "checked": ["restarts=0 oom=false"], "next_step": ""},
+                {"entry": 1, "state": "ongoing", "finding": "It is crash-looping.", "checked": ["restarts=99"]},
+                {"entry": 7, "state": "ongoing"}, {"entry": True, "finding": "x"}, "junk"):
+            checks = digest_checks.check_entries(entries)
+        self.assertEqual(ssh.call_count, 1)  # the same container is looked at once
+        good, bad = (digest_checks.format_check(checks[k]) for k, _, _ in entries)
+        self.assertIn("looks over**: It never restarted.", good)
+        self.assertIn("status=running health=none restarts=0", good)
+        self.assertNotIn("crash-looping", bad)
+        self.assertIn("nothing in the output", bad)
+
+    def test_a_daily_batch_between_two_runs_is_not_called_over(self):
+        sigs = [self._sig("a", steady_days=1), self._sig("b"), self._sig("c", host="gpu-host")]
+        with self._model(*({"entry": i, "state": "recovered", "finding": "f", "checked": ["restarts=0 oom=false"]} for i in range(3))), \
+                mock.patch.object(probes, "_run_ssh_ro_probe", side_effect=lambda host, name, *a: {
+                    "ok": host != "gpu-host", "source": name, "output": self.DIAG if host != "gpu-host" else "", "error": "no login"}):
+            checks = digest_checks.check_entries([((s["id"],), "text", [s]) for s in sigs])
+        self.assertIn("quiet right now, but it was there on earlier days", digest_checks.format_check(checks[("a",)]))
+        self.assertIn("looks over", digest_checks.format_check(checks[("b",)]))
+        self.assertEqual(digest_checks.summary(checks), "🔎 Live checks: 1 apparently over, 1 quiet now but recurring, 1 not checked")
+        self.assertEqual(digest_checks.summary({}), "")
+
+    def test_a_host_without_login_is_a_stated_gap_and_never_reaches_the_model(self):
+        sig = self._sig(host="gpu-host", selector='{app="dockerd",host="gpu-host"}')
+        with mock.patch.object(enricher, "ask_model") as ask:
+            checks = digest_checks.check_entries([(("a",), "text", [sig])])
+        ask.assert_not_called()
+        self.assertIn("not checked: ai-ops has no SSH access to this host, on purpose", digest_checks.format_check(checks[("a",)]))
+
+    def test_checks_survive_a_missing_model_and_a_crashing_probe(self):
+        entry = [(("a",), "text", [self._sig()])]
+        with self._ssh(), mock.patch.object(enricher, "ask_model", side_effect=common.LLMUnavailable("off")), self.assertLogs("aiops", "WARNING"):
+            self.assertEqual(digest_checks.check_entries(entry)[("a",)]["finding"], "")
+        with mock.patch.object(probes, "_run_ssh_ro_probe", side_effect=KeyError("x")), self.assertLogs("aiops", "WARNING"):
+            self.assertIn("the check crashed (KeyError)", digest_checks.format_check(digest_checks.check_entries(entry)[("a",)]))
+
+    def test_log_digest_shows_checks_and_stays_within_discord_limits(self):
+        picked = [self._sig(f"s{i}", selector=f'{{container="c{i}",host="docker-01"}}') for i in range(12)]
+        long = "word " * 200
+        result = {"headline": "h",
+                  "attention": [{"ids": [f"s{i}"], "title": "t", "evidence": ["thumbnail failed"], "why": long,
+                                 "impact_if_ignored": "photos lose their thumbnails " + long, "suggested_check": "docker inspect it"} for i in range(4)],
+                  "watch": [{"ids": [f"s{i}"], "why": long} for i in range(4, 12)]}
+        replies = [{"entry": i, "state": "ongoing", "finding": f"FINDING{i} " + long, "checked": ["status=running"], "next_step": "restart " + long}
+                   for i in range(digest_checks.MAX_CHECKED)]
+        with self._ssh(), self._model(*replies):
+            checks = log_digest.live_checks(result, picked, END)
+        self.assertEqual(len(checks), digest_checks.MAX_CHECKED)
+        (embed,) = log_digest.format_embeds(picked, result, "m", 1, False, {}, 12, checks)
+        text = json.dumps(embed, ensure_ascii=False)
+        for i in range(digest_checks.MAX_CHECKED):
+            self.assertIn(f"FINDING{i}", text)
+        self.assertNotIn("docker inspect it", text)  # the live result replaces the advice to go and look
+        self.assertLessEqual(max(len(f["value"]) for f in embed["fields"]), common.FIELD_VALUE)
+        total = len(embed["title"]) + len(embed["description"]) + len(embed["footer"]["text"]) + sum(
+            len(f["name"]) + len(f["value"]) for f in embed["fields"])
+        self.assertLessEqual(total, common.EMBED_TOTAL)
+        self.assertIn("left out for length", embed["footer"]["text"])
+
+    def test_a_failure_in_the_checks_does_not_cost_the_digest(self):
+        sig = self._sig()
+        with mock.patch.object(log_digest, "collect", return_value=({"a": sig}, {})), \
+                mock.patch.object(log_digest, "add_trends"), mock.patch.object(log_digest, "chat_json", return_value=({"headline": "h"}, "m", 1)), \
+                mock.patch.object(log_digest, "live_checks", side_effect=RuntimeError("x")), \
+                mock.patch.object(log_digest.message_history, "post") as post, self.assertLogs("aiops", "ERROR"):
+            log_digest.run(dry_run=True)
+        post.assert_called_once()
+
+    def test_log_digest_is_recorded_in_history(self):
+        totals = {frozenset({("host", "docker-01"), ("container", "immich_server")}): 10}
+        result = {"headline": "h", "watch": [{"ids": ["a"], "why": "w"}]}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(common, "STATE_DIR", Path(tmp)), \
+                mock.patch.object(log_digest, "collect", return_value=({"a": self._sig()}, totals)), \
+                mock.patch.object(log_digest, "add_trends"), mock.patch.object(log_digest, "chat_json", return_value=(result, "m", 1)), \
+                mock.patch.object(history, "post_discord"), self._ssh(), \
+                self._model({"entry": 0, "state": "recovered", "finding": "f", "checked": ["restarts=0 oom=false"]}):
+            log_digest.run()
+            (entry,) = history.read(1, "log-digest")
+        self.assertEqual(entry["context"]["totals"], [{"host": "docker-01", "container": "immich_server", "lines": 10}])
+        self.assertEqual(entry["context"]["live_checks"][0]["state"], "recovered")
+        self.assertIn("restarts=0", entry["context"]["live_checks"][0]["probes"][0]["output"])
+
+    def test_clients_are_identified(self):
+        unifi = [{"mac": "d8:02:ed:00:00:01", "ip": "", "name": "", "oui": "", "network": "Default", "wired": True, "uplink": "Closet Switch",
+                  "port": 5, "active": False, "first_seen": END - 7200, "last_seen": END - 7200 + 240},
+                 {"mac": "da:02:ed:00:00:02", "ip": "192.168.1.9", "name": "phone", "oui": "", "network": "Default", "wired": False,
+                  "uplink": "Hall AP", "port": 5, "active": True, "first_seen": 0, "last_seen": 0}]
+        clients = {"100.78.0.9": {"hours": {1, 2, 3}, "last": END}}
+        findings = [{"ip": "", "mac": "d8:02:ed:00:00:01"}, {"ip": "192.168.1.9"}, {"ip": "100.78.0.9"}, {"ip": "192.168.1.77"}, {"ip": "?"}]
+
+        def reverse(ip):
+            if ip == "100.78.0.9":
+                return "laptop.tail.ts.net", [], []
+            raise OSError("no name")
+
+        with mock.patch.object(digest_checks.socket, "gethostbyaddr", side_effect=reverse):
+            wired, phone, tail, unknown, odd = (f["checked"] for f in digest_checks.identify_clients(findings, clients, unifi))
+            no_unifi = digest_checks.identify_clients([{"ip": "192.168.1.9"}], {}, None)[0]["checked"]
+        self.assertIn("wired, on Closet Switch port 5, offline, last seen", wired)
+        self.assertIn("(4 min after it first appeared)", wired)
+        self.assertNotIn("randomised", wired)
+        self.assertIn('UniFi name "phone", network Default, Wi-Fi, on Hall AP, online now, randomised MAC', phone)
+        self.assertIn("Tailscale device laptop.tail.ts.net; made DNS queries in 3 different hours", tail)
+        self.assertIn("without a DNS name, not in UniFi's client list", unknown)
+        self.assertEqual(odd, "")
+        self.assertIn("UniFi could not be asked", no_unifi)
+
+    def test_network_digest_shows_who_it_is(self):
+        findings = [{"kind": "nxdomain_heavy", "client": f"100.78.0.{i}", "detail": "d" * 400, "checked": f"Tailscale device laptop{i}"}
+                    for i in range(6)]
+        self.assertIn("checked: Tailscale device laptop0", dns_digest.build_prompt(findings, False, {}))
+        result = {"items": [{"index": i, "rating": "fyi" if i else "investigate", "reason": "r" * 400} for i in range(6)]}
+        for res in (result, None):
+            (embed,) = dns_digest.format_embeds(findings, res, "m", 1, False, {"queries": 1, "clients": 1})
+            text = json.dumps(embed)
+            for i in range(6):
+                self.assertIn(f"laptop{i}", text)
+
+
+class StructuredContentTests(unittest.TestCase):
+    """unifi-mcp answers "count=2. Full result is available in structuredContent."."""
+
+    def _call(self, data, text="unifi_x completed successfully. count=2. Full result is available in structuredContent."):
+        reply = {"result": {"content": [{"type": "text", "text": text}], "structuredContent": data}}
+        with mock.patch.object(mcp_client, "_post_jsonrpc", side_effect=[({}, ""), ({}, ""), (reply, "")]):
+            return mcp_client.call_tool("unifi", "unifi_get_ips_events")
+
+    def test_events_are_readable_and_grouped(self):
+        event = {"event": "THREAT_BLOCKED", "severity": "HIGH", "timestamp": 1798847655088,
+                 "message_raw": "An attempt from {SRC_CLIENT} to {DST_IP} via {WHAT} was blocked.",
+                 "parameters": {"SRC_CLIENT": {"hostname": "gpu-host", "id": "aa"}, "DST_IP": {"id": "192.168.30.10"}}}
+        res = self._call({"success": True, "site": "default", "count": 2, "events": [event, {**event, "timestamp": None}]})
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["output"].splitlines()[0], '{"count": 2}')
+        self.assertIn("HIGH THREAT_BLOCKED: An attempt from gpu-host to 192.168.30.10 via {WHAT} was blocked. (2x, newest 20", res["output"])
+
+    def test_other_shapes(self):
+        secret = "my " + "pass phrase"
+        out = self._call({"success": True, "health_summary": [{"subsystem": "wan", "status": "ok"}, {"subsystem": "vpn", "x_passphrase": secret}]})["output"]
+        self.assertIn('{"subsystem": "wan", "status": "ok"}', out.splitlines())
+        self.assertNotIn("pass phrase", out)
+        self.assertIn("alarms: none", self._call({"success": True, "count": 0, "alarms": []})["output"])
+        self.assertFalse(self._call({"success": False, "error": "login failed"})["ok"])
+        # A server that sends the same data as text and as structuredContent keeps its text
+        self.assertEqual(self._call({"vms": [1]}, text="nas RUNNING")["output"], "nas RUNNING")
 
 
 class KnowledgeMcpAndProbeTests(unittest.TestCase):

@@ -15,6 +15,9 @@ Signals (all compared with our own rolling history in /state):
     talking somewhere new is more interesting than a laptop doing so).
   - Blocked-query spikes per client.
 
+Before the model rates them, every flagged client is identified
+(digest_checks.py): its name, where it is plugged in, when it was active.
+
 Credentials are read-only use of the same AdGuard admin account adguard-sync
 uses, and the UniFi local account the MCP server uses. Nothing here writes to
 either system.
@@ -31,8 +34,8 @@ from collections import Counter, defaultdict
 from http.cookiejar import CookieJar
 from pathlib import Path
 
-from . import history
-from .common import (UNTRUSTED_NOTICE, LLMUnavailable, build_embed, chat_json,
+from . import digest_checks, history
+from .common import (FIELD_VALUE, UNTRUSTED_NOTICE, LLMUnavailable, build_embed, chat_json,
                      clip, env, env_int, load_state, log, save_state,
                      http)
 
@@ -121,7 +124,8 @@ def fetch_querylog(since):
 
 def summarize_querylog(rows, client_allow, domain_allow):
     clients = defaultdict(lambda: {"queries": 0, "nx": 0, "blocked": 0, "domains": Counter(),
-                                   "blocked_hosts": Counter(), "nx_hosts": Counter(), "name": ""})
+                                   "blocked_hosts": Counter(), "nx_hosts": Counter(), "name": "",
+                                   "hours": set(), "last": 0.0})
     for row in rows:
         ip = row.get("client") or "?"
         info = row.get("client_info") or {}
@@ -134,6 +138,10 @@ def summarize_querylog(rows, client_allow, domain_allow):
         c = clients[ip]
         c["name"] = c["name"] or name
         c["queries"] += 1
+        when = _ts(row.get("time") or "")
+        if when:
+            c["hours"].add(int(when // 3600))
+            c["last"] = max(c["last"], when)
         if row.get("status") == "NXDOMAIN":
             c["nx"] += 1
             c["nx_hosts"][q] += 1
@@ -190,8 +198,11 @@ def fetch_unifi_clients():
             "name": u.get("name") or u.get("hostname") or a.get("hostname") or "",
             "oui": u.get("oui") or a.get("oui") or "",
             "first_seen": u.get("first_seen") or 0,
-            "network": a.get("network") or u.get("network") or "",
-            "wired": a.get("is_wired"),
+            "last_seen": a.get("last_seen") or u.get("last_seen") or 0,
+            "network": a.get("network") or u.get("network") or u.get("last_connection_network_name") or "",
+            "wired": a.get("is_wired", u.get("is_wired")),
+            "uplink": a.get("last_uplink_name") or u.get("last_uplink_name") or "",
+            "port": u.get("last_uplink_remote_port"),
             "active": bool(a),
         })
     return out
@@ -232,7 +243,7 @@ def detect(clients, unifi, state, since):
 
     for u in unifi or []:
         if u["first_seen"] and u["first_seen"] >= since:
-            findings.append({"kind": "new_device", "client": u["ip"] or u["mac"],
+            findings.append({"kind": "new_device", "client": u["ip"] or u["mac"], "ip": u["ip"], "mac": u["mac"],
                              "detail": f'mac={u["mac"]} vendor={u["oui"] or "?"} name={u["name"] or "?"} '
                                        f'network={u["network"] or "?"} wired={u["wired"]} active={u["active"]}'})
 
@@ -240,20 +251,20 @@ def detect(clients, unifi, state, since):
         label = c["name"] or ip_names.get(ip, "")
         who = f"{ip} ({label})" if label else ip
         if not bootstrapping and ip not in seen_clients:
-            findings.append({"kind": "new_dns_client", "client": who,
+            findings.append({"kind": "new_dns_client", "client": who, "ip": ip,
                              "detail": f'{c["queries"]} queries; top: {", ".join(d for d, _ in c["domains"].most_common(5))}'})
         q_avg, q_base = baseline(ip, "queries")
         if not bootstrapping and c["queries"] >= SPIKE_MIN and c["queries"] >= SPIKE_FACTOR * max(q_avg, 1):
-            findings.append({"kind": "query_spike", "client": who,
+            findings.append({"kind": "query_spike", "client": who, "ip": ip,
                              "detail": f'{c["queries"]} queries vs {q_base}; top: {_top(c["domains"])}'})
         if c["queries"] >= NX_MIN and c["nx"] / c["queries"] >= NX_RATIO:
             _, nx_base = baseline(ip, "nx")
-            findings.append({"kind": "nxdomain_heavy", "client": who,
+            findings.append({"kind": "nxdomain_heavy", "client": who, "ip": ip,
                              "detail": f'{c["nx"]}/{c["queries"]} NXDOMAIN ({c["nx"] / c["queries"]:.0%}) vs {nx_base}; '
                                        f'{len(c["nx_hosts"])} distinct names, top: {_top(c["nx_hosts"])}'})
         b_avg, b_base = baseline(ip, "blocked")
         if not bootstrapping and c["blocked"] >= SPIKE_MIN and c["blocked"] >= SPIKE_FACTOR * max(b_avg, 1):
-            findings.append({"kind": "blocked_spike", "client": who,
+            findings.append({"kind": "blocked_spike", "client": who, "ip": ip,
                              "detail": f'{c["blocked"]} blocked vs {b_base}; top: {_top_blocked(c["blocked_hosts"])}; '
                                        f'busiest domains overall: {_top(c["domains"])}'})
         if not bootstrapping and ip in seen_clients:
@@ -261,7 +272,7 @@ def detect(clients, unifi, state, since):
             # A client with dozens of new domains is a browser, not a signal.
             if 0 < len(new) <= NEW_DOMAIN_MAX_PER_CLIENT:
                 new.sort(key=lambda d: -c["domains"][d])
-                findings.append({"kind": "new_domains", "client": who,
+                findings.append({"kind": "new_domains", "client": who, "ip": ip,
                                  "detail": ", ".join(f"{d}×{c['domains'][d]}" for d in new[:NEW_DOMAIN_MAX_PER_CLIENT])})
     return findings, bootstrapping
 
@@ -288,6 +299,7 @@ Known-good names people often mistake for adware: gvt1.com, gvt2.com, gvt3.com a
 A blocked query was already stopped by an ad/tracker list, and apps retry blocked names, so a high blocked count alone is benign. The rule shown is the filter that matched, sometimes through a CNAME. Read the busiest domains to see what the person was doing.
 Compare with the max as well as the average, and with the number of days the client was seen. Not recognising a domain is not evidence against it: say you don't recognise it and rate it "fyi" at most, unless something else about it is suspicious.
 Rate an item "investigate" ONLY when the evidence is specific: e.g. an unknown device on a trusted network, an IoT device suddenly contacting many unfamiliar domains, high-volume NXDOMAIN on random-looking names, a domain that is itself suspicious (typosquat, dynamic-DNS, raw cloud IP host, known-malware TLD pattern), or several signals on the same client.
+"checked" is what a program has just looked up about that client: which device it is, where it is connected, when it was active. Name the device in your reason. Leave "suggested_check" empty if "checked" already answers it, and never suggest finding out which device an address belongs to when "checked" names it.
 Never call something malicious without saying which specific detail makes you think so. An allowlisted client is skipped by every check, so only suggest a client you rated "benign". {UNTRUSTED_NOTICE}
 
 Reply with ONLY one JSON object:
@@ -300,7 +312,8 @@ Reply with ONLY one JSON object:
 
 
 def build_prompt(findings, bootstrapping, totals):
-    rows = "\n".join(f'[{i}] {f["kind"]} client={f["client"]} :: {f["detail"]}' for i, f in enumerate(findings))
+    rows = "\n".join(f'[{i}] {f["kind"]} client={f["client"]} :: {f["detail"]}'
+                     + (f'\n    checked: {f["checked"]}' if f.get("checked") else "") for i, f in enumerate(findings))
     return f"""WINDOW: last {WINDOW_HOURS}h
 BASELINE: {"warming up — spike/new-client checks are disabled until 2 days of history exist" if bootstrapping else f"{BASELINE_DAYS}-day rolling"}
 TOTALS: {json.dumps(totals)}
@@ -334,6 +347,16 @@ def safe_client_suggestions(patterns, findings, rated):
     return out
 
 
+def fyi_fields(entries):
+    """Pack whole entries into as many Discord fields as they need."""
+    chunks = [""]
+    for entry in entries:
+        if chunks[-1] and len(chunks[-1]) + len(entry) + 1 > FIELD_VALUE:
+            chunks.append("")
+        chunks[-1] += ("\n" if chunks[-1] else "") + clip(entry, FIELD_VALUE)
+    return [("🟡 FYI" if i == 0 else "🟡 FYI (continued)", chunk) for i, chunk in enumerate(chunks)]
+
+
 def format_embeds(findings, result, model, elapsed, bootstrapping, totals):
     date = dt.date.today().isoformat()
     footer = [f'{totals["queries"]} queries', f'{totals["clients"]} clients', f"{len(findings)} flagged"]
@@ -343,7 +366,8 @@ def format_embeds(findings, result, model, elapsed, bootstrapping, totals):
         footer.append("baseline warming up")
     if result is None:
         footer.append("gpu-host unavailable — unranked")
-        lines = [f'{KIND_ICON.get(f["kind"], "•")} **{f["client"]}** — {clip(f["detail"], 200)}' for f in findings[:20]]
+        lines = [f'{KIND_ICON.get(f["kind"], "•")} **{f["client"]}** — {clip(f["detail"], 200)}'
+                 + (f'\n🔎 {clip(f["checked"], 200)}' if f.get("checked") else "") for f in findings[:20]]
         return [build_embed(f"🛰️ Network digest {date}", "\n".join(lines) or "No anomalies. 🎉",
                             color="grey", footer=" · ".join(footer))]
 
@@ -355,16 +379,17 @@ def format_embeds(findings, result, model, elapsed, bootstrapping, totals):
     fields, fyi = [], []
     for i, f in enumerate(findings):
         r = rated.get(i, {"rating": "fyi", "reason": "(not rated)"})
-        line = f'{KIND_ICON.get(f["kind"], "•")} **{f["client"]}** — {clip(f["detail"], 300)}'
+        line = f'{KIND_ICON.get(f["kind"], "•")} **{f["client"]}** — {clip(f["detail"], 220)}'
+        checked = f'\n🔎 {clip(f["checked"], 260)}' if f.get("checked") else ""
         if r.get("rating") == "investigate":
             why = r.get("reason", "")
             if r.get("suggested_check"):
                 why += f' Check: {r["suggested_check"]}'
-            fields.append((f'🔴 {f["kind"]}: {clip(f["client"], 80)}', f"{clip(f['detail'], 500)}\n→ {why}"))
+            fields.append((f'🔴 {f["kind"]}: {clip(f["client"], 80)}', f"{clip(f['detail'], 400)}{checked}\n→ {why}"))
         elif r.get("rating") == "fyi":
-            fyi.append(f"{line}\n→ {r.get('reason', '')}")
+            fyi.append(f"{line}{checked}\n→ {clip(r.get('reason', ''), 260)}")
     if fyi:
-        fields.append(("🟡 FYI", clip("\n".join(fyi[:8]), 1024)))
+        fields += fyi_fields(fyi[:8])
     benign = sum(1 for r in rated.values() if r.get("rating") == "benign")
     if benign:
         footer.insert(3, f"{benign} judged benign")
@@ -403,7 +428,7 @@ def run(dry_run=False, allow_fallback=True):
     order = {"new_device": 0, "nxdomain_heavy": 1, "query_spike": 2, "new_dns_client": 3,
              "blocked_spike": 4, "new_domains": 5}
     findings.sort(key=lambda f: order.get(f["kind"], 9))
-    findings = findings[:40]
+    findings = digest_checks.identify_clients(findings[:40], clients, unifi)
     totals = {"queries": len(rows), "clients": len(clients),
               "truncated": len(rows) >= MAX_QUERYLOG, "unifi": unifi is not None}
 
