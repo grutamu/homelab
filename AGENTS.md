@@ -8,7 +8,7 @@ Operating manual for **local and cloud AI agents** managing `grutamu/homelab` â€
 
 ## 1. Hard Red Lines (Never Violate)
 
-Software deny rules and the `PreToolUse` safety/anti-loop hook (`scripts/ops/claude_guard.py`) in [`.claude/settings.json`](.claude/settings.json) reinforce these in Claude Code; obey them in **every** harness:
+Claude Code's deny rules in [`.claude/settings.json`](.claude/settings.json) enforce a few of these, and the local model runs in a sandbox that enforces most of them ([`docs/runbooks/local-llm-ops.md`](docs/runbooks/local-llm-ops.md)). Obey them in **every** harness, enforced or not:
 
 1. **Branch + PR only.** Never push to `main`, never force-push `main`, never run `gh pr merge`. Merges to `main` touching `docker/**` immediately auto-deploy to `docker-01`. Only push or open a PR when the user asks (or hand back ready-to-review changes on a feature branch).
 2. **No unsolicited live mutations.** Never run `docker/deploy.sh`, `make deploy-*`, `tofu apply`, `nixos-rebuild switch`, or any container/DB/firewall/filesystem write on a remote host unless the user explicitly asks you to execute it in this turn.
@@ -149,7 +149,7 @@ python3 scripts/ops/homelab-ops.py pr-brief
   nix shell nixpkgs#shellcheck -c shellcheck -S warning <script.sh>
   ```
 - **`tofu plan` / `tofu apply` cannot run on `gpu-host`**, not even through `nix shell` or with approval: `secrets/tofu.yaml` decrypts only with the SOPS age key on the admin workstation. Edit and `validate` here; the user plans and applies there.
-- **Parsing over SSH:** use `docker inspect --format`, `jq`, `grep` or `awk`. `python3 -c`, `sh -c` and other interpreters are blocked over SSH because the guard can't tell what they would run.
+- **Parsing over SSH:** use `docker inspect --format`, `jq`, `grep` or `awk` rather than `python3 -c` or `sh -c`, so the command shows what it does.
 - **LAN SSH from `gpu-host`:** Always use `homelab-ops.py triage` or pass `-i ~/.ssh/truenas -o IdentitiesOnly=yes -o IdentityAgent=none` when SSHing to VLAN 99 IPs (`nas`, `docker-01`, `adguard`, `games`, `tailscale-home`).
 - **MCP context budget:** The full Cloudflare MCP portal exposes ~600 tools, which overflows a local 3B-active model's 24â€“32K sweet spot. Prefer `homelab-ops.py` locally or connect a narrow read-only MCP subset.
 - For local-LLM wiring, direct `localhost:8090` incident mode, and the closed-loop tool-use benchmark (`scripts/ops/eval_qwen.py`), see [`docs/runbooks/local-llm-ops.md`](docs/runbooks/local-llm-ops.md).

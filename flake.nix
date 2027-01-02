@@ -104,8 +104,14 @@
           modules = [ ./nix/modules/pikiosk ];
         }).config.homelab.pikiosk.framePackage;
 
-      checks.${system}.pikiosk = import ./nix/modules/pikiosk/test.nix {
-        pkgs = nixpkgs.legacyPackages.${system};
+      # VM tests. They need /dev/kvm: run them on gpu-host with `nix build .#checks.x86_64-linux.<name> -L`.
+      checks.${system} = {
+        pikiosk = import ./nix/modules/pikiosk/test.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
+        qwen-agent = import ./nix/hosts/gpu-host/qwen-agent/test.nix {
+          pkgs = nixpkgs.legacyPackages.${system};
+        };
       };
     };
 }

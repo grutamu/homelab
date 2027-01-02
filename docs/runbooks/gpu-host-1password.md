@@ -13,9 +13,10 @@ op item edit <item> --vault docker '<field>[password]=<value>'
 Most `op item` commands need `--vault docker` with a service account.
 
 **Everything running as `zbardwell` has this access**, including Claude Code and
-T3 Code agents, and so does any container that can read `/run/secrets`. 1Password
-keeps an item's earlier versions, so an overwritten value can be restored from
-its history.
+T3 Code agents, and so does any container that can read `/run/secrets`. The one
+exception is the local model in its `claude-qwen` sandbox, which can't see the
+token ([`local-llm-ops.md`](local-llm-ops.md)). 1Password keeps an item's earlier
+versions, so an overwritten value can be restored from its history.
 
 docker-01 is separate: it reads the same vault through its own read-only Connect
 token (`docker/1password/`).

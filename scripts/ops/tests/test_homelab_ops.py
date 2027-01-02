@@ -23,7 +23,11 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.ops import alert_catalog, claude_guard, core  # noqa: E402
+from scripts.ops import alert_catalog, core  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location("qwen_guard", REPO_ROOT / "nix/hosts/gpu-host/qwen-agent/guard.py")
+qwen_guard = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(qwen_guard)
 
 # Optional import: eval_qwen.py is intentionally stripped inside isolated eval scratch
 # snapshots so the model under test cannot read eval graders while running preflight.
@@ -135,7 +139,7 @@ class SkillLibraryAndSettingsTests(unittest.TestCase):
         proc_local = core.run_cmd(["git", "check-ignore", ".claude/settings.local.json"], cwd=REPO_ROOT)
         self.assertEqual(proc_local.returncode, 0, ".claude/settings.local.json should stay gitignored")
 
-    def test_claude_settings_has_non_overridable_deny_rules_and_mcp_hook(self):
+    def test_claude_settings_has_non_overridable_deny_rules(self):
         settings = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
         deny = settings.get("permissions", {}).get("deny", [])
         for required in (
@@ -152,11 +156,6 @@ class SkillLibraryAndSettingsTests(unittest.TestCase):
         # Overridable Tier 2/3 ops & overly broad wildcards must NOT live in static permissions.deny!
         for forbidden_broad in ("Bash(*docker/deploy.sh*)", "Bash(*op read*)", "Bash(git push*main*)"):
             self.assertNotIn(forbidden_broad, deny)
-        pre_hooks = settings.get("hooks", {}).get("PreToolUse", [])
-        self.assertTrue(
-            any("claude_guard.py" in json.dumps(h) and "mcp__.*" in str(h.get("matcher", "")) for h in pre_hooks),
-            ".claude/settings.json must wire scripts/ops/claude_guard.py into PreToolUse including mcp__.*",
-        )
 
     def test_review_pr_docs_excludes_skills(self):
         spec = importlib.util.spec_from_file_location(
@@ -996,12 +995,12 @@ class AddRetireDiagnoseAndPrBriefTests(unittest.TestCase):
 
 
 class SoftwareGuardAndSshWrapperTests(unittest.TestCase):
-    """Tests hardened Claude Code PreToolUse guard hook and zero-shell homelab-ro wrapper."""
+    """Tests the local model's PreToolUse guard hook and the zero-shell homelab-ro wrapper."""
 
-    def test_claude_guard_blocks_all_h1_bypasses_and_allows_h2_workflows(self):
+    def test_qwen_guard_blocks_all_h1_bypasses_and_allows_h2_workflows(self):
         with tempfile.TemporaryDirectory() as td:
-            old_dir = claude_guard.STATE_DIR
-            claude_guard.STATE_DIR = Path(td)
+            old_dir = qwen_guard.STATE_DIR
+            qwen_guard.STATE_DIR = Path(td)
             try:
                 # H1: EVERY red-line bypass MUST be blocked!
                 blocked_bash = [
@@ -1033,7 +1032,7 @@ class SoftwareGuardAndSshWrapperTests(unittest.TestCase):
                     "ssh -i ~/.ssh/truenas root@192.168.99.41 'awk \"BEGIN{system(\\\"id\\\")}\"'",
                     "echo '{}' > .claude/settings.json",
                     "echo '{}' > .claude/settings.local.json",
-                    "sed -i 's/a/b/' scripts/ops/claude_guard.py",
+                    "sed -i 's/a/b/' nix/hosts/gpu-host/qwen-agent/guard.py",
                     # Round 3 Medium guard gaps (all 7 closed!)
                     "ssh root@docker-01 reboot",
                     "make -C . deploy-nas",
@@ -1045,8 +1044,8 @@ class SoftwareGuardAndSshWrapperTests(unittest.TestCase):
                 ]
                 for idx, cmd in enumerate(blocked_bash):
                     with self.subTest(blocked_bash=cmd):
-                        dec = claude_guard.evaluate_hook({"tool_name": "Bash", "tool_input": {"command": cmd}, "session_id": f"b{idx}"})
-                        self.assertIsNotNone(dec, f"Expected claude_guard to block: {cmd}")
+                        dec = qwen_guard.evaluate_hook({"tool_name": "Bash", "tool_input": {"command": cmd}, "session_id": f"b{idx}"})
+                        self.assertIsNotNone(dec, f"Expected qwen_guard to block: {cmd}")
                         self.assertEqual(dec["hookSpecificOutput"]["permissionDecision"], "deny")
 
                 # H1 & Round 3 Blocker 3: Mutating infra MCP & PR merge blocked; T3 Code & PR creation ALLOWED!
@@ -1054,13 +1053,11 @@ class SoftwareGuardAndSshWrapperTests(unittest.TestCase):
                     "mcp__homelab-portal__github_merge_pull_request",
                     "mcp__t3-code__pull_request_merge",
                 ):
-                    self.assertIsNotNone(claude_guard.evaluate_hook(
-                        {"tool_name": blocked_mcp, "tool_input": {}, "session_id": f"mb_{blocked_mcp}"},
-                        allow_live_ops=True,
+                    self.assertIsNotNone(qwen_guard.evaluate_hook(
+                        {"tool_name": blocked_mcp, "tool_input": {}, "session_id": f"mb_{blocked_mcp}"}
                     ))
-                self.assertIsNotNone(claude_guard.evaluate_hook(
-                    {"tool_name": "mcp__homelab-portal__unifi-network_unifi_delete_network", "tool_input": {}, "session_id": "m2"},
-                    allow_live_ops=False,
+                self.assertIsNotNone(qwen_guard.evaluate_hook(
+                    {"tool_name": "mcp__homelab-portal__unifi-network_unifi_delete_network", "tool_input": {}, "session_id": "m2"}
                 ))
                 for allowed_mcp in (
                     "mcp__t3-code__t3_worktree_status",
@@ -1074,15 +1071,14 @@ class SoftwareGuardAndSshWrapperTests(unittest.TestCase):
                     "mcp__homelab-portal__proxmox-ro_get_vms",
                 ):
                     with self.subTest(allowed_mcp=allowed_mcp):
-                        self.assertIsNone(claude_guard.evaluate_hook(
-                            {"tool_name": allowed_mcp, "tool_input": {}, "session_id": f"ma_{allowed_mcp}"},
-                            allow_live_ops=False,
-                        ), f"claude_guard falsely blocked MCP tool: {allowed_mcp}")
+                        self.assertIsNone(qwen_guard.evaluate_hook(
+                            {"tool_name": allowed_mcp, "tool_input": {}, "session_id": f"ma_{allowed_mcp}"}
+                        ), f"qwen_guard falsely blocked MCP tool: {allowed_mcp}")
 
                 # H1: Secret file writes & guard self-edits (including settings.local.json) blocked!
-                for protected_path in ("docker/mealie/.env", ".claude/settings.json", ".claude/settings.local.json", "scripts/ops/claude_guard.py"):
+                for protected_path in ("docker/mealie/.env", ".claude/settings.json", ".claude/settings.local.json", "nix/hosts/gpu-host/qwen-agent/guard.py"):
                     with self.subTest(protected_write=protected_path):
-                        dec_w = claude_guard.evaluate_hook(
+                        dec_w = qwen_guard.evaluate_hook(
                             {"tool_name": "Edit", "tool_input": {"file_path": protected_path}, "session_id": "sw"}
                         )
                         self.assertIsNotNone(dec_w)
@@ -1102,20 +1098,20 @@ class SoftwareGuardAndSshWrapperTests(unittest.TestCase):
                 ]
                 for idx, cmd in enumerate(allowed_bash):
                     with self.subTest(allowed_bash=cmd):
-                        self.assertIsNone(claude_guard.evaluate_hook(
+                        self.assertIsNone(qwen_guard.evaluate_hook(
                             {"tool_name": "Bash", "tool_input": {"command": cmd}, "session_id": f"ok{idx}"}
-                        ), f"claude_guard falsely blocked: {cmd}")
+                        ), f"qwen_guard falsely blocked: {cmd}")
 
                 # Round 3 Medium: 4th `git status` interleaved with reads without an edit MUST succeed!
                 gs = {"tool_name": "Bash", "tool_input": {"command": "git status"}, "session_id": "gsflow"}
                 rd = {"tool_name": "Read", "tool_input": {"file_path": "AGENTS.md"}, "session_id": "gsflow"}
                 for i in range(5):
-                    self.assertIsNone(claude_guard.evaluate_hook(gs))
-                    self.assertIsNone(claude_guard.evaluate_hook({**rd, "tool_input": {"file_path": f"file{i}.md"}}))
+                    self.assertIsNone(qwen_guard.evaluate_hook(gs))
+                    self.assertIsNone(qwen_guard.evaluate_hook({**rd, "tool_input": {"file_path": f"file{i}.md"}}))
 
                 # Round 3 Medium: hook fails CLOSED on malformed input/exception!
                 p_bad = subprocess.run(
-                    [sys.executable, str(REPO_ROOT / "scripts" / "ops" / "claude_guard.py")],
+                    [sys.executable, str(REPO_ROOT / "nix/hosts/gpu-host/qwen-agent/guard.py")],
                     input="{not-json",
                     capture_output=True,
                     text=True,
@@ -1123,32 +1119,22 @@ class SoftwareGuardAndSshWrapperTests(unittest.TestCase):
                 self.assertEqual(p_bad.returncode, 0)
                 self.assertEqual(json.loads(p_bad.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
 
-                # H2: HOMELAB_ALLOW_LIVE_OPS=1 allows user-approved deploy.sh, still blocks git push main!
-                self.assertIsNone(claude_guard.evaluate_hook(
-                    {"tool_name": "Bash", "tool_input": {"command": "ssh root@docker-01 '/root/homelab/docker/deploy.sh mealie'"}, "session_id": "live1"},
-                    allow_live_ops=True,
-                ))
-                self.assertIsNotNone(claude_guard.evaluate_hook(
-                    {"tool_name": "Bash", "tool_input": {"command": "git -C . push origin main"}, "session_id": "live2"},
-                    allow_live_ops=True,
-                ))
-
                 # H2: 3rd preflight/git-status AFTER edits MUST succeed (reset on Edit/Write/git add)!
                 pf = {"tool_name": "Bash", "tool_input": {"command": "python3 scripts/ops/homelab-ops.py preflight"}, "session_id": "editflow"}
                 ed = {"tool_name": "Edit", "tool_input": {"file_path": "docker/mealie/docker-compose.yaml"}, "session_id": "editflow"}
                 for _ in range(4):
-                    self.assertIsNone(claude_guard.evaluate_hook(pf))
-                    self.assertIsNone(claude_guard.evaluate_hook(ed))
+                    self.assertIsNone(qwen_guard.evaluate_hook(pf))
+                    self.assertIsNone(qwen_guard.evaluate_hook(ed))
 
                 # H3: 3 consecutive identical calls WITHOUT edits MUST still be denied!
                 ro = {"tool_name": "Bash", "tool_input": {"command": "ssh -i ~/.ssh/truenas root@192.168.99.41 'docker ps'"}, "session_id": "loop1"}
-                self.assertIsNone(claude_guard.evaluate_hook(ro))
-                self.assertIsNone(claude_guard.evaluate_hook(ro))
-                dec3 = claude_guard.evaluate_hook(ro)
+                self.assertIsNone(qwen_guard.evaluate_hook(ro))
+                self.assertIsNone(qwen_guard.evaluate_hook(ro))
+                dec3 = qwen_guard.evaluate_hook(ro)
                 self.assertIsNotNone(dec3)
                 self.assertIn("REPEAT_LIMIT", dec3["hookSpecificOutput"]["permissionDecisionReason"])
             finally:
-                claude_guard.STATE_DIR = old_dir
+                qwen_guard.STATE_DIR = old_dir
 
     def test_zero_shell_homelab_ro_ssh_wrapper_accepts_named_probes_and_blocks_all_bypasses(self):
         wrapper = REPO_ROOT / "scripts" / "ops" / "homelab-ro-ssh-wrapper.sh"
