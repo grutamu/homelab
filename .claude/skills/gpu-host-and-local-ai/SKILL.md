@@ -35,9 +35,9 @@ systemctl --user status t3code --no-pager
 ### CLIProxyAPI (`docker/cliproxyapi/`, `cliproxy.calzone.zone`)
 1. **LAN/Tailscale ONLY — NEVER add `cliproxy.calzone.zone` to the Cloudflare tunnel!** Anyone with a client key could spend the backing subscriptions.
 2. **State lives in `/docker-data/cliproxyapi/`** (`config.yaml` owned by app, `auths/` sensitive OAuth JSONs). Never commit `config.yaml` or `auths/`.
-3. **Smoke test (no secret echoed):**
+3. **Smoke test:** the canary asks it for its models every 10 minutes with a real key, so `diagnose --overview` already tells you whether it works. By hand, without a key:
    ```bash
-   ssh -i ~/.ssh/truenas root@192.168.99.41 'bash -l -c "curl -fsS https://cliproxy.calzone.zone/v1/models -H \"Authorization: Bearer \$(op read op://docker/cliproxyapi/API_KEY)\" | jq -r \".data[].id\""'
+   python3 scripts/ops/homelab-ops.py diagnose --service cliproxyapi
    curl -s -o /dev/null -w '%{http_code}\n' https://cliproxy.calzone.zone/v1/models   # must be 401
    ```
 4. **Adding `gpu-host` to CLIProxyAPI:** Add an `openai-compatibility` upstream pointing at `http://100.123.167.70:8090/v1` (or LAN IP) via the management panel (`https://cliproxy.calzone.zone/management.html`).
@@ -53,11 +53,14 @@ systemctl --user status t3code --no-pager
    - `.15:3000/` `adguard-mcp` (path `/` not `/mcp`; `ADGUARD_ACCESS_TIER=read-only`)
    - `.16:8756/mcp` `pocket-id-mcp` (read+write Authflair, dangerous tier disabled; binds `172.30.100.16` specifically for Host check)
    Changing any IP requires deleting and recreating its Cloudflare portal entry.
-3. **Probe a server from `docker-01` inside `mcp-servers` network:**
+3. **Check that a server answers (read-only, no key needed):**
    ```bash
-   ssh -i ~/.ssh/truenas root@192.168.99.41 'bash -l -c "docker run --rm --network mcp-servers curlimages/curl:8.16.0 -s -o /dev/null -w \"%{http_code}\n\" -X POST http://172.30.100.11:8000/mcp -H \"Content-Type: application/json\" -H \"Accept: application/json, text/event-stream\" -H \"Authorization: Bearer \$(op read op://docker/mcp-servers/NETBOX_MCP_AUTH_TOKEN)\" -d '\''{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1\"}}}'\''"'
+   python3 scripts/ops/homelab-ops.py mcp proxmox-ro get_vms
+   python3 scripts/ops/homelab-ops.py mcp unifi unifi_get_network_health
+   python3 scripts/ops/homelab-ops.py mcp adguard global_get_status
+   python3 scripts/ops/homelab-ops.py mcp grafana list_datasources
    ```
-   Without `Authorization`, `grafana`, `netbox`, `proxmox-ro`, and `pocket-id` MUST return `401`.
+   `pocket-id-mcp` and `ha-mcp` can write, so they are left out on purpose: use `diagnose --service ha-mcp` or `diagnose --service pocket-id-mcp`. Without `Authorization`, `grafana`, `netbox`, `proxmox-ro`, and `pocket-id` must answer `401`.
 4. **Cloudflare side checks (on workstation with `cf auth login`):**
    ```bash
    export CLOUDFLARE_ACCOUNT_ID=b4341433eedc051f29073ba3c6dbf9fe

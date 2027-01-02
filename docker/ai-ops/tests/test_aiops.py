@@ -787,8 +787,9 @@ class KnowledgeMcpAndProbeTests(unittest.TestCase):
         for name, left_out in (("EdgeBlockedAttempt", True), ("EdgeAlarmSilent", False)):
             with self.subTest(name=name), mock.patch.object(probes, "_run_mcp_probe", return_value={"ok": True, "source": "", "output": "", "error": ""}) as mcp:
                 probes.investigate({"labels": {"alertname": name}})
-                (query,) = [c.args[2]["logql"] for c in mcp.call_args_list if c.args[1] == "query_loki_logs"]
-                self.assertEqual("DPT=9 " in query, left_out)
+                (args,) = [c.args[2] for c in mcp.call_args_list if c.args[1] == "query_loki_logs"]
+                self.assertEqual("DPT=9 " in args["logql"], left_out)
+                self.assertEqual(args["startRfc3339"], "now-2h" if left_out else "now-26h")
 
     def test_crashed_probes_are_reported_as_a_gap(self):
         with mock.patch.object(probes, "_probe_backup", side_effect=KeyError("x")), self.assertLogs(level="WARNING"):

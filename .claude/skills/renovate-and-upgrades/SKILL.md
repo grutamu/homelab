@@ -40,15 +40,16 @@ grep -n -C 5 "<stack>" renovate.json
 ### Frigate (`docker/frigate/`) — HIGH RISK
 1. **Image tag and `version:` at the bottom of `docker/frigate/config/frigate.yml` MUST move in the same commit.**
 2. **Migrations supply defaults that version-pinned configs skip!** Check upstream release notes for new required defaults (e.g., `detect.enabled: true` was previously set by migration!).
-3. **Always validate the config against the target image BEFORE merging:**
+3. **Always validate the config against the target image BEFORE merging.** Run it on `gpu-host`, in the checkout of the PR branch: `docker-01` still has `main`'s config. The image is about 6 GB.
    ```bash
-   ssh -i ~/.ssh/truenas root@192.168.99.41 'docker run --rm --entrypoint python3 \
+   docker run --rm --entrypoint python3 \
      -e CONFIG_FILE=/config-src/frigate.yml \
      -e FRIGATE_MQTT_HOST=mqtt.example.local -e FRIGATE_MQTT_USER=test -e FRIGATE_MQTT_PASSWORD=test \
      $(printf -- "-e FRIGATE_STREAM_%s=test " FRONT_HQ FRONT_LQ FRONTDOOR_HQ FRONTDOOR_LQ GARAGE_HQ GARAGE_LQ PACKAGECAM INDOOR_HQ INDOOR_LQ) \
-     -v /root/homelab/docker/frigate/config:/config-src:ro \
-     ghcr.io/blakeblackshear/frigate:<new-tag> -u -m frigate --validate-config'
+     -v "$PWD/docker/frigate/config:/config-src:ro" \
+     ghcr.io/blakeblackshear/frigate:<new-tag> -u -m frigate --validate-config
    ```
+   It must end with `Your config file is valid.` The line `Config file is read-only, unable to migrate` is normal.
 4. Keep `device: GPU` (never `AUTO`), explicit `labelmap_path`, `OPENCV_FOR_THREADS_NUM=1`, and check `shm_size` if camera specs change.
 
 ### Immich (`docker/immich/`) — HIGH RISK (Irreversible DB Migrations)

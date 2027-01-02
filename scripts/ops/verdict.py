@@ -465,7 +465,7 @@ _EDGE_EXPECTED_RES = (
     re.compile(r"edge-blocked-out: .* DST=(10\.|172\.(1[6-9]|2[0-9]|3[01])\.).* PROTO=TCP .*DPT=32400\b"),
 )
 # Could still be Plex, if the container layer saw it. Plex has no reason to be seen by Proxmox.
-_EDGE_MAYBE_PLEX_RE = re.compile(r"edge-blocked-out: .*\bPROTO=TCP\b.*\bDPT=32400\b")
+_EDGE_MAYBE_PLEX_RE = re.compile(r"edge-blocked-out: .* DST=192\.168\..*\bPROTO=TCP\b.*\bDPT=32400\b")
 
 
 def _evaluate(sec: dict, ac: dict, now: float, f: Findings) -> bool:
@@ -607,8 +607,15 @@ def _decide(
         return _result(
             "CRITICAL_EDGE_ALARM_ACTIVE", "critical",
             f"Edge break-in or silent-alarm alert is ACTIVE in Alertmanager ({detail}).",
-            evidence=[_alert_line(a) for a in f.alerts if a["alertname"] in edge_alerts], skill=NETWORK_SKILL, stop=True,
+            evidence=[*(_alert_line(a) for a in f.alerts if a["alertname"] in edge_alerts), *f.edge_drops[:6]], skill=NETWORK_SKILL, stop=True,
             next_actions=[f"STOP & ESCALATE — load `{NETWORK_SKILL}` immediately to investigate edge-01 alarm state."],
+        )
+    if f.edge_drops:  # asked about EdgeAlarmSilent, which looks back a day
+        return _result(
+            "UNCONFIRMED_EDGE_DROPS", "warning",
+            "edge-01 tried to reach private addresses in the last 24 h. `make test-edge-01` causes this too; if nobody ran it then, treat it as a BREAK-IN.",
+            evidence=f.edge_drops[:8], skill=NETWORK_SKILL, stop=True,
+            next_actions=[f"Ask the user whether `make test-edge-01` ran at that time, and load `{NETWORK_SKILL}`."],
         )
 
     # 2. Storage

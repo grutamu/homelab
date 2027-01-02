@@ -55,7 +55,7 @@ ssh -i ~/.ssh/truenas root@192.168.99.41 'docker exec canary python -m canary ve
    - Explicit `labelmap_path` (without it classes shift by 1 and people detect as "bicycle")
    - `preset-vaapi` + `preset-record-generic-audio-copy` + `OPENCV_FOR_THREADS_NUM=1`
    - `live.streams` lists `_hq` first on multi-stream cameras (else blurry live view)
-   - `shm_size: 200mb` (check `docker exec frigate df -h /dev/shm` when adding a camera)
+   - `shm_size: 200mb` (check `docker exec frigate df -m /dev/shm` when adding a camera)
    - Keep `config` mounted as directory `./config:/config-src` (never single-file bind).
 4. **Offline cameras:** Give explicit `detect` width/height (e.g., `frigate_indoor`), or set `enabled: false` while offline for long periods so Frigate stops error-spamming and `canary` ignores it.
 
@@ -84,7 +84,7 @@ ssh -i ~/.ssh/truenas root@192.168.99.41 'docker exec canary python -m canary ve
 python3 scripts/ops/homelab-ops.py preflight
 # After live deploy (when requested):
 ssh -i ~/.ssh/truenas root@192.168.99.41 'docker exec canary python -m canary verify --timeout 0'
-ssh -i ~/.ssh/truenas root@192.168.99.41 'docker exec frigate df -h /dev/shm'   # when changing Frigate cameras
+ssh -i ~/.ssh/truenas root@192.168.99.41 'docker exec frigate df -m /dev/shm'   # when changing Frigate cameras
 ```
 
 ## 6. Stop & Escalate Triggers

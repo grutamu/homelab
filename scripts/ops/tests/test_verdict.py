@@ -204,6 +204,27 @@ class ServiceVerdictTests(unittest.TestCase):
                             alert_catalog={"name": "EdgeBlockedAttempt", "source": "loki"})
                 self.assertEqual(d["verdict"], want, d)
 
+    def test_plex_exception_is_for_home_networks_only(self):
+        active = '[{"state":"active","labels":{"alertname":"EdgeBlockedAttempt","severity":"critical"}}]'
+        for dst in ("100.79.25.97", "169.254.1.1"):
+            d = analyze(section("Live Alert State (EdgeBlockedAttempt via Alertmanager)", active),
+                        section("Recent edge-01 / pve-01 Firewall Drops in Loki (last 2h)", self.EDGE.format(dst, 32400)))
+            self.assertEqual(d["verdict"], "CRITICAL_BREAKIN_SUSPECTED", dst)
+
+    def test_silent_alarm_looks_back_a_day_and_shows_what_it_found(self):
+        for alert, hours in (("EdgeAlarmSilent", 24), ("EdgeBlockedAttempt", 2)):
+            sec = core.run_triage(alert=alert, dry_run=True)["sections"][1]
+            self.assertIn(f"(last {hours}h)", sec["title"])
+        drop, test = self.EDGE.format("192.168.99.10", 22), self.EDGE.format("192.168.10.10", 9)
+        active = '[{"state":"active","labels":{"alertname":"EdgeAlarmSilent","severity":"warning"}}]'
+        for alerts, lines, want in ((active, [drop], "CRITICAL_EDGE_ALARM_ACTIVE"), ("[]", [drop], "UNCONFIRMED_EDGE_DROPS"), ("[]", [test], "HEALTHY")):
+            with self.subTest(want=want):
+                d = analyze(section("Live Alert State (EdgeAlarmSilent via Alertmanager)", alerts),
+                            section("Recent edge-01 / pve-01 Firewall Drops in Loki (last 24h)", "\n".join(lines)),
+                            alert_catalog={"name": "EdgeAlarmSilent", "source": "loki"})
+                self.assertEqual(d["verdict"], want, d)
+                self.assertEqual(any("DPT=22" in e for e in d["evidence"]), lines == [drop])
+
     def test_edge_queries_use_the_filters_of_the_alert_rule(self):
         import re
         rule = (REPO_ROOT / "docker/monitoring/loki/rules/fake/edge-01.yml").read_text()
@@ -404,6 +425,17 @@ class WrapperExecutionTests(unittest.TestCase):
         self.assertEqual([ln for ln in bad if ln not in kept], [])
         self.assertEqual([ln for ln in fine if ln in kept], [])
 
+    def test_many_errors_do_not_hide_a_storage_fault(self):
+        p = self.run_probe("ro-probe docker-container-diag app", docker=(
+            'case "$1" in logs) echo "ERROR database is locked"; for i in {1..60}; do echo "ERROR other $i"; done;; esac'))
+        self.assertIn("database is locked", p.stdout.split("--- last 15 lines ---")[0])
+
+    def test_an_unreadable_data_disk_is_reported(self):
+        bins = {**self.NAS_BINS, "curl": "echo", "df": 'case "$*" in *docker-data*) echo "df: /docker-data: Input/output error" >&2; exit 1;; *) echo ok;; esac'}
+        p = self.run_probe("ro-probe host-overview docker-01", **bins)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("Input/output error", p.stderr)
+
     def test_the_log_level_rules_are_the_same(self):
         names = ("_ANSI_RE", "_TS_RE", "_LEVEL_RES", "_LEVELS", "_HTTP_5XX_RE", "_HARD_FAULT_RE", "_explicit_level")
 
@@ -429,6 +461,30 @@ class WrapperExecutionTests(unittest.TestCase):
                 out = json.loads(core.redact_logs(line))
                 self.assertEqual((out["next"], out["n"]), ("kept", 1))
                 self.assertNotIn(secret, out["msg"])
+
+    def test_redaction_leaves_json_intact(self):
+        """Every kind of secret, in JSON up to three levels deep: gone, and nothing else lost."""
+        import itertools
+        secret = "s3cr" * 5
+        templates = (
+            "Cookie: session={}", "Set-Cookie: a={}; Path=/; HttpOnly", 'Cookie: a="1"; b={}', "session_id={}", "authorization={}", "Authorization: Bearer {}",
+            "cmd --token {}", "cmd --password={} -x", 'password: "{}"', "password={}", "DB_PASS={}", "password=[{}]", 'curl -u "admin:{}" http://x',
+            "https://u:{}@host/x", "GET /x?token={}", "http://h/?X-Amz-Signature={}", "PVEAPIToken=u@p!t={}", "X-Api-Key: {}", '{{"password": "{}"}}', '{{"Cookie": ["{}"]}}')
+        shapes = (lambda m: {"msg": m}, lambda m: {"msg": m, "next": "kept"}, lambda m: [m, "kept"], lambda m: {"session_id": 12, "l": [m]})
+        for template, shape, value, tail, depth in itertools.product(templates, shapes, (secret, ""), ("", " tail"), (1, 2, 3)):
+            obj = shape(template.format(value) + tail)
+            text = json.dumps(obj)
+            for _ in range(depth - 1):
+                text = json.dumps({"log": text, "next": "kept"})
+            with self.subTest(text=text):
+                out = core.redact_logs(text)
+                self.assertNotIn(secret, out)
+                self.assertEqual(core.redact_logs(out), out, "the wrapper and the client both redact")
+                back = json.loads(out)
+                for _ in range(depth - 1):
+                    self.assertEqual(back["next"], "kept")
+                    back = json.loads(back["log"])
+                self.assertEqual((type(back), len(back)), (type(obj), len(obj)))
 
     def test_the_three_redaction_lists_are_the_same(self):
         def patterns(rel, name):

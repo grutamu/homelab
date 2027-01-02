@@ -71,7 +71,7 @@ ssh -i ~/.ssh/truenas root@192.168.99.10 'systemctl list-timers "rclone-*" "home
 - **`BackupFailed` / `BackupNeverRan` / `BackupStale` / `RepoMaintenanceFailed`:**
   1. Check Backrest logs: `ssh -i ~/.ssh/truenas root@192.168.99.41 'docker logs --tail 80 backrest'`
   2. Verify `/docker-data/backrest/config.json` exists and NFS `/backups` is mounted inside `backrest`:
-     `ssh -i ~/.ssh/truenas root@192.168.99.41 'ls -la /docker-data/backrest/config.json; docker exec backrest df -h /backups'`
+     `ssh -i ~/.ssh/truenas root@192.168.99.41 'ls -la /docker-data/backrest/config.json; docker exec backrest df -m /backups'`
   3. If `pre-backup.sh` failed, check which of the 4 DB containers (`immich_postgres`, `netbox-postgres`, `paperless-db-1`, `grimmory-mariadb`) failed `pg_dump`/`mariadb-dump`.
 
 ## 5. Procedure B — Disk Replacement & Clearing the SnapRAID 250-File Guard (TIER 3 — Confirm First!)

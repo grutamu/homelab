@@ -395,8 +395,10 @@ def _probe_edge_alarm(alertname: str) -> list[dict]:
                 "query_loki_logs",
                 {
                     "logql": EDGE_DROPS_QUERY + (EDGE_NOT_SELF_TEST if alertname == "EdgeBlockedAttempt" else ""),
-                    "limit": 20,
+                    "limit": 40,
                     "format": "compact",
+                    # The default is 1 hour. EdgeAlarmSilent fires hours after the daily test it is about.
+                    "startRfc3339": "now-26h" if alertname == "EdgeAlarmSilent" else "now-2h",
                 },
             ),
         },

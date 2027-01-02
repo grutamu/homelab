@@ -74,32 +74,32 @@ ERROR_FILTER_RE = re.compile(
 LOG_REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----"), "[REDACTED_PRIVATE_KEY]"),
     (re.compile(r"""((?:\\?["'])?(?:Proxy-)?Authorization(?:\\?["'])?\s*:\s*(?:\\?["'])?(?:Bearer|Basic|Token|Digest)\s+)[^\s"',;\\]+""", re.I), r"\1[REDACTED]"),
-    (re.compile(r"""((?:\\?["'])?(?:X-Api-Key|X-Auth-Token|X-Plex-Token|CF-Access-Client-Secret|Api-Key)(?:\\?["'])?\s*:\s*(?:\\?["'])?)[^\s"',;\\]+""", re.I), r"\1[REDACTED]"),
-    (re.compile(r"((?:Set-)?Cookie\s*:\s*)[^\r\n]+", re.I), r"\1[REDACTED_COOKIE]"),
+    (re.compile(r"""((?:\\?["'])?(?:X-Api-Key|X-Auth-Token|X-Plex-Token|CF-Access-Client-Secret|Api-Key)(?:\\*["'])?\s*:\s*(?:\\*["'])?)(?!\[REDACTED)[^\s"',;}\]\\]+""", re.I), r"\1[REDACTED]"),
+    (re.compile(r"((?:Set-)?Cookie\s*:\s*)(?:(?!\\*[\"']\s*(?:[,}\]]|$))[^\r\n])+", re.I), r"\1[REDACTED_COOKIE]"),
     # URL embedded credentials (postgres://user:pass@host, redis://:pass@host, https://user:pass@host)
     (re.compile(r"([a-z][a-z0-9+.-]*://[^/\s:@\"']*:)([^/\s@\"']+)(@)", re.I), r"\1[REDACTED]\3"),
     # A token alone in the userinfo part (https://token@host); short names like root@ and git@ stay readable
     (re.compile(r"([a-z][a-z0-9+.-]*://)([^/\s:@\"']{12,})(@)", re.I), r"\1[REDACTED]\3"),
     # Command-line flags (--password X, --token=X)
-    (re.compile(r"(--?(?:password|passwd|pass|token|secret|api-?key|access-?key)(?:\s+|=)(?:\\*[\"'])?)([^\s\"'\\]+)", re.I), r"\1[REDACTED]"),
+    (re.compile(r"(--?(?:password|passwd|pass|token|secret|api-?key|access-?key)(?:\s+|=)(?:\\*[\"'])?)(?![,}\]]|\[REDACTED)([^\s\"'\\]+)", re.I), r"\1[REDACTED]"),
     (re.compile(r"\b(bearer\s+)(?!\[REDACTED|token\b|auth)[A-Za-z0-9._~+/=-]{12,}", re.I), r"\1[REDACTED]"),
     (re.compile(r"(<(password|passwd|token|secret|api_?key)>)[^<]+(</\2>)", re.I), r"\1[REDACTED]\3"),
-    (re.compile(r"(\bsession_?id(?:\\*[\"'])?\s*[=:]\s*(?:\\*[\"'])?)[^\s\"';&,\\]+", re.I), r"\1[REDACTED]"),
+    (re.compile(r"(\bsession_?id(?:\\*[\"'])?\s*[=:]\s*(?:\\*[\"'])?)(?!\[REDACTED|\d+\s*[,}\]])[^\s\"';&,}\]\\]+", re.I), r"\1[REDACTED]"),
     # Any other Authorization value (raw token, or `authorization=Bearer x` in logfmt)
-    (re.compile(r"""(\bauthorization(?:\\*["'])?\s*[:=]\s*(?:\\*["'])?(?:(?:Bearer|Basic|Token|Digest)\s+)?)(?!\[REDACTED|Bearer\b|Basic\b|Token\b|Digest\b)[^\s"',;\\]+""", re.I), r"\1[REDACTED]"),
+    (re.compile(r"""(\bauthorization(?:\\*["'])?\s*[:=]\s*(?:\\*["'])?(?:(?:Bearer|Basic|Token|Digest)\s+)?)(?!\[REDACTED|Bearer\b|Basic\b|Token\b|Digest\b)[^\s"',;}\]\\]+""", re.I), r"\1[REDACTED]"),
     # curl -u user:password, and AWS presigned URLs
-    (re.compile(r"(\s(?:-u|--user)[\s=]+[\"']?[^\s:\"']+:)[^\s\"']+"), r"\1[REDACTED]"),
-    (re.compile(r"([?&]X-Amz-(?:Signature|Credential|Security-Token)=)[^&\s\"'<>]+", re.I), r"\1[REDACTED]"),
+    (re.compile(r"(\s(?:-u|--user)[\s=]+(?:\\*[\"'])?[^\s:\"'\\]+:)[^\s\"'\\]+"), r"\1[REDACTED]"),
+    (re.compile(r"([?&]X-Amz-(?:Signature|Credential|Security-Token)=)[^&\s\"'<>\\]+", re.I), r"\1[REDACTED]"),
     # Query string secrets (?token=..., &api_key=..., &password=...)
-    (re.compile(r"([?&](?:api_?key|apikey|token|access_token|password|passwd|passphrase|secret|auth|key)=)[^&\s\"'<>]+", re.I), r"\1[REDACTED]"),
+    (re.compile(r"([?&](?:api_?key|apikey|token|access_token|password|passwd|passphrase|secret|auth|key)=)[^&\s\"'<>\\]+", re.I), r"\1[REDACTED]"),
     # Escaped JSON quoted key/value pairs: \"password\":\"val\", \"clientSecret\":\"val\"
-    (re.compile(r"""(\\"(?:[^"\\]*(?:password|passwd|passphrase|secret|token|api_?key|apikey|private_?key|access_?key|credential|cookie)|[^"\\]*[_-](?:pass|pwd))\\"\s*:\s*\\")([^"\\]+)(\\")""", re.I), r"\1[REDACTED]\3"),
+    (re.compile(r"""(\\+"(?:[^"\\]*(?:password|passwd|passphrase|secret|token|api_?key|apikey|private_?key|access_?key|credential|cookie)|[^"\\]*[_-](?:pass|pwd))\\+"\s*:\s*(?:\[\s*)?\\+")([^"\\]+)(\\+")""", re.I), r"\1[REDACTED]\3"),
     # JSON quoted key/value pairs: "password": "val", "api_key": "val", "clientSecret": "val", "DB_PASS": "val"
-    (re.compile(r"""(["'](?:[^"']*(?:password|passwd|passphrase|secret|token|api_?key|apikey|private_?key|access_?key|credential|cookie)|[^"']*[_-](?:pass|pwd))["']\s*:\s*["'])([^"']+)(["'])""", re.I), r"\1[REDACTED]\3"),
+    (re.compile(r"""(["'](?:[^"']*(?:password|passwd|passphrase|secret|token|api_?key|apikey|private_?key|access_?key|credential|cookie)|[^"']*[_-](?:pass|pwd))["']\s*:\s*(?:\[\s*)?["'])([^"']+)(["'])""", re.I), r"\1[REDACTED]\3"),
     # Unquoted/logfmt/env/YAML key=value or key: value (PGPASSWORD=, DB_PASS=, x_passphrase=, clientSecret=)
     (
         re.compile(
-            r"""(?i)\b((?:[a-z0-9_-]+[_-])?(?:apikey|api_key|access_token|refresh_token|auth_token|token|password|passwd|passphrase|pass|pwd|secret|client_secret|private_key|access_key|secret_key|encryption_key|signing_key|webhook_url|x-plex-token|secret_path|settings_url_hint|mcp_path)|(?:pg|db|mysql|redis|smtp|ldap|oidc|auth|secret|client|app|user|admin|master|root|api|jwt|session|access|refresh|private|encryption|signing|bearer|basic|webhook)(?:password|passwd|passphrase|pass|pwd|secret|token|key|cookie|credential))(\s*[=:]\s*(?:\\*["'])?)([^\s"'&;,}\\[]+)((?:\\*["'])?)"""
+            r"""(?i)\b((?:[a-z0-9_-]+[_-])?(?:apikey|api_key|access_token|refresh_token|auth_token|token|password|passwd|passphrase|pass|pwd|secret|client_secret|private_key|access_key|secret_key|encryption_key|signing_key|webhook_url|x-plex-token|secret_path|settings_url_hint|mcp_path)|(?:pg|db|mysql|redis|smtp|ldap|oidc|auth|secret|client|app|user|admin|master|root|api|jwt|session|access|refresh|private|encryption|signing|bearer|basic|webhook)(?:password|passwd|passphrase|pass|pwd|secret|token|key|cookie|credential))(\s*[=:]\s*(?:\\*["'])?\[?)(?!\]|REDACTED)([^\s"'&;,}\\[]+)((?:\\*["'])?)"""
         ),
         r"\1\2[REDACTED]\4",
     ),
@@ -113,7 +113,7 @@ LOG_REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(rtsp[sx]?://[^/\s\"']+:744[17]/)([A-Za-z0-9_-]{8,})"), r"\1[REDACTED]"),
     (re.compile(r"(https?://[^/\s\"']*:8086/)(?!health|metrics|ready)([A-Za-z0-9_-]{12,})"), r"\1[REDACTED_HA_SECRET_PATH]"),
     (re.compile(r"/private_[A-Za-z0-9_-]{12,}"), "/[REDACTED_HA_SECRET_PATH]"),
-    (re.compile(r"(PVEAPIToken=[^\s=\"']+=)[^\s\"',;]+"), r"\1[REDACTED]"),
+    (re.compile(r"(PVEAPIToken=[^\s=\"']+=)[^\s\"',;\\]+"), r"\1[REDACTED]"),
     (re.compile(r"https://(?:canary\.|ptb\.)?discord(?:app)?\.com/api/webhooks/\d+/[A-Za-z0-9_-]+"), "[REDACTED_DISCORD_WEBHOOK]"),
 )
 
@@ -168,21 +168,22 @@ def _explicit_level(msg: str) -> str | None:
 
 
 def compact_log(lines: list[str]) -> list[str]:
-    """Errors, a few warnings, then the last 15 lines. Each has its own quota."""
+    """Storage faults, errors, a few warnings, then the last 15 lines. Each has its own quota."""
+    faults: list[int] = []
     errs: list[int] = []
     warn: list[int] = []
     for i, raw in enumerate(lines):
         msg = _TS_RE.sub("", _ANSI_RE.sub("", raw).strip())
         level = _explicit_level(msg)
-        if _HTTP_5XX_RE.search(msg) or (level != "ok" and _HARD_FAULT_RE.search(msg)):
-            level = "error"
-        elif level is None and ERROR_FILTER_RE.search(msg):
+        if level != "ok" and _HARD_FAULT_RE.search(msg):
+            faults.append(i)
+        elif _HTTP_5XX_RE.search(msg) or (level is None and ERROR_FILTER_RE.search(msg)):
             level = "error"
         if level == "error":
             errs.append(i)
         elif level == "warn":
             warn.append(i)
-    return [*(lines[i] for i in sorted(errs[-25:] + warn[-5:])), "--- last 15 lines ---", *lines[-15:]]
+    return [*(lines[i] for i in sorted({*faults[-5:], *errs[-20:], *warn[-5:]})), "--- last 15 lines ---", *lines[-15:]]
 
 
 def run_argv(argv: list[str], *, timeout: int = 15, merge: bool = False) -> subprocess.CompletedProcess[str]:
@@ -648,12 +649,11 @@ def execute_probe(name: str, parsed_args: tuple) -> int:
             if execute_probe("nas-storage", ("",)) != 0:
                 rc = 1
         elif role == "docker-01":
-            sys.stdout.write(run_argv(["df", "-h", "/docker-data"]).stdout)
+            rc = show(["df", "-h", "/docker-data"]) or rc
             hb = run_argv(["curl", "-fsS", "http://localhost:7070/heartbeat"])
             print("1Password Connect: OK" if hb.returncode == 0 else "1Password Connect: DOWN")
         elif role == "gpu-host":
-            nv = run_argv(["nvidia-smi", "--query-gpu=name,temperature.gpu,power.draw,memory.used,memory.total", "--format=csv,noheader"])
-            sys.stdout.write(nv.stdout)
+            rc = show(["nvidia-smi", "--query-gpu=name,temperature.gpu,power.draw,memory.used,memory.total", "--format=csv,noheader"]) or rc
             qe = run_argv(["curl", "-fsS", "http://localhost:8090/v1/models"])
             print("QEngine: UP" if qe.returncode == 0 else "QEngine: DOWN")
         elif role == "pikiosk":
