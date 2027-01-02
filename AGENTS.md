@@ -149,7 +149,7 @@ python3 scripts/ops/homelab-ops.py pr-brief
   nix shell nixpkgs#shellcheck -c shellcheck -S warning <script.sh>
   ```
 - **`tofu plan` / `tofu apply` cannot run on `gpu-host`**, not even through `nix shell` or with approval: `secrets/tofu.yaml` decrypts only with the SOPS age key on the admin workstation. Edit and `validate` here; the user plans and applies there.
-- **Parsing over SSH:** use `docker inspect --format`, `jq`, `grep` or `awk`. `python3 -c`, `sh -c` and other interpreters are blocked over SSH because the guard can't tell what they would run.
+- **Parsing over SSH:** use `docker inspect --format`, `jq`, `grep` or `awk` rather than `python3 -c` or `sh -c`, so the command shows what it does.
 - **LAN SSH from `gpu-host`:** Always use `homelab-ops.py triage` or pass `-i ~/.ssh/truenas -o IdentitiesOnly=yes -o IdentityAgent=none` when SSHing to VLAN 99 IPs (`nas`, `docker-01`, `adguard`, `games`, `tailscale-home`).
 - **MCP context budget:** The full Cloudflare MCP portal exposes ~600 tools, which overflows a local 3B-active model's 24–32K sweet spot. Prefer `homelab-ops.py` locally or connect a narrow read-only MCP subset.
 - For local-LLM wiring, direct `localhost:8090` incident mode, and the closed-loop tool-use benchmark (`scripts/ops/eval_qwen.py`), see [`docs/runbooks/local-llm-ops.md`](docs/runbooks/local-llm-ops.md).

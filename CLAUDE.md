@@ -23,7 +23,7 @@ Templates use `op://vault/item/field` syntax. The `docker` vault in 1Password ho
 
 **Connect server credentials** are rendered by `sops-nix` (via `nix/hosts/docker-01/`) to `/run/secrets/rendered/op-connect.env` (`OP_CONNECT_HOST`, `OP_CONNECT_TOKEN`) and sourced automatically in root login shells. No interactive sign-in is required.
 
-**gpu-host** has its own access: `op` there uses a service account that can read *and write* the `docker` vault, for any process running as `zbardwell` (`docs/runbooks/gpu-host-1password.md`). Only change items when the user asks.
+**gpu-host** has its own access: `op` there uses a service account that can read *and write* the `docker` vault, for any process running as `zbardwell` outside the `claude-qwen` sandbox (`docs/runbooks/gpu-host-1password.md`). Only change items when the user asks.
 
 ### Secret injection
 
