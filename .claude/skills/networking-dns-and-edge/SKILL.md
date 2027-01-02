@@ -75,6 +75,7 @@ Follow `docs/runbooks/edge-01.md` **immediately and in exact order**:
    Note: `192.168.30.10` (`edge-01`) may not be directly SSH-reachable from `gpu-host` if VLAN 1 → VLAN 30 routing is restricted — if SSH times out, report `COULD NOT CHECK` for direct `edge-01` commands and rely on Loki/Alertmanager from `docker-01`.
 2. **Classify the traffic:**
    - Was `make test-edge-01` just run? → Expected test noise.
+   - Is it `DST=192.168.10.10 ... DPT=9`, around 09:00? → `edge-01`'s own daily test of this alarm. Expected, and the alert ignores it. If it is *missing*, `EdgeAlarmSilent` fires.
    - Is `SRC=` Plex's container IP, ONLY `PROTO=TCP DPT=32400` to a `192.168.x` IP, AND Plex's log shows `Connection Tester: Error testing media server <name>` at the exact same second? → Known benign Plex shared-server check (not a break-in).
    - **ANYTHING ELSE** (SSH/HTTP/SMB/DNS/port scan/unknown port/seen by `pve-01` `tap110i0-OUT` from the VM itself): **TREAT AS ACTIVE BREAK-IN!**
 3. **Containment (STOP & Escalate immediately with these exact user commands):**

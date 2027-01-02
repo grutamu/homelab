@@ -178,8 +178,42 @@ class ServiceVerdictTests(unittest.TestCase):
 
     def test_plex_port_drops_are_not_called_harmless(self):
         d = analyze(section("Live Alert State (EdgeBlockedAttempt via Alertmanager)", '[{"state":"active","labels":{"alertname":"EdgeBlockedAttempt","severity":"critical"}}]'),
-                    section("Recent edge-01 / pve-01 Firewall Drops in Loki (last 2h)", "edge-blocked-out: SRC=172.20.3.2 DST=192.168.99.10 DPT=32400"))
+                    section("Recent edge-01 / pve-01 Firewall Drops in Loki (last 2h)", self.EDGE.format("192.168.99.10", 32400)))
         self.assertEqual((d["verdict"], d["severity"]), ("UNCONFIRMED_PLEX_TRAFFIC", "warning"))
+
+    EDGE = "Jan 1 09:00:00 edge-01 kernel: edge-blocked-out: IN=br-3f OUT=ens18 SRC=172.20.3.2 DST={} LEN=60 TTL=63 PROTO=TCP SPT=48112 DPT={} WINDOW=64240"
+    PVE = "110 6 tap110i0-OUT 01/Jan/2027:09:00:00 -0600 policy DROP: IN=fwbr110i0 SRC=192.168.30.10 DST={} LEN=60 PROTO=TCP SPT=4811 DPT={} SEQ=1"
+
+    def test_edge_drops_are_judged_like_the_alert_rule(self):
+        active = '[{"state":"active","labels":{"alertname":"EdgeBlockedAttempt","severity":"critical"}}]'
+        e, p = self.EDGE.format, self.PVE.format
+        expected = [e("192.168.10.10", 9), p("192.168.10.10", 9), e("10.0.0.5", 32400), e("172.16.4.2", 32400), p("203.0.113.7", 32400)]
+        for alerts, drops, want in (
+            ("[]", expected, "HEALTHY"),
+            (active, expected, "CRITICAL_EDGE_ALARM_ACTIVE"),  # it fired for something these lines don't show
+            (active, [*expected, e("192.168.1.20", 32400)], "UNCONFIRMED_PLEX_TRAFFIC"),
+            (active, [p("192.168.1.20", 32400)], "CRITICAL_BREAKIN_SUSPECTED"),  # Plex is never seen by Proxmox
+            (active, [e("192.168.1.20", 32400).replace("TCP", "UDP")], "CRITICAL_BREAKIN_SUSPECTED"),
+            (active, [*expected, e("192.168.10.10", 90)], "CRITICAL_BREAKIN_SUSPECTED"),
+            ("[]", [e("100.79.25.97", 22)], "CRITICAL_BREAKIN_SUSPECTED"),
+            ("[]", [p("172.32.0.1", 22)], "HEALTHY"),  # a public address
+        ):
+            with self.subTest(alerts=alerts[:3], last=drops[-1]):
+                d = analyze(section("Live Alert State (EdgeBlockedAttempt via Alertmanager)", alerts),
+                            section("Recent edge-01 / pve-01 Firewall Drops in Loki (last 2h)", "\n".join(drops)),
+                            alert_catalog={"name": "EdgeBlockedAttempt", "source": "loki"})
+                self.assertEqual(d["verdict"], want, d)
+
+    def test_edge_queries_use_the_filters_of_the_alert_rule(self):
+        import re
+        rule = (REPO_ROOT / "docker/monitoring/loki/rules/fake/edge-01.yml").read_text()
+        rule = rule[rule.index("alert: EdgeBlockedAttempt"):].split("[10m]")[0]
+        private, self_test, plex = re.findall(r"(?:\|~|!~) `( DST=\(.*?|(?: DST|edge-blocked-out: \.\*).*?)`", rule)
+        for rel in ("scripts/ops/core.py", "scripts/ops/homelab-ro-ssh-wrapper.sh", "docker/ai-ops/aiops/probes.py"):
+            text = (REPO_ROOT / rel).read_text()
+            for want in (f"|~ `{private}`", f"!~ `{plex}`"):
+                self.assertIn(want, text, rel)
+        self.assertIn(f"!~ `{self_test}`", text)
 
     def test_a_log_that_was_only_partly_read_says_so(self):
         busy = [stamp(0.5, "[Info] GET / 200")] * verdict.LOG_READ_LINES
@@ -357,6 +391,44 @@ class WrapperExecutionTests(unittest.TestCase):
         p = self.run_probe("ro-probe alertmanager-alerts AuthflairKeyExpiringSoon", docker=f"printf '%s' {shlex.quote(json.dumps(alerts))}")
         self.assertEqual(json.loads(p.stdout)[0]["labels"]["alertname"], "AuthflairKeyExpiringSoon", p.stderr)
         self.assertNotIn("f6f6", p.stdout)
+
+    def test_wrapper_summary_keeps_errors_that_mention_info(self):
+        bad = ["ERROR could not inspect container info for radarr: permission denied", 'level=error msg="failed to fetch tracker info: refused"',
+               "[Error] Stale file handle reading file info", "ERROR: debug symbols missing", "WARN database is locked",
+               "level=warn msg=x disk I/O error", 'INFO: 1.2.3.4 - "GET /x HTTP/1.1" 500', "E0101 08:00:00.1 1 a.go:1] broken", "connection refused"]
+        fine = ["INFO error count is 0", 'level=info msg="no error"', "[Info] retry failed earlier", "I0101 08:00:00.1 1 a.go:1] error free"]
+        ts = "2027-01-01T08:00:00.1Z "
+        body = "\n".join(f"echo {shlex.quote(ts + ln)}" for ln in [*bad, *fine, *["INFO ok"] * 20])
+        p = self.run_probe("ro-probe docker-container-diag app", docker=f'case "$1" in logs) {body};; esac')
+        kept = p.stdout.split("--- last 15 lines ---")[0]
+        self.assertEqual([ln for ln in bad if ln not in kept], [])
+        self.assertEqual([ln for ln in fine if ln in kept], [])
+
+    def test_the_log_level_rules_are_the_same(self):
+        names = ("_ANSI_RE", "_TS_RE", "_LEVEL_RES", "_LEVELS", "_HTTP_5XX_RE", "_HARD_FAULT_RE", "_explicit_level")
+
+        def rules(source):
+            return {n: ast.dump(node) for node in ast.parse(source).body for n in names
+                    if n in (getattr(node, "name", ""), *(getattr(t, "id", "") for t in (*getattr(node, "targets", ()), getattr(node, "target", None))))}
+        wrapper = (REPO_ROOT / "scripts/ops/homelab-ro-ssh-wrapper.sh").read_text().split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+        want = rules((REPO_ROOT / "scripts/ops/verdict.py").read_text())
+        self.assertEqual(sorted(want), sorted(names))
+        self.assertEqual(rules(wrapper), want)
+
+    def test_secrets_behind_escaped_quotes_are_redacted(self):
+        secret = "s3cr" * 4
+        for depth in (0, 1, 3):  # plain, inside JSON, inside JSON inside JSON
+            q = "\\" * depth + '"'
+            for text in (f"password: {q}{secret}{q}", f"token={q}{secret}{q} x", f"--password={q}{secret}{q}", f"--token {q}{secret}{q}",
+                         f"session_id={q}{secret}{q}", f"{q}session_id{q}: {q}{secret}{q}", f"authorization={q}{secret}{q}", f"DB_PASS={q}{secret}{q}"):
+                with self.subTest(text=text):
+                    self.assertNotIn(secret, core.redact_logs(text))
+        for msg in ('bad password: "' + secret + '"', "password: ", 'token="', "session_id=", 'x --token "' + secret + '" y'):
+            line = json.dumps({"msg": msg, "next": "kept", "n": 1})
+            with self.subTest(line=line):
+                out = json.loads(core.redact_logs(line))
+                self.assertEqual((out["next"], out["n"]), ("kept", 1))
+                self.assertNotIn(secret, out["msg"])
 
     def test_the_three_redaction_lists_are_the_same(self):
         def patterns(rel, name):

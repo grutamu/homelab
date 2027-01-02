@@ -122,12 +122,12 @@ _REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # A token alone in the userinfo part (https://token@host); short names like root@ and git@ stay readable
     (re.compile(r"([a-z][a-z0-9+.-]*://)([^/\s:@\"']{12,})(@)", re.I), r"\1[REDACTED]\3"),
     # Command-line flags (--password X, --token=X)
-    (re.compile(r"(--?(?:password|passwd|pass|token|secret|api-?key|access-?key)(?:\s+|=)[\"']?)([^\s\"']+)", re.I), r"\1[REDACTED]"),
+    (re.compile(r"(--?(?:password|passwd|pass|token|secret|api-?key|access-?key)(?:\s+|=)(?:\\*[\"'])?)([^\s\"'\\]+)", re.I), r"\1[REDACTED]"),
     (re.compile(r"\b(bearer\s+)(?!\[REDACTED|token\b|auth)[A-Za-z0-9._~+/=-]{12,}", re.I), r"\1[REDACTED]"),
     (re.compile(r"(<(password|passwd|token|secret|api_?key)>)[^<]+(</\2>)", re.I), r"\1[REDACTED]\3"),
-    (re.compile(r"(\bsession_?id[\"']?\s*[=:]\s*[\"']?)[^\s\"';&,]+", re.I), r"\1[REDACTED]"),
+    (re.compile(r"(\bsession_?id(?:\\*[\"'])?\s*[=:]\s*(?:\\*[\"'])?)[^\s\"';&,\\]+", re.I), r"\1[REDACTED]"),
     # Any other Authorization value (raw token, or `authorization=Bearer x` in logfmt)
-    (re.compile(r"""(\bauthorization["']?\s*[:=]\s*["']?(?:(?:Bearer|Basic|Token|Digest)\s+)?)(?!\[REDACTED|Bearer\b|Basic\b|Token\b|Digest\b)[^\s"',;\\]+""", re.I), r"\1[REDACTED]"),
+    (re.compile(r"""(\bauthorization(?:\\*["'])?\s*[:=]\s*(?:\\*["'])?(?:(?:Bearer|Basic|Token|Digest)\s+)?)(?!\[REDACTED|Bearer\b|Basic\b|Token\b|Digest\b)[^\s"',;\\]+""", re.I), r"\1[REDACTED]"),
     # curl -u user:password, and AWS presigned URLs
     (re.compile(r"(\s(?:-u|--user)[\s=]+[\"']?[^\s:\"']+:)[^\s\"']+"), r"\1[REDACTED]"),
     (re.compile(r"([?&]X-Amz-(?:Signature|Credential|Security-Token)=)[^&\s\"'<>]+", re.I), r"\1[REDACTED]"),
@@ -140,7 +140,7 @@ _REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # Unquoted/logfmt/env/YAML key=value or key: value (PGPASSWORD=, DB_PASS=, x_passphrase=, clientSecret=)
     (
         re.compile(
-            r"""(?i)\b((?:[a-z0-9_-]+[_-])?(?:apikey|api_key|access_token|refresh_token|auth_token|token|password|passwd|passphrase|pass|pwd|secret|client_secret|private_key|access_key|secret_key|encryption_key|signing_key|webhook_url|x-plex-token|secret_path|settings_url_hint|mcp_path)|(?:pg|db|mysql|redis|smtp|ldap|oidc|auth|secret|client|app|user|admin|master|root|api|jwt|session|access|refresh|private|encryption|signing|bearer|basic|webhook)(?:password|passwd|passphrase|pass|pwd|secret|token|key|cookie|credential))(\s*[=:]\s*["']?)([^\s"'&;,}\\[]+)(["']?)"""
+            r"""(?i)\b((?:[a-z0-9_-]+[_-])?(?:apikey|api_key|access_token|refresh_token|auth_token|token|password|passwd|passphrase|pass|pwd|secret|client_secret|private_key|access_key|secret_key|encryption_key|signing_key|webhook_url|x-plex-token|secret_path|settings_url_hint|mcp_path)|(?:pg|db|mysql|redis|smtp|ldap|oidc|auth|secret|client|app|user|admin|master|root|api|jwt|session|access|refresh|private|encryption|signing|bearer|basic|webhook)(?:password|passwd|passphrase|pass|pwd|secret|token|key|cookie|credential))(\s*[=:]\s*(?:\\*["'])?)([^\s"'&;,}\\[]+)((?:\\*["'])?)"""
         ),
         r"\1\2[REDACTED]\4",
     ),

@@ -783,6 +783,13 @@ class KnowledgeMcpAndProbeTests(unittest.TestCase):
         for stack in set(re.findall(r'stack="([\w-]+)"', checks)):
             self.assertTrue(stack in probes.OTHER_HOST_STACKS or re.search(rf"(?<![\w-]){stack}(?![\w-])", here), stack)
 
+    def test_the_daily_alarm_test_is_left_out_only_for_the_break_in_alert(self):
+        for name, left_out in (("EdgeBlockedAttempt", True), ("EdgeAlarmSilent", False)):
+            with self.subTest(name=name), mock.patch.object(probes, "_run_mcp_probe", return_value={"ok": True, "source": "", "output": "", "error": ""}) as mcp:
+                probes.investigate({"labels": {"alertname": name}})
+                (query,) = [c.args[2]["logql"] for c in mcp.call_args_list if c.args[1] == "query_loki_logs"]
+                self.assertEqual("DPT=9 " in query, left_out)
+
     def test_crashed_probes_are_reported_as_a_gap(self):
         with mock.patch.object(probes, "_probe_backup", side_effect=KeyError("x")), self.assertLogs(level="WARNING"):
             text, lines = probes.format_probes_for_prompt(probes.investigate({"labels": {"alertname": "BackupStale"}}))

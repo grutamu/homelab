@@ -21,6 +21,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Iterable
 from pathlib import Path
 
 from . import alert_catalog
@@ -139,12 +140,12 @@ LOG_REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # A token alone in the userinfo part (https://token@host); short names like root@ and git@ stay readable
     (re.compile(r"([a-z][a-z0-9+.-]*://)([^/\s:@\"']{12,})(@)", re.I), r"\1[REDACTED]\3"),
     # Command-line flags (--password X, --token=X)
-    (re.compile(r"(--?(?:password|passwd|pass|token|secret|api-?key|access-?key)(?:\s+|=)[\"']?)([^\s\"']+)", re.I), r"\1[REDACTED]"),
+    (re.compile(r"(--?(?:password|passwd|pass|token|secret|api-?key|access-?key)(?:\s+|=)(?:\\*[\"'])?)([^\s\"'\\]+)", re.I), r"\1[REDACTED]"),
     (re.compile(r"\b(bearer\s+)(?!\[REDACTED|token\b|auth)[A-Za-z0-9._~+/=-]{12,}", re.I), r"\1[REDACTED]"),
     (re.compile(r"(<(password|passwd|token|secret|api_?key)>)[^<]+(</\2>)", re.I), r"\1[REDACTED]\3"),
-    (re.compile(r"(\bsession_?id[\"']?\s*[=:]\s*[\"']?)[^\s\"';&,]+", re.I), r"\1[REDACTED]"),
+    (re.compile(r"(\bsession_?id(?:\\*[\"'])?\s*[=:]\s*(?:\\*[\"'])?)[^\s\"';&,\\]+", re.I), r"\1[REDACTED]"),
     # Any other Authorization value (raw token, or `authorization=Bearer x` in logfmt)
-    (re.compile(r"""(\bauthorization["']?\s*[:=]\s*["']?(?:(?:Bearer|Basic|Token|Digest)\s+)?)(?!\[REDACTED|Bearer\b|Basic\b|Token\b|Digest\b)[^\s"',;\\]+""", re.I), r"\1[REDACTED]"),
+    (re.compile(r"""(\bauthorization(?:\\*["'])?\s*[:=]\s*(?:\\*["'])?(?:(?:Bearer|Basic|Token|Digest)\s+)?)(?!\[REDACTED|Bearer\b|Basic\b|Token\b|Digest\b)[^\s"',;\\]+""", re.I), r"\1[REDACTED]"),
     # curl -u user:password, and AWS presigned URLs
     (re.compile(r"(\s(?:-u|--user)[\s=]+[\"']?[^\s:\"']+:)[^\s\"']+"), r"\1[REDACTED]"),
     (re.compile(r"([?&]X-Amz-(?:Signature|Credential|Security-Token)=)[^&\s\"'<>]+", re.I), r"\1[REDACTED]"),
@@ -157,7 +158,7 @@ LOG_REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # Unquoted/logfmt/env/YAML key=value or key: value (PGPASSWORD=, DB_PASS=, x_passphrase=, clientSecret=)
     (
         re.compile(
-            r"""(?i)\b((?:[a-z0-9_-]+[_-])?(?:apikey|api_key|access_token|refresh_token|auth_token|token|password|passwd|passphrase|pass|pwd|secret|client_secret|private_key|access_key|secret_key|encryption_key|signing_key|webhook_url|x-plex-token|secret_path|settings_url_hint|mcp_path)|(?:pg|db|mysql|redis|smtp|ldap|oidc|auth|secret|client|app|user|admin|master|root|api|jwt|session|access|refresh|private|encryption|signing|bearer|basic|webhook)(?:password|passwd|passphrase|pass|pwd|secret|token|key|cookie|credential))(\s*[=:]\s*["']?)([^\s"'&;,}\\[]+)(["']?)"""
+            r"""(?i)\b((?:[a-z0-9_-]+[_-])?(?:apikey|api_key|access_token|refresh_token|auth_token|token|password|passwd|passphrase|pass|pwd|secret|client_secret|private_key|access_key|secret_key|encryption_key|signing_key|webhook_url|x-plex-token|secret_path|settings_url_hint|mcp_path)|(?:pg|db|mysql|redis|smtp|ldap|oidc|auth|secret|client|app|user|admin|master|root|api|jwt|session|access|refresh|private|encryption|signing|bearer|basic|webhook)(?:password|passwd|passphrase|pass|pwd|secret|token|key|cookie|credential))(\s*[=:]\s*(?:\\*["'])?)([^\s"'&;,}\\[]+)((?:\\*["'])?)"""
         ),
         r"\1\2[REDACTED]\4",
     ),
@@ -2047,7 +2048,10 @@ def run_triage(
             now_ns = int(time.time() * 1_000_000_000)
             start_ns = now_ns - 2 * 3600 * 1_000_000_000
             loki_q = urllib.parse.urlencode({
-                "query": '{job="syslog",host=~"pve-01|edge-01"} |~ "edge-blocked-out: |tap110i0-OUT .*DROP: "',
+                # Same filters as the alert rule, or Plex's normal traffic would fill the 40 lines
+                "query": r'{job="syslog",host=~"pve-01|edge-01"} |~ "edge-blocked-out: |tap110i0-OUT .*DROP: "'
+                         r' |~ ` DST=(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|169\.254\.)`'
+                         r' !~ `edge-blocked-out: .* DST=(10\.|172\.(1[6-9]|2[0-9]|3[01])\.).* PROTO=TCP .*DPT=32400 `',
                 "start": str(start_ns),
                 "end": str(now_ns),
                 "limit": "40",
@@ -2346,6 +2350,24 @@ def build_scaffold_stack(
     }
 
 
+def is_stack_readme_row(ln: str, name: str, others: set[str], routes: Iterable[str] = ()) -> bool:
+    """Is this the docker/README.md table row of stack `name`?
+
+    Only the first column counts: descriptions mention other apps (Shelfmark's
+    names Grimmory). A row that is exactly another stack's is never ours, so
+    `ai` doesn't match `ai-ops`.
+    """
+    if not ln.lstrip().startswith("|"):
+        return False
+    first_col = ln.strip().strip("|").split("|")[0].strip().lower()
+    shown = re.sub(r"[\s-]+", "-", re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", first_col)).strip("-")
+    if f"./{name}/" in first_col or any(r.lower() in first_col for r in routes):
+        return True
+    if shown in others or any(f"./{o}/" in first_col for o in others):
+        return False
+    return bool(re.search(rf"\b{re.escape(name)}\b", shown))
+
+
 def apply_add_stack(
     repo: Path,
     *,
@@ -2442,7 +2464,8 @@ def apply_add_stack(
     readme_p = repo / "docker" / "README.md"
     if readme_p.exists():
         rm_txt = readme_p.read_text(encoding="utf-8")
-        if not re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", rm_txt, re.I):
+        others = {p.parent.name for p in (repo / "docker").glob("*/docker-compose.yaml")} - {name}
+        if not any(is_stack_readme_row(ln, name, others) for ln in rm_txt.splitlines()):
             marker = "\n### Backup"
             if marker in rm_txt:
                 rm_txt = rm_txt.replace(marker, f"\n{bp['readme_row']}\n{marker}", 1)
@@ -2608,23 +2631,8 @@ def apply_retire_stack(
     rm_txt = readme_p.read_text(encoding="utf-8") if readme_p.exists() else ""
     rm_lines = rm_txt.splitlines(keepends=True)
 
-    def _is_stack_readme_row(ln: str) -> bool:
-        if not ln.lstrip().startswith("|"):
-            return False
-        # Match ONLY the first table column (Service name/link), NEVER prose mentions in
-        # another app's description (e.g. Shelfmark mentioning Grimmory's BookDrop!).
-        cells = [c.strip() for c in ln.strip().strip("|").split("|")]
-        if not cells:
-            return False
-        first_col = cells[0]
-        name_pat = re.escape(name).replace(r"\-", r"[-\s]")
-        return bool(
-            re.search(rf"\b{name_pat}\b", first_col, re.I)
-            or f"./{name}/" in first_col.lower()
-            or any(r.lower() in first_col.lower() for r in routes)
-        )
-
-    rm_kept = [ln for ln in rm_lines if not _is_stack_readme_row(ln)]
+    others = {p.parent.name for p in (repo / "docker").glob("*/docker-compose.yaml")} - {name}
+    rm_kept = [ln for ln in rm_lines if not is_stack_readme_row(ln, name, others, routes)]
     rm_new = "".join(rm_kept)
     if rm_new != rm_txt:
         planned_or_done.append("docker/README.md (remove service table row)")

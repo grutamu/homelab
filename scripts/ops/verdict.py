@@ -350,7 +350,7 @@ def _eval_container_rows(stdout: str, f: Findings) -> tuple[int, bool]:
     return rows, ok
 
 
-_FAILED_UNIT_RE = re.compile(r"^(?:●\s*)?\S+\.(?:service|timer|mount|automount|socket|path|scope|slice|target|swap)\s+\S+\s+failed\b")
+_FAILED_UNIT_RE = re.compile(r"^(?:[●*]\s*)?\S+\.(?:service|timer|mount|automount|socket|path|scope|slice|target|swap)\s+\S+\s+failed\b")
 _DF_ROW_RE = re.compile(r"^\S+\s+\S+\s+\S+\s+\S+\s+(\d+)%\s+(/\S*)$")
 _ZFS_BAD_RE = re.compile(
     r"\b(?:DEGRADED|FAULTED|UNAVAIL|SUSPENDED|REMOVED|OFFLINE)\b"
@@ -457,6 +457,17 @@ def _eval_logs(title: str, stdout: str, now: float, f: Findings) -> bool:
     return clean
 
 
+# What EdgeBlockedAttempt leaves out too (docker/monitoring/loki/rules/fake/edge-01.yml): public
+# addresses, edge-01's own daily test, and Plex trying the home address of a server shared with us.
+_EDGE_EXPECTED_RES = (
+    re.compile(r" DST=(?!10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|169\.254\.)\d"),
+    re.compile(r" DST=192\.168\.10\.10 .*\bDPT=9\b"),
+    re.compile(r"edge-blocked-out: .* DST=(10\.|172\.(1[6-9]|2[0-9]|3[01])\.).* PROTO=TCP .*DPT=32400\b"),
+)
+# Could still be Plex, if the container layer saw it. Plex has no reason to be seen by Proxmox.
+_EDGE_MAYBE_PLEX_RE = re.compile(r"edge-blocked-out: .*\bPROTO=TCP\b.*\bDPT=32400\b")
+
+
 def _evaluate(sec: dict, ac: dict, now: float, f: Findings) -> bool:
     """Record a section's findings and return whether it confirmed health."""
     title = str(sec.get("title") or "")
@@ -480,8 +491,11 @@ def _evaluate(sec: dict, ac: dict, now: float, f: Findings) -> bool:
     if kind == "host":
         return _eval_host(title, stdout, f)
     if kind == "edge_drops":
-        f.edge_drops.extend(ln for ln in _lines(stdout) if re.search(r"edge-blocked-out:|tap110i0-OUT.*DROP:", ln))
-        return "(no matching loki lines" in stdout.lower() and not f.edge_drops
+        drops = [ln for ln in _lines(stdout) if re.search(r"edge-blocked-out:|tap110i0-OUT.*DROP:", ln)]
+        f.edge_drops.extend(ln for ln in drops if not any(p.search(ln) for p in _EDGE_EXPECTED_RES))
+        if drops and not f.edge_drops:
+            f.good.append("the only blocked edge-01 traffic is the kind the alarm expects (its daily test, or Plex)")
+        return not f.edge_drops and (bool(drops) or "(no matching loki lines" in stdout.lower())
     return False
 
 
@@ -570,7 +584,7 @@ def _decide(
     # 1. Edge break-in alarm
     edge_alerts = names & {"EdgeBlockedAttempt", "EdgeAlarmSilent"}
     if f.edge_drops and ("EdgeBlockedAttempt" in names or ac.get("name") == "EdgeBlockedAttempt"):
-        suspicious = [ln for ln in f.edge_drops if not re.search(r"\bDPT=32400\b", ln)]
+        suspicious = [ln for ln in f.edge_drops if not _EDGE_MAYBE_PLEX_RE.search(ln)]
         if suspicious:
             return _result(
                 "CRITICAL_BREAKIN_SUSPECTED", "critical",

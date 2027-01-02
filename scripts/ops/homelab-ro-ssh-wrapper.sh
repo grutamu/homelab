@@ -81,12 +81,12 @@ LOG_REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # A token alone in the userinfo part (https://token@host); short names like root@ and git@ stay readable
     (re.compile(r"([a-z][a-z0-9+.-]*://)([^/\s:@\"']{12,})(@)", re.I), r"\1[REDACTED]\3"),
     # Command-line flags (--password X, --token=X)
-    (re.compile(r"(--?(?:password|passwd|pass|token|secret|api-?key|access-?key)(?:\s+|=)[\"']?)([^\s\"']+)", re.I), r"\1[REDACTED]"),
+    (re.compile(r"(--?(?:password|passwd|pass|token|secret|api-?key|access-?key)(?:\s+|=)(?:\\*[\"'])?)([^\s\"'\\]+)", re.I), r"\1[REDACTED]"),
     (re.compile(r"\b(bearer\s+)(?!\[REDACTED|token\b|auth)[A-Za-z0-9._~+/=-]{12,}", re.I), r"\1[REDACTED]"),
     (re.compile(r"(<(password|passwd|token|secret|api_?key)>)[^<]+(</\2>)", re.I), r"\1[REDACTED]\3"),
-    (re.compile(r"(\bsession_?id[\"']?\s*[=:]\s*[\"']?)[^\s\"';&,]+", re.I), r"\1[REDACTED]"),
+    (re.compile(r"(\bsession_?id(?:\\*[\"'])?\s*[=:]\s*(?:\\*[\"'])?)[^\s\"';&,\\]+", re.I), r"\1[REDACTED]"),
     # Any other Authorization value (raw token, or `authorization=Bearer x` in logfmt)
-    (re.compile(r"""(\bauthorization["']?\s*[:=]\s*["']?(?:(?:Bearer|Basic|Token|Digest)\s+)?)(?!\[REDACTED|Bearer\b|Basic\b|Token\b|Digest\b)[^\s"',;\\]+""", re.I), r"\1[REDACTED]"),
+    (re.compile(r"""(\bauthorization(?:\\*["'])?\s*[:=]\s*(?:\\*["'])?(?:(?:Bearer|Basic|Token|Digest)\s+)?)(?!\[REDACTED|Bearer\b|Basic\b|Token\b|Digest\b)[^\s"',;\\]+""", re.I), r"\1[REDACTED]"),
     # curl -u user:password, and AWS presigned URLs
     (re.compile(r"(\s(?:-u|--user)[\s=]+[\"']?[^\s:\"']+:)[^\s\"']+"), r"\1[REDACTED]"),
     (re.compile(r"([?&]X-Amz-(?:Signature|Credential|Security-Token)=)[^&\s\"'<>]+", re.I), r"\1[REDACTED]"),
@@ -99,7 +99,7 @@ LOG_REDACT_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # Unquoted/logfmt/env/YAML key=value or key: value (PGPASSWORD=, DB_PASS=, x_passphrase=, clientSecret=)
     (
         re.compile(
-            r"""(?i)\b((?:[a-z0-9_-]+[_-])?(?:apikey|api_key|access_token|refresh_token|auth_token|token|password|passwd|passphrase|pass|pwd|secret|client_secret|private_key|access_key|secret_key|encryption_key|signing_key|webhook_url|x-plex-token|secret_path|settings_url_hint|mcp_path)|(?:pg|db|mysql|redis|smtp|ldap|oidc|auth|secret|client|app|user|admin|master|root|api|jwt|session|access|refresh|private|encryption|signing|bearer|basic|webhook)(?:password|passwd|passphrase|pass|pwd|secret|token|key|cookie|credential))(\s*[=:]\s*["']?)([^\s"'&;,}\\[]+)(["']?)"""
+            r"""(?i)\b((?:[a-z0-9_-]+[_-])?(?:apikey|api_key|access_token|refresh_token|auth_token|token|password|passwd|passphrase|pass|pwd|secret|client_secret|private_key|access_key|secret_key|encryption_key|signing_key|webhook_url|x-plex-token|secret_path|settings_url_hint|mcp_path)|(?:pg|db|mysql|redis|smtp|ldap|oidc|auth|secret|client|app|user|admin|master|root|api|jwt|session|access|refresh|private|encryption|signing|bearer|basic|webhook)(?:password|passwd|passphrase|pass|pwd|secret|token|key|cookie|credential))(\s*[=:]\s*(?:\\*["'])?)([^\s"'&;,}\\[]+)((?:\\*["'])?)"""
         ),
         r"\1\2[REDACTED]\4",
     ),
@@ -129,17 +129,60 @@ def fail(msg: str, code: int = 126) -> None:
     sys.exit(code)
 
 
-INFO_LINE_RE = re.compile(r"\blevel=[\"']?(?:info|debug)|\[(?:info|debug|inf|dbg)\]|(?:^|[\s|(-])(?:INFO|DEBUG|INF|DBG|NOTICE)(?=[\s|):]|$)|\s[I]\d{4} ", re.I)
-WARN_LINE_RE = re.compile(r"\blevel=[\"']?warn|\[(?:warn|warning|wrn)\]|\b(?:WARN|WARNING|WRN)\b")
+# The level rules are the same as in scripts/ops/verdict.py (a test compares them).
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+_TS_RE = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d+)?Z\s?")
+_LEVEL_RES: tuple[re.Pattern[str], ...] = (
+    re.compile(r"""\b(?:level|lvl|severity)["']?\s*[=:]\s*["']?([A-Za-z]+|\d{2})\b""", re.I),
+    re.compile(r"\[\s*(trace|debug|info|information|notice|warn|warning|error|err|critical|crit|fatal|panic|emerg|trc|dbg|inf|wrn|ftl)\s*\]", re.I),
+    re.compile(r"(?:^|[\s|(:-])(TRACE|TRC|DEBUG|DBG|INFO|INF|NOTICE|LOG|WARN|WARNING|WRN|ERROR|ERR|SEVERE|CRITICAL|CRIT|FATAL|FTL|PANIC|EMERG)(?=[\s|):\-]|$)"),
+    re.compile(r"^([IWEF])\d{4} \d\d:\d\d:\d\d"),  # glog (cadvisor)
+    re.compile(r"^\d+:[XCSM] \d\d \w{3} \d{4} [\d:.]+ ([.*#-])\s"),  # redis: . debug, - verbose, * notice, # warning
+)
+_LEVELS = {
+    "ok": {"trace", "trc", "debug", "dbg", "info", "information", "inf", "notice", "log", "i", "10", "20", "30", ".", "-", "*"},
+    "warn": {"warn", "warning", "wrn", "w", "40", "#"},
+    "error": {"error", "err", "severe", "critical", "crit", "fatal", "ftl", "panic", "emerg", "e", "f", "50", "60"},
+}
+_HTTP_5XX_RE = re.compile(r'"(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) [^"]*"\s+5\d\d\b')
+_HARD_FAULT_RE = re.compile(
+    r"no space left on device|\bENOSPC\b|out of memory: killed process|\boom-kill\b|cannot allocate memory"
+    r"|database is locked|database disk image is malformed|disk I/O error"
+    r"|read-only file system|\bEROFS\b|stale (?:nfs )?file handle|\bESTALE\b",
+    re.I,
+)
+
+
+def _explicit_level(msg: str) -> str | None:
+    """`ok`, `warn` or `error` from the first level marker near the start of a line."""
+    best: tuple[int, str] | None = None
+    for pat in _LEVEL_RES:
+        for m in pat.finditer(msg[:200]):
+            word = m.group(1).lower()
+            level = next((name for name, words in _LEVELS.items() if word in words), None)
+            if level:
+                if best is None or m.start() < best[0]:
+                    best = (m.start(), level)
+                break
+    return best[1] if best else None
 
 
 def compact_log(lines: list[str]) -> list[str]:
     """Errors, a few warnings, then the last 15 lines. Each has its own quota."""
-    hits = [(i, ln) for i, ln in enumerate(lines) if ERROR_FILTER_RE.search(ln) and not INFO_LINE_RE.search(ln[:160])]
-    warn = [x for x in hits if WARN_LINE_RE.search(x[1][:160])]
-    errs = [x for x in hits if x not in warn]
-    keep = sorted({*errs[-25:], *warn[-5:]})
-    return [*(ln for _, ln in keep), "--- last 15 lines ---", *lines[-15:]]
+    errs: list[int] = []
+    warn: list[int] = []
+    for i, raw in enumerate(lines):
+        msg = _TS_RE.sub("", _ANSI_RE.sub("", raw).strip())
+        level = _explicit_level(msg)
+        if _HTTP_5XX_RE.search(msg) or (level != "ok" and _HARD_FAULT_RE.search(msg)):
+            level = "error"
+        elif level is None and ERROR_FILTER_RE.search(msg):
+            level = "error"
+        if level == "error":
+            errs.append(i)
+        elif level == "warn":
+            warn.append(i)
+    return [*(lines[i] for i in sorted(errs[-25:] + warn[-5:])), "--- last 15 lines ---", *lines[-15:]]
 
 
 def run_argv(argv: list[str], *, timeout: int = 15, merge: bool = False) -> subprocess.CompletedProcess[str]:
@@ -396,7 +439,10 @@ def execute_probe(name: str, parsed_args: tuple) -> int:
         now_ns = int(time.time() * 1_000_000_000)
         start_ns = now_ns - hours * 3600 * 1_000_000_000
         qs = urllib.parse.urlencode({
-            "query": '{job="syslog",host=~"pve-01|edge-01"} |~ "edge-blocked-out: |tap110i0-OUT .*DROP: "',
+            # Same filters as the alert rule, or Plex's normal traffic would fill the 40 lines
+            "query": r'{job="syslog",host=~"pve-01|edge-01"} |~ "edge-blocked-out: |tap110i0-OUT .*DROP: "'
+                     r' |~ ` DST=(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|169\.254\.)`'
+                     r' !~ `edge-blocked-out: .* DST=(10\.|172\.(1[6-9]|2[0-9]|3[01])\.).* PROTO=TCP .*DPT=32400 `',
             "start": str(start_ns),
             "end": str(now_ns),
             "limit": "40",

@@ -371,7 +371,17 @@ def _probe_exporter(alertname: str) -> list[dict]:
     ]
 
 
-def _probe_edge_alarm() -> list[dict]:
+# Leaves out the same expected traffic as the alert rule (docker/monitoring/loki/rules/fake/edge-01.yml).
+EDGE_DROPS_QUERY = (
+    r'{job="syslog",host=~"pve-01|edge-01"} |~ "edge-blocked-out: |tap110i0-OUT .*DROP: "'
+    r' |~ ` DST=(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|169\.254\.)`'
+    r' !~ `edge-blocked-out: .* DST=(10\.|172\.(1[6-9]|2[0-9]|3[01])\.).* PROTO=TCP .*DPT=32400 `'
+)
+# For EdgeAlarmSilent the daily test is exactly what to look for
+EDGE_NOT_SELF_TEST = r' !~ ` DST=192\.168\.10\.10 .* DPT=9 `'
+
+
+def _probe_edge_alarm(alertname: str) -> list[dict]:
     """Never SSH directly into DMZ edge-01 from ai-ops; use proxmox-ro + grafana Loki + unifi MCP."""
     return [
         {
@@ -384,7 +394,7 @@ def _probe_edge_alarm() -> list[dict]:
                 "grafana",
                 "query_loki_logs",
                 {
-                    "logql": '{job="syslog",host=~"pve-01|edge-01"} |~ "edge-blocked-out: |tap110i0-OUT .*DROP: "',
+                    "logql": EDGE_DROPS_QUERY + (EDGE_NOT_SELF_TEST if alertname == "EdgeBlockedAttempt" else ""),
                     "limit": 20,
                     "format": "compact",
                 },
@@ -439,7 +449,7 @@ def investigate(alert: dict) -> list[dict]:
         if alertname in EXPORTER_ALERTS:
             return _probe_exporter(alertname)
         if alertname in EDGE_ALERTS:
-            return _probe_edge_alarm()
+            return _probe_edge_alarm(alertname)
         return _probe_host_generic(alertname, labels)
     except Exception as exc:
         log.warning("live probes for %s raised unexpected error: %s", alertname, exc)

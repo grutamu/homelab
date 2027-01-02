@@ -857,6 +857,16 @@ class AddRetireDiagnoseAndPrBriefTests(unittest.TestCase):
                     for part in (rel, *list(rel.parents)[:-1]):
                         self.assertIn(str(part), includes, f"Makefile RSYNC_FLAKE must include /{part}")
 
+    def test_readme_rows_belong_to_one_stack(self):
+        others = {"ai-ops", "demo-companion", "grimmory", "mcp-servers"}
+        for first_col, name, want in (
+            ("[ai-ops](./ai-ops/)", "ai", False), ("[ai-ops](./ai-ops/)", "ai-ops", True), ("Demo Companion", "demo", False),
+            ("Demo", "demo", True), ("[Paperless-ngx](https://x.y)", "paperless", True), ("[MCP servers](./mcp-servers/)", "mcp-servers", True),
+            ("[Shelfmark](https://x.y)", "grimmory", False),
+        ):
+            with self.subTest(row=first_col, name=name):
+                self.assertEqual(core.is_stack_readme_row(f"| {first_col} | works with ai and Grimmory |", name, others - {name}), want)
+
     def test_shared_nix_changes_check_every_host(self):
         hosts = ["nas", "docker-01", "games"]
         for files, want in (
