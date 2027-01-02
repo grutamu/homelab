@@ -81,7 +81,7 @@ services:
 
   wizarr:
     <<: *hardening
-    image: ghcr.io/wizarrrr/wizarr:v2026.12.2
+    image: ghcr.io/wizarrrr/wizarr:v2027.1.0
     container_name: wizarr
     cap_add: # entrypoint: fix ownership of the database, then drop to PUID/PGID
       - CHOWN
