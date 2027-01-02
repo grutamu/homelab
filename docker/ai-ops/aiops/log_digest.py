@@ -20,6 +20,8 @@ The model never sees raw log volume. Python does the heavy lifting:
      lines, and ask it to rank and explain them. Python then keeps it honest:
      a red entry needs a verbatim quote from its own signatures, and a red
      entry made only of steady signatures is shown as "watch".
+  6. Look at the machines behind the top entries with the read-only probes
+     alert triage uses, and say what they show (digest_checks.py).
 
 If gpu-host is unavailable, the same ranked list goes to Discord without the
 commentary, so the digest still arrives.
@@ -32,8 +34,8 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
+from . import digest_checks, sources
 from . import history as message_history
-from . import sources
 from .common import (UNTRUSTED_NOTICE, LLMUnavailable, build_embed, chat_json,
                      clip, env, env_int, load_state, log, save_state,
                      short_hash, verify_evidence)
@@ -511,14 +513,34 @@ def triage(result, picked):
             watch.append((entry, items, "no concrete impact named, so not red"))
         else:
             attention.append((entry, items, kept))
+    shown = {i["id"] for _, items, _ in [*attention, *watch] for i in items}
     for entry in result.get("watch") or []:
         items = group(entry)
-        if items:
+        if items and not {i["id"] for i in items} <= shown:  # the model sometimes lists an entry twice
             watch.append((entry, items, ""))
+            shown.update(i["id"] for i in items)
     return attention, watch, dropped_total
 
 
-def format_embeds(picked, result, model, elapsed, bootstrapping, totals, n_sigs):
+def entry_key(items):
+    return tuple(sorted(i["id"] for i in items))
+
+
+def live_checks(result, picked, end):
+    """Look at the machines behind the entries the digest will show, red ones first."""
+    attention, watch, _ = triage(result, picked)
+    entries = {}
+    for entry, items, _ in [*attention, *watch]:
+        text = "\n".join([f'where: {_where(items)}{_devices(items)}',
+                          f'first read of the log lines: {entry.get("why") or "-"}']
+                         + [f'×{i["count"]}, last logged {_last_seen(i, end)}: {(i["samples"] or [i["template"]])[0]}'
+                            for i in items[:4]])
+        entries.setdefault(entry_key(items), (entry_key(items), text, items))
+    return digest_checks.check_entries(list(entries.values()))
+
+
+def format_embeds(picked, result, model, elapsed, bootstrapping, totals, n_sigs, checks=None):
+    checks = checks or {}
     total_lines = sum(totals.values())
     date = dt.date.today().isoformat()
     footer_bits = [f"{total_lines} error-ish lines", f"{n_sigs} signatures"]
@@ -541,19 +563,30 @@ def format_embeds(picked, result, model, elapsed, bootstrapping, totals, n_sigs)
         if a.get("interpretation"):
             why += f" Possibly: {a['interpretation']}"
         why += f" If ignored: {a['impact_if_ignored']}"
-        if a.get("suggested_check"):
+        check = checks.get(entry_key(items))
+        if a.get("suggested_check") and not (check and check["finding"]):
             why += f" Check: {a['suggested_check']}"
+        if check:
+            # Discord cuts a field at 1024 characters; the live result must not be what is lost
+            why = f"{clip(why, 420)}\n{digest_checks.format_check(check)}"
         name = f'🔴 {a.get("title") or _where(items)}'
         fields.append((name, f"{_where(items)}{_devices(items)} ×{total}"
                        + (f" ({len(items)} signatures)" if len(items) > 1 else "")
-                       + f"\n`{clip(quotes[0], 220)}`\n→ {why}"))
+                       + f"\n`{clip(quotes[0], 160 if check else 220)}`\n→ {why}"))
     if watch:
         lines = []
         for w, items, note in watch[:8]:
             title = f'{w["title"]}: ' if note and w.get("title") else ""
-            lines.append(f'• **{_where(items)}**{_devices(items)} ×{sum(i["count"] for i in items)} — '
-                         f'{title}{w.get("why", "")}' + (f" _({note})_" if note else ""))
-        fields.append(("🟡 Watch", "\n".join(lines)))
+            count = sum(i["count"] for i in items)
+            text = f'{title}{w.get("why", "")}' + (f" _({note})_" if note else "")
+            check = checks.get(entry_key(items))
+            if check:
+                fields.append((f"🟡 {_where(items)}{_devices(items)} ×{count}",
+                               f"{clip(text, 240)}\n{digest_checks.format_check(check)}"))
+            else:
+                lines.append(f"• **{_where(items)}**{_devices(items)} ×{count} — {text}")
+        if lines:
+            fields.append(("🟡 Also watch" if checks else "🟡 Watch", "\n".join(lines)))
     by_id = {p["id"] for p in picked}
     ignored = len([i for i in result.get("ignore_ids") or [] if i in by_id])
     if ignored:
@@ -571,8 +604,14 @@ def format_embeds(picked, result, model, elapsed, bootstrapping, totals, n_sigs)
     if not attention and result.get("attention"):
         # The model's headline was written for red entries we just downgraded.
         headline = "Nothing new needs attention; see Watch."
-    return [build_embed(f"📋 Log digest {date}", headline, fields, color=color,
-                        footer=" · ".join(footer_bits))]
+    if checks:
+        headline = f"{headline}\n{digest_checks.summary(checks)}".strip()
+    footer = " · ".join(footer_bits)
+    embed = build_embed(f"📋 Log digest {date}", headline, fields, color=color, footer=footer)
+    cut = len(fields) - len(embed.get("fields", []))
+    if cut:  # Discord's total limit; say so instead of dropping entries silently
+        embed["footer"]["text"] = clip(f"{footer} · {cut} section(s) left out for length", 2048)
+    return [embed]
 
 
 def run(dry_run=False, allow_fallback=True):
@@ -593,7 +632,7 @@ def run(dry_run=False, allow_fallback=True):
     add_trends(candidates, end)
     picked = pick_for_model({c["id"]: c for c in candidates}, bootstrapping)
 
-    result, model, elapsed = None, "", 0.0
+    result, model, elapsed, checks = None, "", 0.0, {}
     if picked or gone:
         prompt = build_prompt(picked, bootstrapping, totals, gone, templates, end)
         try:
@@ -604,10 +643,18 @@ def run(dry_run=False, allow_fallback=True):
             log.warning("digest posting without AI ranking: %s", exc)
     else:
         result = {"headline": "Nothing new or spiked in the last 24h.", "attention": [], "watch": []}
+    if result is not None:
+        try:
+            checks = live_checks(result, picked, end)
+        except Exception:  # the digest itself is worth more than its extras
+            log.exception("live checks for the log digest failed")
 
     message_history.post("log-digest",
-                         format_embeds(picked, result, model, elapsed, bootstrapping, totals, len(sigs)),
-                         {"signatures": picked, "result": result, "totals": totals}, dry_run=dry_run)
+                         format_embeds(picked, result, model, elapsed, bootstrapping, totals, len(sigs), checks),
+                         {"signatures": picked, "result": result,
+                          # `totals` is keyed by label sets, which JSON can't store
+                          "totals": [{**dict(key), "lines": n} for key, n in totals.items()],
+                          "live_checks": [{"ids": list(k), **v} for k, v in checks.items()]}, dry_run=dry_run)
 
     if not dry_run:
         top = sorted(sigs.items(), key=lambda kv: kv[1]["count"], reverse=True)[:KEEP_SIGS_PER_DAY]

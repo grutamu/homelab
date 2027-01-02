@@ -14,6 +14,7 @@ Security invariants:
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import re
@@ -211,6 +212,53 @@ def _post_jsonrpc(url: str, payload: dict, *, token: str = "", session_id: str =
     return _parse_mcp_body(raw, ctype), sid
 
 
+def _event_text(item: dict) -> str | None:
+    """A UniFi event as a sentence: its message with the {SRC_IP}-style placeholders filled in."""
+    message, params = item.get("message_raw"), item.get("parameters")
+    if not isinstance(message, str) or not isinstance(params, dict):
+        return None
+
+    def fill(m: re.Match[str]) -> str:
+        value = params.get(m.group(1))
+        if isinstance(value, dict):
+            value = value.get("name") or value.get("hostname") or value.get("ip") or value.get("id")
+        return str(value) if value else m.group(0)
+
+    return f'{item.get("severity") or "?"} {item.get("event") or "event"}: ' + re.sub(r"\{(\w+)\}", fill, message)
+
+
+def _event_time(item: dict) -> str:
+    try:
+        return dt.datetime.fromtimestamp(item["timestamp"] / 1000).astimezone().strftime("%Y-%m-%d %H:%M %z")
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):
+        return ""
+
+
+def _structured_text(data: dict) -> str:
+    """structuredContent as text with one item per line, so each line can be quoted alone.
+
+    Items stay JSON: the redaction below can then tell where a value with
+    spaces ends. Repeated events become one line with a count.
+    """
+    top = {k: v for k, v in data.items() if k not in ("success", "site") and not isinstance(v, (dict, list))}
+    lines = [json.dumps(top, ensure_ascii=False)] if top else []
+    for key, value in data.items():
+        if isinstance(value, dict):
+            lines.append(f"{key}: {json.dumps(value, ensure_ascii=False)}")
+        elif isinstance(value, list):
+            events: dict[str, list[str]] = {}
+            for item in value:
+                text = _event_text(item) if isinstance(item, dict) else None
+                if text is None:
+                    lines.append(json.dumps(item, ensure_ascii=False))
+                else:
+                    events.setdefault(text, []).append(_event_time(item))
+            lines += [f"{text} ({len(times)}x, newest {max(times) or 'at an unknown time'})" for text, times in events.items()]
+            if not value:
+                lines.append(f"{key}: none")
+    return "\n".join(lines)
+
+
 def _extract_tool_result(rpc_resp: dict) -> tuple[str, bool]:
     """Return (text, is_error) from a JSON-RPC tools/call response."""
     if "error" in rpc_resp:
@@ -226,7 +274,12 @@ def _extract_tool_result(rpc_resp: dict) -> tuple[str, bool]:
                 chunks.append(str(item.get("text") or ""))
             else:
                 chunks.append(json.dumps(item, ensure_ascii=False))
-        return "\n".join(chunks).strip(), is_error
+        text = "\n".join(chunks).strip()
+        data = result.get("structuredContent")
+        # unifi-mcp's text only says "count=14. Full result is available in structuredContent."
+        if isinstance(data, dict) and data and "structuredContent" in text:
+            return _structured_text(data), is_error or data.get("success") is False
+        return text, is_error
     if "structuredContent" in result:
         return json.dumps(result["structuredContent"], ensure_ascii=False), is_error
     return json.dumps(result, ensure_ascii=False), is_error
